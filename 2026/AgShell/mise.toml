@@ -1,0 +1,24 @@
+[env]
+_.path = ["{{env.USERPROFILE}}/.cargo/bin"]
+
+[tasks.build]
+description = "AgShell (Rust) をリリースビルド"
+run = "cargo build --release"
+dir = "{{config_root}}"
+
+[tasks.agshell]
+description = "AgShell 対話シェルを起動"
+depends = ["build"]
+run = "{{config_root}}/target/release/agshell.exe"
+dir = "{{cwd}}"
+
+[tasks.infer]
+description = "過去の履歴から現在の作業内容と次コマンドを推測表示"
+depends = ["build"]
+run = "{{config_root}}/target/release/agshell.exe --infer-only"
+dir = "{{cwd}}"
+
+[tasks.test]
+description = "AgShell ユニットテストを実行"
+run = "cargo test"
+dir = "{{config_root}}"

@@ -1,0 +1,19 @@
+[tools]
+java = "latest"
+"http:tla2tools" = { version = "1.7.4", url = "https://github.com/tlaplus/tlaplus/releases/download/v{{ version }}/tla2tools.jar" }
+
+[tasks.tlc]
+description = "TLC モデルチェッカーを実行 (例: mise run tlc -- -config Spec.cfg Spec.tla)"
+run = 'java -XX:+UseParallelGC -jar "$(mise where http:tla2tools)/tla2tools.jar"'
+run_windows = '''
+for /f "delims=" %i in ('mise where http:tla2tools') do @java -XX:+UseParallelGC -jar "%i\tla2tools.jar"
+'''
+
+[tasks.check]
+description = "TicTacToe.tla を TLC でモデル検査"
+run = 'mise run tlc -- -cleanup -config TicTacToe.cfg TicTacToe.tla'
+
+[tasks.app]
+description = "Kotlin + tla2tools で対話型三目並べを起動 (s / status で状態と選択肢を表示)"
+run = './kotlin run'
+run_windows = '.\kotlin.bat run'

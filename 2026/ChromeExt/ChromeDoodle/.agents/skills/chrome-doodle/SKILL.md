@@ -5,22 +5,26 @@ description: >-
   ページ全範囲スクロール撮影・Desktop/Window採取を行う MV3 拡張機能の構成、実装規約、落とし穴、検証手順。
   ChromeDoodle の修正・機能追加・デバッグ時に使用する。
 ---
+<!-- 🤖[AI 生成・編集を含む (Claude)] -->
 
 # ChromeDoodle 運用・開発スキル
 
 Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重ねて注釈・編集・撮影を行う Manifest V3 Chrome 拡張機能の開発ガイド。
 
 ## ファイル構成
-- [manifest.json](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/manifest.json): MV3 定義（`activeTab`, `scripting`, `storage`, `clipboardWrite`, `clipboardRead`、ショートカット `Alt+Shift+D`）
-- [background.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/background.js):
+- [manifest.json](~/projs/samples/2026/ChromeExt/ChromeDoodle/manifest.json): MV3 定義（`activeTab`, `scripting`, `storage`, `clipboardWrite`, `clipboardRead`、ショートカット `Alt+Shift+D`）
+- [background.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/background.js):
   - アイコンクリック時のトグル／未注入タブへの動的 `executeScript`
   - `CHROME_DOODLE_CAPTURE_TAB`（`chrome.tabs.captureVisibleTab`）
   - `CHROME_DOODLE_GET_ZOOM` / `chrome.tabs.onZoomChange` → `CHROME_DOODLE_ZOOM_CHANGED`（タブのズーム倍率同期）
   - `CHROME_DOODLE_OPEN_DESKTOP_CAPTURE` / `CHROME_DOODLE_DESKTOP_RESULT`（フォールバック用ポップアップウィンドウ連携）
-- [content.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/content.js): Shadow DOM UI・Canvas 描画エンジン・図形ハンドル・スポイト・編集モード・クロップ・スクロール撮影・Undo/Redo・ズーム非連動 UI 制御
-- [desktop_capture.html](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.html) / [desktop_capture.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.js): HTTP ページや `Permissions-Policy` で `getDisplayMedia` が拒否された場合に拡張機能オリジン上で画面採取を行うポップアップ
-- [demo.html](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/demo.html): 拡張未導入環境向けの単体テストページ
-- [README.md](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/ChromeDoodle/README.md): 機能・ショートカット・利用手順
+  - `CHROME_DOODLE_CLIPBOARD_WRITE_IMAGE` / `CHROME_DOODLE_CLIPBOARD_GET_DATA` / `CHROME_DOODLE_CLIPBOARD_RESULT`（画像のクリップボード書き込み用ポップアップ `clipboard_helper.html` 連携。ウィンドウを閉じると `cancelled`）
+  - `CHROME_DOODLE_STATE_CHANGED`（バッジ `ON` 表示の同期）
+- [content.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/content.js): Shadow DOM UI・Canvas 描画エンジン・図形ハンドル・スポイト・編集モード・クロップ・スクロール撮影・Undo/Redo・ズーム非連動 UI 制御
+- [desktop_capture.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.html) / [desktop_capture.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.js): HTTP ページや `Permissions-Policy` で `getDisplayMedia` が拒否された場合に拡張機能オリジン上で画面採取を行うポップアップ
+- [clipboard_helper.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/clipboard_helper.html) / [clipboard_helper.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/clipboard_helper.js): 拡張機能オリジンのポップアップで画像（PNG）を `navigator.clipboard.write` する。自動書き込みが拒否された場合はワンクリックコピーのボタンを出す
+- [demo.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/demo.html): 拡張未導入環境向けの単体テストページ
+- [README.md](~/projs/samples/2026/ChromeExt/ChromeDoodle/README.md): 機能・ショートカット・利用手順
 
 ## 設計上の重要ポイント・規約
 
@@ -33,6 +37,13 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
   - 下段アクションアイコンは全て同じ基本色（`#d4d4d8`）で統一し、`highlight` / `accent` などの個別色を付けない（選択状態 `.active` の `#6366f1`、`clear-btn` の赤 `#ef4444`（ホバー `#f87171`）、および `close-btn` のホバー赤のみ例外）。
   - `.cd-crop-actions` 等のフローティングUIも同じコンテナスタイル（`rgba(24, 24, 27, 0.92)`・`border-radius: 14px`・`backdrop-filter: blur(16px)`）・`.cd-action-icon-btn`・同一 SVG アイコンを共有し、独自デザインへ分岐させない。
   - **起動時トーストを出さない**: `setActive(true)` 時に「ChromeDoodleを起動しました」等の余計なトースト（`showToast`）を表示しない（ツールバーの表示自体で起動が自明であり、画面キャプチャや閲覧の邪魔になるため）。
+
+### 1.5 起動中の元ページのロック
+- ChromeDoodle 起動中は元の Web ページをロックし、マウス・キーなどのイベントをページへ渡さない（ページのリンク・ボタン・ショートカットを反応させない）。
+- 例外は HTML 編集モード（`edit`）のみ。`designMode` でページを編集させ、`<a>` 遷移は `window` キャプチャフェーズの `click` で抑止する。
+- 実装（`setupPageLock`）: キー・マウス・ポインタ・ホイール・タッチ・クリップボード系イベントを対象に、(1) `window` キャプチャ段階でページ宛てのイベントを `stopImmediatePropagation`（ホイール・タッチ移動・修飾キーなしのキーは `preventDefault`、Ctrl/Alt 付きとファンクションキーはブラウザに残す）、(2) `hostEl` のバブリング段階で UI 宛てのイベントを `stopPropagation`（描画面上のホイールは `preventDefault`）。
+- ChromeDoodle 自身の `window` リスナーは必ず `ownOn(type, fn)` で登録する（ロック中はページへ伝わらないため、`setupPageLock` が直接呼ぶ）。`window.addEventListener` を直接使うと、ロック中に呼ばれなくなる。
+- 制限: ページが content script より先に `window` のキャプチャ段階へ登録したリスナーは先に動く。
 
 ### 2. ページズームと連動しないフローティング UI
 - ページズーム倍率（Ctrl + `-`/`+`）は `background.js` の `chrome.tabs.getZoom` と `chrome.tabs.onZoomChange` で取得する（`window.devicePixelRatio` 単独では OS DPI 倍率と区別しづらいためタブズーム API を基準にする）。
@@ -63,10 +74,11 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
 - **クリップボードフォールバック**: 自動 `navigator.clipboard.write` が拒否された場合は `showCaptureResultModal` でプレビュー・ワンクリックコピー・キャンバス貼付・PNG 保存ボタンを出す。
 
 ## 検証手順・落とし穴
-- **構文チェック**: 変更後は必ず各 JS に構文チェックを実行する（この環境では `node` が PATH 外の場合 `C:\Users\kyoya\AppData\Local\mise\shims\node.exe -c` を使用）。
-  ```powershell
-  & "C:\Users\kyoya\AppData\Local\mise\shims\node.exe" -c ChromeExt/ChromeDoodle/content.js
-  & "C:\Users\kyoya\AppData\Local\mise\shims\node.exe" -c ChromeExt/ChromeDoodle/background.js
-  & "C:\Users\kyoya\AppData\Local\mise\shims\node.exe" -c ChromeExt/ChromeDoodle/desktop_capture.js
+- **構文チェック**: 変更後は必ず各 JS に構文チェックを実行する（ChromeDoodle フォルダで実行）。
+  ```bash
+  node --check content.js
+  node --check background.js
+  node --check desktop_capture.js
+  node --check clipboard_helper.js
   ```
 - **拡張機能の反映**: `background.js` や `content.js` を更新したら、`chrome://extensions/` で「更新（リロード）」を押し、**対象タブもリロード**してから `Alt+Shift+D` 等で動作確認する（旧 content script が残ったタブでは新メッセージや修正が反映されない）。

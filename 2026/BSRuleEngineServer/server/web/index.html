@@ -1280,7 +1280,7 @@
   <div id="board">
     <div id="opened-cards-banner" style="display:none; background:rgba(15,23,42,0.95); border:2px solid #38bdf8; border-radius:8px; padding:12px; margin-bottom:12px; flex-direction:column; gap:8px;">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:6px;">
-        <span style="font-weight:bold; color:#38bdf8; font-size:13px;">👁️ オープンされたカード (相手にも公開中)</span>
+        <span style="font-weight:bold; color:#38bdf8; font-size:13px;">👁️ 効果でオープン (公開) したカード</span>
         <button class="secondary" style="padding:2px 8px; font-size:11px;" onclick="$('opened-cards-banner').style.display='none'">✕ 閉じる</button>
       </div>
       <div id="opened-cards-content" style="display:flex; gap:12px; flex-wrap:wrap;"></div>
@@ -1698,6 +1698,32 @@ function addMessages(msgs, isError = false) {
 }
 
 // 現在の視点。0 = GodMode(全情報)、1/2 = そのプレイヤー視点(公開情報 + 自分の手札のみ)
+// AI: シンボル画像 (色ごとのインライン SVG)。軽減シンボル・シンボルは漢字 ("緑緑緑") ではなくこの画像を並べて表示する
+const BS_SYMBOL_COLORS = {
+  "赤": { fill: "#dc2626", ring: "#fecaca" },
+  "紫": { fill: "#9333ea", ring: "#e9d5ff" },
+  "緑": { fill: "#16a34a", ring: "#bbf7d0" },
+  "白": { fill: "#f1f5f9", ring: "#64748b" },
+  "黄": { fill: "#eab308", ring: "#fef08a" },
+  "青": { fill: "#2563eb", ring: "#bfdbfe" },
+  "無": { fill: "#6b7280", ring: "#e5e7eb" }
+};
+function bsSymbolSvg(colorName, size = 12) {
+  const c = BS_SYMBOL_COLORS[colorName];
+  if (!c) return "";
+  const mark = colorName === "白" ? "#334155" : "#ffffff";
+  return `<svg class="bs-sym" viewBox="0 0 12 12" width="${size}" height="${size}" style="display:inline-block; vertical-align:middle; flex-shrink:0;" role="img" aria-label="${colorName}"><title>${colorName}</title>` +
+    `<circle cx="6" cy="6" r="5.4" fill="${c.fill}" stroke="${c.ring}" stroke-width="0.9"/>` +
+    `<circle cx="6" cy="6" r="3.3" fill="none" stroke="${mark}" stroke-opacity="0.55" stroke-width="0.7"/>` +
+    `<path d="M6 2.4 L7.1 6 L6 9.6 L4.9 6 Z" fill="${mark}" fill-opacity="0.9"/></svg>`;
+}
+/** AI: "緑緑緑" のような色名の並びをシンボル画像の並びに変換 (空なら fallback) */
+function bsSymbolsHtml(str, size = 12, fallback = "-") {
+  const chars = Array.from(String(str || "")).filter(ch => BS_SYMBOL_COLORS[ch]);
+  if (!chars.length) return fallback;
+  return `<span class="bs-sym-list" title="${chars.join("")}" style="display:inline-flex; align-items:center; gap:1px; vertical-align:middle;">${chars.map(ch => bsSymbolSvg(ch, size)).join("")}</span>`;
+}
+
 function currentViewer() {
   const el = $("viewer");
   return el ? parseInt(el.value, 10) || 0 : 0;
@@ -1724,6 +1750,8 @@ async function api(path, body) {
 
 function formatReductionGems(redStr) {
   if (!redStr) return "";
+  // AI: 絵文字の丸ではなくシンボル画像で並べる
+  return bsSymbolsHtml(redStr, 12, "");
   const gemMap = {
     "赤": "🔴",
     "紫": "🟣",
@@ -3328,7 +3356,7 @@ function render(data) {
           <img src="${c.image_url}" style="width:40px; height:56px; border-radius:4px;" alt="${esc(c.name)}">
           <div>
             <div style="font-weight:bold; font-size:13px; color:#38bdf8;">${esc(c.name)}</div>
-            <div style="font-size:11px; color:#94a3b8;">コスト: ${c.cost} / 軽減: ${esc(c.reduction || '-')}</div>
+            <div style="font-size:11px; color:#94a3b8;">コスト: ${c.cost} / 軽減: ${bsSymbolsHtml(c.reduction, 12)}</div>
           </div>
         </div>
       `).join("");
@@ -3394,8 +3422,8 @@ function render(data) {
   // (相手視点では groups が空になるため、サーバーが視点に関係なく数えた eval_option_count を使う)
   const total = data.eval_option_count ?? 0;
   const autoLabel = ` 🤖 自動選択中...選択肢数:${total}/${total}`;
-  const p1StatusSuffix = p1Chooses ? (p1IsAuto ? autoLabel : " ⬅ 選択中") : "";
-  const p2StatusSuffix = p2Chooses ? (p2IsAuto ? autoLabel : " ⬅ 選択中") : "";
+  const p1StatusSuffix = p1Chooses ? (p1IsAuto ? autoLabel : " ⬅") /* AI: 「選択中」の文字は削除しアイコンのみ */ : "";
+  const p2StatusSuffix = p2Chooses ? (p2IsAuto ? autoLabel : " ⬅") : "";
 
   playerTitleBase[1] = `プレイヤー1[${p1Weight}]` + (p1IsActive ? "（手番）" : "");
   playerTitleBase[2] = `プレイヤー2[${p2Weight}]` + (p2IsActive ? "（手番）" : "");
@@ -4118,6 +4146,7 @@ async function undo() {
   autoPlayPaused = true;
   if ($("auto-p1")) $("auto-p1").checked = false;
   if ($("auto-p2")) $("auto-p2").checked = false;
+  saveAutoFlags();
   if (autoPlayTimer) {
     clearTimeout(autoPlayTimer);
     autoPlayTimer = null;
@@ -4595,8 +4624,30 @@ async function pollTrainingStatus() {
 pollTrainingStatus();
 setInterval(pollTrainingStatus, 2000);
 
+// AI: P1自動/P2自動 の状態をブラウザ (localStorage) に保存し、ページ再読み込み・サーバー再起動後も保持する (両 Playmat 共通のキー)
+const AUTO_FLAG_KEYS = { "auto-p1": "bs_auto_p1", "auto-p2": "bs_auto_p2" };
+function saveAutoFlags() {
+  for (const [id, key] of Object.entries(AUTO_FLAG_KEYS)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    try { localStorage.setItem(key, el.checked ? "1" : "0"); } catch (e) { /* 保存できない環境では保持しない */ }
+  }
+}
+function restoreAutoFlags() {
+  for (const [id, key] of Object.entries(AUTO_FLAG_KEYS)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    try {
+      const v = localStorage.getItem(key);
+      if (v != null) el.checked = v === "1";
+    } catch (e) { /* 読めない環境では既定 (オフ) */ }
+  }
+}
+restoreAutoFlags();
+
 for (const id of ["auto-p1", "auto-p2"]) {
   if ($(id)) $(id).addEventListener("change", () => {
+    saveAutoFlags();
     autoPlayPaused = false;
     maybeAutoPlay(lastRenderData);
   });

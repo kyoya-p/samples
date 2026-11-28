@@ -221,6 +221,8 @@ fun runPlaymatServer(port: Int) {
                         when {
                             st.winner != null -> msgs.add("ℹ️ ゲームは終了しています")
                             viewer != VIEWER_GOD && viewer != st.choosingPlayerId -> msgs.add("⚠️ いまはプレイヤー${st.choosingPlayerId}の選択中です")
+                            // AI: 解決すべき効果が残っている・ブロック宣言/フラッシュ中は「ステップ終了」を受け付けない
+                            idx == 999 && !canSelectStepEnd(st) -> msgs.add("⚠️ いまはステップ終了を選べません (解決すべき効果があるか、ブロック/フラッシュの選択中です)")
                             idx == 999 -> {
                                 val step = replayStepOf(s, null, PlaymatEval.stepEndValue(st), PlaymatEval.rawActions(st).size + 1)
                                 s.beforeChange()
@@ -295,7 +297,9 @@ fun runPlaymatServer(port: Int) {
                             broadcast(s)
                         } else {
                             statusCode = "400 Bad Request"
-                            responseBody = """{"status":"error","message":"盤面データの復元に失敗しました"}"""
+                            // AI: 手で編集した JSON の誤りを直せるよう、パースエラーの内容を返す
+                            val reason = (s.lastLoadError ?: "").replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ")
+                            responseBody = """{"status":"error","message":"盤面データの復元に失敗しました: $reason"}"""
                         }
                     }
                     cleanPath == "/api/saved-boards" -> {

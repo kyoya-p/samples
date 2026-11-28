@@ -155,6 +155,8 @@ interface CardScript {
 
     /**
      * 破壊・消滅時の効果解決。
+     * AI: バトルでの破壊 ([destroySpirits]) からトラッシュへ置く前に isVanished=false で呼ばれる。
+     * AI: 消滅 ([resolveVanish]) は破壊ではないため呼ばれない (待機状態・消滅時効果は未実装)。
      */
     fun onDestroy(
         state: GameState,
@@ -166,6 +168,8 @@ interface CardScript {
 
     /**
      * バトル終了時の効果解決 (例: 甲手スクィードのバトル終了時回復など)。
+     * AI: 場に残っているアタッカーとブロッカーの双方について呼ばれる ([attacker] は対象のバトル中スピリット)。
+     * AI: 『アタック中』限定の効果は `state.attackingCardId == attacker.instanceId` で判定する。
      */
     fun onBattleEnd(
         state: GameState,

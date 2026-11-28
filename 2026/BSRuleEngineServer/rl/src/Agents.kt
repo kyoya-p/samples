@@ -60,8 +60,11 @@ fun legalCandidates(state: GameState): List<GameAction> =
         ActionSet.FULL -> enumerateActions(state)
     }.filterNot { it.forbidden || it.repeatsPosition }
 
-/** ブロック宣言では「ステップ終了」は選べない (代わりに PASS_BLOCK が列挙される) */
-fun canEndStep(state: GameState): Boolean = state.step != Step.BLOCK_DECLARATION
+/**
+ * ブロック宣言では「ステップ終了」は選べない (代わりに PASS_BLOCK が列挙される)。
+ * AI: 解決すべき効果 (未解決の対象選択・ステップ開始時効果) が残っている間も選べない。
+ */
+fun canEndStep(state: GameState): Boolean = state.step != Step.BLOCK_DECLARATION && !hasMandatoryPendingEffects(state)
 
 /** 手(null=ステップ終了)を試しに適用した後の局面 */
 fun afterstate(state: GameState, action: GameAction?): GameState {

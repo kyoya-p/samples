@@ -1,0 +1,18 @@
+---- MODULE BSCard_26RSD03_X02 ----
+\* AI: [26RSD03-X02] 深巣ダンテクレオ のカード固有ルール (TLA+ 単独定義)。AI 生成。
+\*   [Lv2]《真界放》『自分のアタックステップ』【起動：フラッシュ】〔ターン1回〕このスピリット以外の
+\*   系統：「甲魚」を持つ自分のスピリット1体を指定する。それを回復させる。
+EXTENDS BSCardCommon
+
+DanteNo == "26RSD03-X02"
+DanteCards == FieldOf(DanteNo)
+DanteSelf == CHOOSE f \in DanteCards : \A g \in DanteCards : f.pos <= g.pos
+
+DanteChoices ==
+  IF StepName = "FLASH_TIMING" /\ ActiveIsP /\ DanteCards # {}
+     /\ Level(DanteSelf) >= 2
+     /\ NotUsed(DanteSelf.id \o ":SHINKAI_FLASH_RECOVER")
+  THEN { <<"CARD_FLASH_EFFECT_OP", DanteSelf.id, t.id, "ONCE:" \o DanteSelf.id \o ":SHINKAI_FLASH_RECOVER;REFRESH">>
+         : t \in { f \in P.field : f.id # DanteSelf.id /\ Kogyo \in f.systems /\ f.exh } }
+  ELSE {}
+====

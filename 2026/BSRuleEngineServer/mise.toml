@@ -27,16 +27,8 @@ flag "--width <k>" default="1" help="Minimax search width (1=best move only, 0=u
 flag "--actions <type>" default="level" help="Action enumeration strategy: level (default), compact, all"
 arg "[rest]..." var=#true help="Extra CLI arguments"
 '''
-run = '''
-powershell -Command "
-$exe = if (Test-Path '.\build-release\tasks\_server_linkMingwX64Release\server.exe') {
-    '.\build-release\tasks\_server_linkMingwX64Release\server.exe'
-} else {
-    '.\build\tasks\_server_linkMingwX64Debug\server.exe'
-}
-& $exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %}
-"
-'''
+# AI: mise は Windows で run を cmd で実行し複数行を & で連結するため、PowerShell の複数行スクリプトは構文エラーになる。cmd の1行で記述
+run = '''if exist build-release\tasks\_server_linkMingwX64Release\server.exe (build-release\tasks\_server_linkMingwX64Release\server.exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %}) else (build\tasks\_server_linkMingwX64Debug\server.exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %})'''
 
 [tasks."server-dev"]
 description = "Build and run server directly in debug mode"

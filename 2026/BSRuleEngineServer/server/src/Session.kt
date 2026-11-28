@@ -132,7 +132,11 @@ class GameSession(val id: String) {
      * JSON文字列から GameState を復元する。
      * SavedBoardDto または GameState 直接のどちらの形式にも対応する。
      */
+    /** AI: 直近の盤面読み込み失敗の理由 (JSON パースエラー等)。API のエラーメッセージに含める */
+    var lastLoadError: String? = null
+
     fun loadBoardFromJson(jsonStr: String): Boolean {
+        lastLoadError = null
         val loadedState = try {
             val dto = laxJson.decodeFromString<SavedBoardDto>(jsonStr)
             dto.deck1?.let { if (it.isNotBlank()) deck1 = it }
@@ -143,6 +147,7 @@ class GameSession(val id: String) {
                 laxJson.decodeFromString<GameState>(jsonStr)
             } catch (e: Exception) {
                 println("⚠️ JSONパース失敗: ${e.message}")
+                lastLoadError = e.message?.take(400)
                 return false
             }
         }

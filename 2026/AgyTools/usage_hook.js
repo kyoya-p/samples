@@ -47,9 +47,7 @@ try {
     : envPath;
   const env = { ...process.env, PATH: updatedPath, AGY_USAGE_SAMPLING: '1', USAGE_GATE: '1' };
   const before = size();
-  const nodeBin = fs.existsSync(path.join(miseShims, 'node.exe'))
-    ? path.join(miseShims, 'node.exe')
-    : process.execPath;
+  const nodeBin = process.execPath;
   execFileSync(nodeBin, [path.join(dir, 'usage_sample.js')], { env, stdio: 'ignore', timeout: 150000 });
 
   // 追記されたときだけパネルを再生成

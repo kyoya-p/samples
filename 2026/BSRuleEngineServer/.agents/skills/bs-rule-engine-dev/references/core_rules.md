@@ -61,7 +61,7 @@ Battle sequence proceeds in 5 distinct phases:
    - **8-1-4-1**: When a block is declared, a **second Flash Timing** occurs before battle resolution.
    - Priority again starts with the **defending player** (8-1-4-1).
    - Alternates until **two consecutive passes**, after which the battle advances to Battle Resolution (BP comparison).
-   - *(Note: If block was skipped/passed in 8-1-3, Flash Timing 2 does not occur and the battle immediately resolves life damage)*.
+   - *(Note: If block was skipped/passed in 8-1-3, Flash Timing 2 does not occur and the battle proceeds to Battle Resolution, where life damage is applied)*.
 5. **Battle Resolution (8-1-5 & 8-1-6)**:
    - If blocked: Spirits compare BP; lower BP is destroyed (ties destroy both).
    - If unblocked: Defending player loses life equal to attacking spirit's symbols.
@@ -84,17 +84,24 @@ Sources: [ルールマニュアル［スタンダード］](https://www.battlesp
 ### Known Gaps (未修正)
 | # | Gap | Location | Rule |
 |---|-----|----------|------|
-| A | Attacker leaving during Flash 1 still goes to Block Declaration; PASS_BLOCK deals 1 life | `Rules.kt` advanceStep / PASS_BLOCK | Battle ends, no life damage |
-| B | `onDestroy` is never called | `Rules.kt` destroySpirit | 破壊時 effects resolve before trash |
-| 1 | Flash magic/effects enumerated during `BLOCK_DECLARATION` | `Rules.kt` enumerateRawActions | No flash in block declaration |
-| 2 | `maxOf(1, symbols.size)` life loss | `Rules.kt` ATTACK detail / BLOCK_DECLARATION / PASS_BLOCK | Loss = symbol count |
 | 3 | No mulligan; P1 always first | `GameSetup.kt` | One mulligan each |
 | 4 | No deck validation | `CardLoader.loadDeck` | ≥40, ≤3 same name, block icon A |
-| 6 | Blocker's `onBattleEnd` not called; battle-only effects not cleared | `Rules.kt` resolveBattle / PASS_BLOCK | Both sides' バトル終了時 |
-| 7 | Flash magic detected by `effect.contains("フラッシュ")` | `Rules.kt` | Use structured timing data |
-| 8 | No 待機状態 / 消滅時 effects | `resolveVanish` / `destroySpirit` | 待機状態 before trash |
+| 6' | Battle-only (`このバトル中`) effects not cleared at battle end (no such effects implemented yet) | `Rules.kt` endBattle | Expire at battle end |
+| 8 | No 待機状態 / 消滅時 effects | `resolveVanish` / `destroySpirits` | 待機状態 before trash |
 | 9 | Magic effects unimplemented (cost only) | `USE_MAGIC` | — |
-| D | `END_STEP` offered while `pendingEffect` / step-start effects exist | `server/src/Evaluation.kt` stepEndAction | Mandatory effects must resolve |
+
+<!-- 🤖 AI 追記: 2026-11-28 公式ルールマニュアル (スタンダード, asia-en 英語版 PDF) 照合で修正 -->
+### Fixed (2026-11-28)
+| # | Fix | Location | Test |
+|---|-----|----------|------|
+| 1 | Flash enumerated only in `FLASH_TIMING` (block declaration = BLOCK / PASS_BLOCK only) | `Rules.kt` enumerateRawActions | `OfficialRuleComplianceTest.testNoFlashDuringBlockDeclaration` |
+| 2 | Life loss = attacker's symbol count (0 ⇒ 0) | `Rules.kt` ATTACK / PASS_BLOCK detail, `resolveBattle` | `testZeroSymbolAttackerDealsNoLifeDamage` |
+| A | Attacker gone after Flash 1 ⇒ battle ends, no block declaration, no damage | `Rules.kt` finishFlashTiming | `testAttackerLeavingDuringFlashEndsBattle` |
+| — | PASS_BLOCK goes through `BATTLE_RESOLUTION` (life reduced in `resolveBattle`) | `Rules.kt` PASS_BLOCK → resolveBattle | `testPassBlockResolvesInBattleResolution` |
+| B | `onDestroy(isVanished=false)` called before trash; turn player's side first (`destroySpirits`); vanish does not call it | `Rules.kt` destroySpirit(s) | `testOnDestroyCalledOnBattleDestructionOnly` |
+| 6 | Blocker's `onBattleEnd` also called (`endBattle`); Squeed checks `attackingCardId` for 『アタック中』 | `Rules.kt` endBattle / `26RSD03-X01.kt` | `testBlockerBattleEndEffectTriggers`, `testSqueedBlockingDoesNotRefresh` |
+| 7 | `CardData.timings` (`EffectTiming.MAIN/FLASH`) parsed once from line-leading `[フラッシュ]`/`［フラッシュ］`/`【フラッシュ】` | `Model.kt` parseEffectTimings | `testEffectTimingsAreStructured` |
+| D | `canSelectStepEnd` / `hasMandatoryPendingEffects`: no step end while pendingEffect / step-start effects remain (server `/api/act` 999 also rejected) | `Rules.kt`, `server/src/Evaluation.kt` / `WebBoard.kt` / `main.kt`, `rl/src/Agents.kt` | `testStepEndBlockedWhileMandatoryEffectsRemain` |
 
 ### Verified Compliant
 - Initial state (life 5, reserve 3+1 soul, hand 4); 8-step Standard / 7-step Eternal; turn-1 skips Core/Attack/Main2 but draws.

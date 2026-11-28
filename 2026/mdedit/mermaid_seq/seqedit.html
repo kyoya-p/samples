@@ -105,6 +105,15 @@ main{flex:1;min-height:0;display:flex}
 #colPop .cp-sw.on{outline:2px solid var(--accent);outline-offset:1px}
 #colPop .cp-sw i{position:absolute;inset:0;display:block}
 #colPop .cp-ft{display:flex;justify-content:flex-end;gap:6px}
+#pumlPop{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(0,0,0,.45);padding:16px}
+#pumlPop .pm-card{width:min(540px,100%);max-height:85vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.35);padding:16px;font-size:13px}
+#pumlPop .pm-hd{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:8px;color:var(--danger)}
+#pumlPop .pm-desc{color:var(--ink);margin-bottom:10px;line-height:1.5}
+#pumlPop .pm-list{margin:0 0 12px;padding:8px 12px 8px 28px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:36vh;font-size:12.5px;line-height:1.55}
+#pumlPop .pm-list li{margin:4px 0}
+#pumlPop .pm-list code{font:11.5px var(--mono);background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+#pumlPop .pm-prev{font:11.5px/1.45 var(--mono);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:22vh;overflow:auto;white-space:pre;margin-bottom:12px;color:var(--muted)}
+#pumlPop .pm-ft{display:flex;justify-content:flex-end;gap:8px}
 #editId{position:absolute;z-index:6;width:120px;font:12px var(--mono);padding:2px 6px;border:2px solid var(--accent);border-radius:4px;background:var(--panel-2);color:var(--ink);outline:0}
 #edit{position:absolute;z-index:5;resize:none;overflow:hidden;white-space:pre;font:13px/17px var(--ui);padding:3px 6px;border:2px solid var(--accent);border-radius:4px;background:var(--panel);color:var(--ink);outline:0}
 #editCol{position:absolute;z-index:6;padding:3px 7px;font-size:12px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel-2);color:var(--ink);cursor:pointer}
@@ -125,10 +134,15 @@ footer .err{color:var(--danger);cursor:pointer}
   <span class="sp"></span>
   <span id="fn" style="color:var(--muted);font-size:12px"></span>
   <select id="sBlk" title="この .md 内のどのシーケンス図を編集するか" hidden></select>
+  <select id="sLang" title="現在の図 / Markdown コードブロックの記法 (Mermaid ⇄ PlantUML 切替)">
+    <option value="mermaid">記法: Mermaid</option>
+    <option value="plantuml">記法: PlantUML</option>
+  </select>
   <button id="bSample" title="全機能を網羅したデフォルトのサンプル図を読み込む">サンプル</button>
-  <button id="bOpen" title=".md / .mmd を開く(.md は mermaid シーケンス図ブロックのみ編集)。ダイアログは最後に使ったフォルダから開始">開く</button>
+  <button id="bOpen" title=".md / .mmd / .puml を開く(.md は mermaid / plantuml シーケンス図ブロックのみ編集)。ダイアログは最後に使ったフォルダから開始">開く</button>
   <button id="bReload" title="開いているファイルを再読込(カーソル・選択・スクロール維持)" hidden>再読込</button>
-  <input id="file" type="file" accept=".mmd,.md,.txt" hidden>
+  <button id="bSave" title="保存 (Ctrl+S: Mermaid .md/.mmd または PlantUML .puml/.md を選択可能)">保存 ▾</button>
+  <input id="file" type="file" accept=".mmd,.md,.puml,.plantuml,.iuml,.txt" hidden>
 </header>
 <main>
   <div class="src"><div id="blkHl"></div><div id="errs"></div><div id="ln"><div id="lnI"></div></div><div id="hl"></div><div id="hl2"></div><textarea id="src" spellcheck="false" wrap="off" aria-label="Mermaid sequenceDiagram ソース"></textarea></div>
@@ -147,93 +161,354 @@ const ta=$('#src'), view=$('#view'), stage=$('#stage'), hl=$('#hl'), st=$('#st')
 const FONT='"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif';
 const LH=20, PAD=8;
 const ctx=document.createElement('canvas').getContext('2d'); ctx.font='13px '+FONT;
-const SAMPLE=`sequenceDiagram
-  %% 1. タイトル・自動連番・グループ囲み (box)・参加者定義 (actor / participant / <br/>改行)
-  title シーケンス図エディタ 全機能デモ<br/>（Box囲み・create/destroy・全矢印10種・活性区間・ブロック7種・Note3種）
-  autonumber
-  actor U as ユーザー<br/>(Actor)
-  box rgba(45, 91, 185, 0.14) フロントエンド＆API層
-    participant W as Web<br/>フロント
-    participant A as API<br/>サーバー
-  end
-  box rgba(16, 185, 129, 0.22) データ層
-    participant D as DB / Queue
-  end
-
-  %% 2. 矢印全10種 (->> / -->> / -> / --> / -x / --x / -) / --) / <<->> / <<-->> )
-  U->W: 実線・矢じり無し (->)
-  W-->U: 破線・矢じり無し (-->)
-  U->>W: 実線・塗り矢印 (->>) 同期呼出
-  W-->>U: 破線・塗り矢印 (-->>) 応答
-  U->>U: 自己呼び出し (->>)
-  W-xA: 実線・✕終端 (-x) 失敗/破棄
-  A--xW: 破線・✕終端 (--x) エラー通知
-  W-)A: 実線・開矢印 (-)) 非同期送信
-  A--)W: 破線・開矢印 (--)) 非同期応答
-  W<<->>A: 実線・双方向 (<<->>) 双方向同期
-  A<<-->>D: 破線・双方向 (<<-->> ) 双方向ストリーム
-
-  %% 3. 途中生成 (create) と 消滅 (destroy ✕)
-  create participant Wk as 一時Worker<br/>(create)
-  A->>+Wk: ジョブ生成 & 開始
-  destroy Wk
-  Wk-->>-A: 処理完了
-
-  %% 4. 活性区間（+ / - ショートハンド、ネスト活性、activate / deactivate、自己呼び出し）
-  U->>+W: 活性開始 (+W)
-  W->>+A: ネスト活性開始 (+A)
-  A->>+A: 自己呼び出し & ネスト活性 (+A)<br/>複数行ラベルの折り返し表示
-  A-->>-A: 自己呼び出し終了 (-A)
-  activate D
-  A->>D: 明示的 activate / deactivate と長文ラベルの自動折り返し確認用メッセージ（全体図の左右端を超えないように自動クランプ＆折り返し）
-  deactivate D
-  A-->>-W: 活性終了 (-A)
-  W-->>-U: 活性終了 (-W)
-
-  %% 5. Note 3種 (left of / right of / over 単一・複数参加者・改行)
-  Note left of U: 左側ノート (left of)<br/>2行目テキスト
-  Note right of D: 右側ノート (right of)
-  Note over W,A: 複数参加者またぎノート (over W,A)<br/>ドラッグで範囲変更・ダブルクリックで編集
-
-  %% 6. 複合フラグメント・背景ハイライト全7種 (alt/else, loop, opt, par/and, critical/option, break, rect)
-  rect rgba(45, 91, 185, 0.15)
-    alt 条件分岐 (alt) : 正常系
-      W->>A: 通常リクエスト
-      rect rgb(245, 158, 11)
-        loop ループ (loop) : 最大3回
-          A->>D: クエリ実行
-        end
-      end
-      opt オプション (opt) : キャッシュ更新
-        A-)D: 非同期キャッシュ書込
-      end
-    else 分岐 (else) : 異常系
-      A--xW: エラー応答
-      break 中断 (break) : リトライ上限到達
-        W--xU: 処理中断通知
-      end
-    end
-  end
-
-  par 並列処理 (par) : 通知A
-    A-)U: メール通知送信
-  and 並列分岐 (and) : 通知B
-    A-)W: WebSocket Push通知
-  end
-
-  critical クリティカル区間 (critical) : 排他トランザクション
-    A->>D: ロック取得 & 更新
-  option 例外条件 (option) : デッドロック時
-    D--xA: ロールバック
-  end
-`;
+const SAMPLE=[
+'# シーケンス図エディタ 全機能デモ (Mermaid & PlantUML)',
+'',
+'右上のブロック切替プルダウン（またはエディタ内のカーソル移動）で **Mermaid ブロック** と **PlantUML ブロック** を切り替えて編集できます。また「記法: Mermaid ⇄ PlantUML」プルダウンで各コードブロックの記法を相互変換できます。',
+'',
+'## 1. Mermaid シーケンス図 (`mermaid`)',
+'',
+'```mermaid',
+'sequenceDiagram',
+'  %% 1. タイトル・自動連番・グループ囲み (box)・参加者定義 (actor / participant / <br/>改行)',
+'  title シーケンス図エディタ 全機能デモ (Mermaid)<br/>（Box囲み・create/destroy・全矢印10種・活性区間・ブロック7種・Note3種）',
+'  autonumber',
+'  actor U as ユーザー<br/>(Actor)',
+'  box rgba(45, 91, 185, 0.14) フロントエンド＆API層',
+'    participant W as Web<br/>フロント',
+'    participant A as API<br/>サーバー',
+'  end',
+'  box rgba(16, 185, 129, 0.22) データ層',
+'    participant D as DB / Queue',
+'  end',
+'',
+'  %% 2. 矢印全10種 (->> / -->> / -> / --> / -x / --x / -) / --) / <<->> / <<-->> )',
+'  U->W: 実線・矢じり無し (->)',
+'  W-->U: 破線・矢じり無し (-->)',
+'  U->>W: 実線・塗り矢印 (->>) 同期呼出',
+'  W-->>U: 破線・塗り矢印 (-->>) 応答',
+'  U->>U: 自己呼び出し (->>)',
+'  W-xA: 実線・✕終端 (-x) 失敗/破棄',
+'  A--xW: 破線・✕終端 (--x) エラー通知',
+'  W-)A: 実線・開矢印 (-)) 非同期送信',
+'  A--)W: 破線・開矢印 (--)) 非同期応答',
+'  W<<->>A: 実線・双方向 (<<->>) 双方向同期',
+'  A<<-->>D: 破線・双方向 (<<-->> ) 双方向ストリーム',
+'',
+'  %% 3. 途中生成 (create) と 消滅 (destroy ✕)',
+'  create participant Wk as 一時Worker<br/>(create)',
+'  A->>+Wk: ジョブ生成 & 開始',
+'  destroy Wk',
+'  Wk-->>-A: 処理完了',
+'',
+'  %% 4. 活性区間（+ / - ショートハンド、ネスト活性、activate / deactivate、自己呼び出し）',
+'  U->>+W: 活性開始 (+W)',
+'  W->>+A: ネスト活性開始 (+A)',
+'  A->>+A: 自己呼び出し & ネスト活性 (+A)<br/>複数行ラベルの折り返し表示',
+'  A-->>-A: 自己呼び出し終了 (-A)',
+'  activate D',
+'  A->>D: 明示的 activate / deactivate と長文ラベルの自動折り返し確認用メッセージ（全体図の左右端を超えないように自動クランプ＆折り返し）',
+'  deactivate D',
+'  A-->>-W: 活性終了 (-A)',
+'  W-->>-U: 活性終了 (-W)',
+'',
+'  %% 5. Note 3種 (left of / right of / over 単一・複数参加者・改行)',
+'  Note left of U: 左側ノート (left of)<br/>2行目テキスト',
+'  Note right of D: 右側ノート (right of)',
+'  Note over W,A: 複数参加者またぎノート (over W,A)<br/>ドラッグで範囲変更・ダブルクリックで編集',
+'',
+'  %% 6. 複合フラグメント・背景ハイライト全7種 (alt/else, loop, opt, par/and, critical/option, break, rect)',
+'  rect rgba(236, 243, 254, 1)',
+'    alt 条件分岐 (alt) : 正常系',
+'      W->>A: 通常リクエスト',
+'      rect rgba(254, 247, 224, 1)',
+'        loop ループ (loop) : 最大3回',
+'          A->>D: クエリ実行',
+'        end',
+'      end',
+'      opt オプション (opt) : キャッシュ更新',
+'        A-)D: 非同期キャッシュ書込',
+'      end',
+'    else 分岐 (else) : 異常系',
+'      A--xW: エラー応答',
+'      break 中断 (break) : リトライ上限到達',
+'        W--xU: 処理中断通知',
+'      end',
+'    end',
+'  end',
+'',
+'  par 並列処理 (par) : 通知A',
+'    A-)U: メール通知送信',
+'  and 並列分岐 (and) : 通知B',
+'    A-)W: WebSocket Push通知',
+'  end',
+'',
+'  critical クリティカル区間 (critical) : 排他トランザクション',
+'    A->>D: ロック取得 & 更新',
+'  option 例外条件 (option) : デッドロック時',
+'    D--xA: ロールバック',
+'  end',
+'```',
+'',
+'## 2. PlantUML シーケンス図 (`plantuml`)',
+'',
+'```plantuml',
+'@startuml',
+'title PlantUML シーケンス図デモ\\n（Box・create/destroy・活性区間・複合フラグメント）',
+'autonumber',
+'actor "ユーザー\\n(Actor)" as U',
+'box "フロントエンド＆API層" #2D5BB924',
+'  participant "Web\\nフロント" as W',
+'  participant "API\\nサーバー" as A',
+'end box',
+'box "データ層" #10B98138',
+'  participant "DB / Queue" as D',
+'end box',
+'',
+'U -> W ++ : 注文リクエスト (同期 ->)',
+'W -> A ++ : API 呼び出し',
+'create participant "決済Worker\\n(create)" as Pay',
+'A -> Pay ++ : 決済ジョブ起動',
+'Pay --> A -- : 決済オーソリ完了 (-->)',
+'destroy Pay',
+'',
+'note left of U : 左側ノート\\n2行目テキスト',
+'note over W, A : 複数参加者またぎノート (over W, A)',
+'',
+'group #ECF3FEFF',
+'  alt 在庫あり (正常系)',
+'    loop 最大3回リトライ',
+'      A -> D : 在庫引当クエリ',
+'    end',
+'    A ->> D : 非同期イベント発行 (->>)',
+'  else 在庫不足 (異常系)',
+'    A -->x W : 引当エラー通知 (-->x)',
+'  end',
+'end',
+'',
+'par 並列通知',
+'  A ->> U : 注文完了メール送信',
+'else プッシュ通知',
+'  A ->> W : WebSocket 通知',
+'end',
+'',
+'A --> W -- : レスポンス返却',
+'W --> U -- : 画面表示完了',
+'@enduml',
+'```',
+''
+].join('\n');
 let model=null, sel=null, pendingSel=null, pendingEdit=null, geo=null, zoom=1, theme='auto', editEl=null;
 
-/* ---------- parser ---------- */
+/* ---------- parser (Mermaid & PlantUML) ---------- */
 const MSG=/^(.+?)\s*(<<-->>|<<->>|<<--|<<-|-->>|->>|--x|-x|--\)|-\)|<--|<-|\(--|\(-|-->|->)\s*([+-]?)\s*([^\s:]+?)\s*(?::\s*(.*))?$/;
+const PUML_MSG=/^("[^"]+"|\S+?)\s*(<-->|<->|<<--|<<-|-->>|->>|-->x|->x|<--|<-|-->|->)\s*(?:(\+\+|--)\s*)?("[^"]+"|[^\s:]+?)(?:\s+(\+\+|--))?\s*(?::\s*(.*))?$/;
 const ARROWS=['->>','-->>','->','-->','-x','--x','-)','--)','<<->>','<<-->>','<-','<--','<<-','<<--','(-','(--'];
 const REV_PAIR={'->>':'<<-','-->>':'<<--','->':'<-','-->':'<--','-)':'(-','--)':'(--','<<-':'->>','<<--':'-->>','<-':'->','<--':'-->','(-':'-)','(--':'--)'};
-function parse(text){
+const PUML_TO_MMD_ARR={'->':'->>','-->':'-->>','->>':'-)','-->>':'--)','->x':'-x','-->x':'--x','<->':'<<->>','<-->':'<<-->>','<-':'<<-','<--':'<<--','<<-':'(-','<<--':'(--'};
+const MMD_TO_PUML_ARR={'->>':'->','-->>':'-->','->':'->','-->':'-->','-x':'->x','--x':'-->x','-)':'->>','--)':'-->>','<<->>':'<->','<<-->>':'<-->','<-':'<-','<--':'<--','<<-':'<-','<<--':'<--','(-':'<<-','(--':'<<--'};
+function detectLang(text){
+  if(curBlk&&curBlk.lang)return curBlk.lang;
+  if(/^\s*@startuml\b/im.test(text))return 'plantuml';
+  if(/^\s*sequenceDiagram\b/im.test(text))return 'mermaid';
+  if(doc&&doc.lang)return doc.lang;
+  return 'mermaid';
+}
+function curLang(){return model&&model.lang?model.lang:detectLang(curBlk?curBlk.L.join('\n'):ta.value)}
+function isPuml(){return curLang()==='plantuml'}
+function pumlHexToRgba(c){
+  if(!c)return '';
+  c=c.trim().replace(/^#/,'');
+  if(/^transparent$/i.test(c))return 'transparent';
+  const m8=c.match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if(m8)return `rgba(${parseInt(m8[1],16)}, ${parseInt(m8[2],16)}, ${parseInt(m8[3],16)}, ${Number((parseInt(m8[4],16)/255).toFixed(2))})`;
+  const m6=c.match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if(m6)return `rgb(${parseInt(m6[1],16)}, ${parseInt(m6[2],16)}, ${parseInt(m6[3],16)})`;
+  return c;
+}
+function parsePuml(text){
+  const L=text.split('\n'), items=[], parts=[], boxes=[], map={}, errors=[], byLine={};
+  let title='', titleLine=null, depth=0, curBox=null, bstack=[], multiNote=null;
+  const unq=s=>s?s.trim().replace(/^"(.*)"$/,'$1').replace(/\\"/g,'"'):'';
+  const br=s=>String(s||'').replace(/<br\s*\/?>/gi,'\n').replace(/\\n/g,'\n');
+  const part=(id,label,type,line)=>{
+    id=unq(id);
+    let p=map[id];
+    if(!p){p=map[id]={id,label:id,type:'participant',idx:parts.length,line:null,topLine:null,box:null,created:false,destroyed:false};parts.push(p)}
+    if(label!=null)p.label=label;
+    if(type)p.type=type;
+    if(line!=null&&p.line==null){p.line=line;byLine[line]={k:'part',raw:p.label}}
+    return p;
+  };
+  const parsePumlBox=s=>{
+    s=(s||'').trim();if(!s)return {color:'',title:''};
+    let title='',color='';
+    const qm=s.match(/^"((?:[^"\\]|\\.)*)"(?:\s+(#?\S+))?$/);
+    if(qm){title=br(qm[1].replace(/\\"/g,'"'));color=pumlHexToRgba(qm[2]||'');return {color,title}}
+    const cm=s.match(/^(#\S+)(?:\s+"?([^"]*)"?)?$/);
+    if(cm){color=pumlHexToRgba(cm[1]);title=br(cm[2]||'');return {color,title}}
+    const tm=s.match(/^(.+?)\s+(#\S+)$/);
+    if(tm){title=br(unq(tm[1]));color=pumlHexToRgba(tm[2]);return {color,title}}
+    return {color:'',title:br(unq(s))};
+  };
+  L.forEach((raw,n)=>{
+    const t=raw.trim();
+    if(multiNote){
+      if(/^end\s+note$/i.test(t)){
+        multiNote.it.raw=multiNote.lines.join('<br/>');
+        multiNote.it.text=br(multiNote.lines.join('\n'));
+        byLine[multiNote.it.line].raw=multiNote.it.raw;
+        multiNote=null;
+      }else{
+        multiNote.lines.push(t);
+      }
+      return;
+    }
+    if(!t||t.startsWith("'")||t.startsWith('%%'))return;
+    let m;
+    if(/^@(startuml|enduml)\b/i.test(t)||/^(skinparam|hide|scale|pragma|!pragma|!include|!theme)\b/i.test(t))return;
+    if(m=t.match(/^title\s*:?\s*(.*)$/i)){title=br(unq(m[1]));titleLine=n;byLine[n]={k:'title',raw:unq(m[1])};return}
+    if(/^autonumber\b/i.test(t)){items.push({k:'auto',line:n});return}
+    if(/^end\s+box$/i.test(t)){
+      if(curBox){curBox.endLine=n;byLine[n]={k:'pboxend'};curBox=null}
+      else errors.push({line:n,msg:'対応する box が無い end box'});
+      return;
+    }
+    if(m=t.match(/^box(?:\s+(.*))?$/i)){
+      if(curBox){errors.push({line:n,msg:'box の入れ子は非対応です'});return}
+      const arg=(m[1]||'').trim(),b=parsePumlBox(arg);
+      curBox={idx:boxes.length,color:b.color,title:b.title,raw:arg,line:n,endLine:null,parts:[]};
+      boxes.push(curBox);byLine[n]={k:'pbox',raw:arg};return;
+    }
+    if(m=t.match(/^(?:(create)\s+)?(participant|actor|boundary|control|entity|database|collections|queue)\s+(?:"((?:[^"\\]|\\.)*)"\s+as\s+("[^"]+"|\S+)|("[^"]+"|\S+?)(?:\s+as\s+("((?:[^"\\]|\\.)*)"|\S+))?)$/i)){
+      const isCr=!!m[1],kw=m[2].toLowerCase()==='actor'?'actor':'participant';
+      let id,lbl;
+      if(m[3]!=null){lbl=br(m[3].replace(/\\"/g,'"'));id=unq(m[4])}
+      else{id=unq(m[5]);lbl=m[6]!=null?br(unq(m[6])):null}
+      const p=part(id,lbl,kw,n);
+      if(isCr){p.created=true;items.push({k:'create',p,line:n})}
+      else{
+        if(p.topLine==null)p.topLine=n;
+        if(curBox&&p.box==null){p.box=curBox.idx;curBox.parts.push(p)}
+      }
+      if(p.line===n)byLine[n].raw=(lbl!=null?lbl:id).replace(/\n/g,'<br/>');
+      return;
+    }
+    if(m=t.match(/^create\s+("[^"]+"|\S+)$/i)){
+      const p=part(unq(m[1]),null,'participant',n);p.created=true;
+      items.push({k:'create',p,line:n});return;
+    }
+    if(m=t.match(/^destroy\s+("[^"]+"|\S+)$/i)){
+      const p=part(unq(m[1]));p.destroyed=true;
+      items.push({k:'destroy',p,line:n});byLine[n]={k:'destroy'};return;
+    }
+    if(m=t.match(/^note\s+(left(?:\s+of)?|right(?:\s+of)?|over)\s+([^:]+?)(?:\s*:\s*(.*))?$/i)){
+      const rawPos=m[1].toLowerCase(),pos=rawPos.startsWith('left')?'left of':rawPos.startsWith('right')?'right of':'over';
+      const ps=m[2].split(',').map(s=>part(unq(s.trim())));
+      const txtRaw=m[3]!=null?m[3]:'';
+      const it={k:'note',pos,ps,raw:txtRaw,text:br(txtRaw),line:n};
+      items.push(it);byLine[n]={k:'note',raw:txtRaw};
+      if(m[3]==null)multiNote={it,lines:[]};
+      return;
+    }
+    if(m=t.match(/^(activate|deactivate)\s+("[^"]+"|\S+)$/i)){
+      items.push({k:'act',on:m[1].toLowerCase()==='activate',p:part(unq(m[2])),line:n});byLine[n]={k:'act'};return;
+    }
+    if(m=t.match(/^group\s+(#[0-9a-f]{3,8}|#transparent|#\w+)(?:\s+(.*))?$/i)){
+      const col=pumlHexToRgba(m[1]);
+      depth++;bstack.push('rect');
+      items.push({k:'bstart',type:'rect',raw:col,text:col,line:n});byLine[n]={k:'block',raw:col};return;
+    }
+    if(m=t.match(/^(loop|alt|opt|par|critical|break|group|rect)\b\s*(.*)$/i)){
+      let bt=m[1].toLowerCase();if(bt==='group')bt='opt';
+      const arg=bt==='rect'?pumlHexToRgba(m[2]):m[2];
+      depth++;bstack.push(bt);items.push({k:'bstart',type:bt,raw:arg,text:br(arg),line:n});byLine[n]={k:'block',raw:arg};return;
+    }
+    if(m=t.match(/^(else|and|option)\b\s*(.*)$/i)){
+      let sep=m[1].toLowerCase();
+      const cur=bstack[bstack.length-1];
+      if(!cur||(cur!=='alt'&&cur!=='par'&&cur!=='critical')){
+        errors.push({line:n,msg:`${sep} は alt / par / critical ブロック内でのみ使用できます`});
+        return;
+      }
+      let arg=m[2]||'';
+      if(cur==='par')sep='and';
+      else if(cur==='critical'){sep='option';arg=arg.replace(/^\[option\]\s*/i,'')}
+      else sep='else';
+      items.push({k:'bsep',type:sep,raw:arg,text:br(arg),line:n});byLine[n]={k:'block',raw:arg};return;
+    }
+    if(/^end$/i.test(t)){
+      if(depth>0){depth--;bstack.pop();items.push({k:'bend',line:n});byLine[n]={k:'end'}}
+      else if(curBox){curBox.endLine=n;byLine[n]={k:'pboxend'};curBox=null}
+      else errors.push({line:n,msg:'対応するブロックが無い end'});
+      return;
+    }
+    if(m=t.match(PUML_MSG)){
+      const f=part(unq(m[1])),to=part(unq(m[4]));
+      const rawArr=m[2],arrow=PUML_TO_MMD_ARR[rawArr]||'->>';
+      const rawAct=m[3]||m[5]||'',act=rawAct==='++'?'+':rawAct==='--'?'-':'';
+      const raw=m[6]||'';
+      items.push({k:'msg',f,t:to,arrow,pumlArr:rawArr,act,raw,text:br(raw),line:n});byLine[n]={k:'msg',raw};return;
+    }
+    if(m=t.match(MSG)){
+      const f=part(unq(m[1])),to=part(unq(m[4]));
+      const raw=m[5]||'';
+      items.push({k:'msg',f,t:to,arrow:m[2],act:m[3],raw,text:br(raw),line:n});byLine[n]={k:'msg',raw};return;
+    }
+    errors.push({line:n,msg:'解釈できない行: '+t.slice(0,30)});
+  });
+  parts.sort((a,b)=>(a.line??Infinity)-(b.line??Infinity)||a.idx-b.idx);
+  parts.forEach((p,i)=>p.idx=i);
+  if(depth>0)errors.push({line:L.length-1,msg:'end が不足 ('+depth+')'});
+  if(curBox)errors.push({line:L.length-1,msg:'box の end box が不足'});
+  validateCreateDestroy(items,parts,errors,'plantuml');
+  return {lang:'plantuml',items,parts,boxes,errors,title,titleLine,byLine,nLines:L.length};
+}
+function validateCreateDestroy(items,parts,errors,lang){
+  items.forEach((it,idx)=>{
+    if(it.k==='destroy'){
+      if(lang==='mermaid'){
+        let nextMsg=null;
+        for(let j=idx+1;j<items.length;j++){
+          if(items[j].k==='msg'){nextMsg=items[j];break}
+          if(items[j].k==='note'||items[j].k==='bstart'||items[j].k==='bend'||items[j].k==='destroy'||items[j].k==='create')break;
+        }
+        if(!nextMsg||(nextMsg.f.id!==it.p.id&&nextMsg.t.id!==it.p.id)){
+          const sim=parts.find(q=>q.id!==it.p.id&&q.id.toLowerCase()===it.p.id.toLowerCase());
+          const hint=sim?` (大文字小文字違い: '${sim.id}' が存在)`:'';
+          errors.push({line:it.line,msg:`破棄対象 ${it.p.id} に関与するメッセージが直後にありません${hint} (destroy は直前行に配置)`});
+        }
+      }else{
+        const match=parts.find(q=>q.id===it.p.id);
+        const sim=parts.find(q=>q.id!==it.p.id&&q.id.toLowerCase()===it.p.id.toLowerCase());
+        if(!match&&sim){
+          errors.push({line:it.line,msg:`破棄対象 ${it.p.id} が見つかりません (大文字小文字違い: '${sim.id}' が存在)`});
+        }
+      }
+    }
+    if(it.k==='create'){
+      if(lang==='mermaid'){
+        let nextMsg=null;
+        for(let j=idx+1;j<items.length;j++){
+          if(items[j].k==='msg'){nextMsg=items[j];break}
+          if(items[j].k==='note'||items[j].k==='bstart'||items[j].k==='bend'||items[j].k==='destroy'||items[j].k==='create')break;
+        }
+        if(!nextMsg||nextMsg.t.id!==it.p.id){
+          const sim=parts.find(q=>q.id!==it.p.id&&q.id.toLowerCase()===it.p.id.toLowerCase());
+          const hint=sim?` (大文字小文字違い: '${sim.id}' が存在)`:'';
+          errors.push({line:it.line,msg:`生成対象 ${it.p.id} を宛先とするメッセージが直後にありません${hint} (create は直前行に配置)`});
+        }
+      }else{
+        if(it.p.topLine!=null){
+          errors.push({line:it.p.topLine,msg:`create 対象 ${it.p.id} が先頭で事前宣言されています（PlantUML では途中生成にならず上部配置されるため先頭宣言を削除してください）`});
+        }
+      }
+    }
+  });
+}
+function parse(text,forceLang){
+  const lang=forceLang||detectLang(text);
+  if(lang==='plantuml')return parsePuml(text);
   const L=text.split('\n'), items=[], parts=[], boxes=[], map={}, errors=[], byLine={};
   let title='', titleLine=null, depth=0, curBox=null, bstack=[];
   const part=(id,label,type,line)=>{
@@ -305,7 +580,8 @@ function parse(text){
   parts.forEach((p,i)=>p.idx=i);
   if(depth>0)errors.push({line:L.length-1,msg:'end が不足 ('+depth+')'});
   if(curBox)errors.push({line:L.length-1,msg:'box の end が不足'});
-  return {items,parts,boxes,errors,title,titleLine,byLine,nLines:L.length};
+  validateCreateDestroy(items,parts,errors,'mermaid');
+  return {lang:'mermaid',items,parts,boxes,errors,title,titleLine,byLine,nLines:L.length};
 }
 
 /* ---------- layout / svg ---------- */
@@ -440,6 +716,7 @@ function layout(m){
     ys.push({line:it.line,y:cursor});
     if(it.k==='auto'){auto=true;num=0;continue}
     if(it.k==='create'){
+      if(m.lang==='plantuml'&&it.p.topLine!=null)continue;
       const c=it.p.idx,nx=m.items[idx+1];
       if(nx&&nx.k==='msg'&&(nx.f===it.p||nx.t===it.p)&&nx.f!==nx.t){
         const Ln=lines(formatMsgText(nx,false)).length;
@@ -650,7 +927,7 @@ function computeBlk(){
   if(!d.md){curBlk=null;return null}
   const b0=d.pre.length,b1=t.length-d.post.length,body=t.slice(b0,b1).replace(/\n$/,'');
   const start=d.pre.split('\n').length-1,L=body.split('\n'),end=start+L.length-1;
-  curBlk={start,end,c0:b0,c1:b0+body.length,L,d};
+  curBlk={start,end,c0:b0,c1:b0+body.length,L,d,lang:d.lang};
   return curBlk;
 }
 function lineOffsets(){
@@ -670,7 +947,11 @@ const indentOf=l=>(l.match(/^\s*/)||[''])[0];
 const indent=(ind,t)=>t.split('\n').map(l=>ind+l).join('\n');
 function insertAfter(n,txt,ed){const {L,off}=lineOffsets();n=Math.min(n,L.length-1);const p=off[n]+L[n].length;pendingSel=n+1;pendingEdit=ed?n+1:null;edit(p,p,'\n'+indent(indentOf(L[n]),txt))}
 function insertBefore(n,txt,ed){const {L,off}=lineOffsets();pendingSel=n;pendingEdit=ed?n:null;edit(off[n],off[n],indent(indentOf(L[n]||''),txt)+'\n')}
-function insertEnd(txt,ed){const {L}=lineOffsets();let n=L.length-1;while(n>0&&!L[n].trim())n--;insertAfter(n,txt,ed)}
+function insertEnd(txt,ed){
+  const {L}=lineOffsets();let n=L.length-1;
+  while(n>0&&(!L[n].trim()||/^\s*@enduml\b/i.test(L[n])))n--;
+  insertAfter(n,txt,ed);
+}
 function replaceLine(n,txt){const {L,off}=lineOffsets();pendingSel=n;edit(off[n],off[n]+L[n].length,txt)}
 function deleteLine(n){
   const k=model&&model.byLine[n]&&model.byLine[n].k;
@@ -683,8 +964,7 @@ function deleteLine(n){
   if(k==='block'){
     const L2=getL();
     if(BSTART.test((L2[n]||'').trim())){
-      const e2=blockEnd(L2,n);dedentInner(L2,n,e2);
-      L2.splice(e2,1);L2.splice(n,1);sel=null;return rewrite(L2,null);
+      return unwrapBlock(L2,n);
     }
   }
   const {L,off}=lineOffsets();pendingSel=null;
@@ -698,12 +978,28 @@ function moveLine(n,d){
 }
 function setText(n,v){
   const {L}=lineOffsets(),raw=L[n],info=model.byLine[n];if(!info)return;
-  v=v.replace(/\r?\n/g,'<br/>');
+  const pm=isPuml();
+  v=v.replace(/\r?\n/g,pm?'\\n':'<br/>');
   let out=raw;
   if(info.k==='msg'||info.k==='note'){const i=raw.indexOf(':');out=i<0?raw+': '+v:raw.slice(0,i+1)+' '+v}
-  else if(info.k==='block')out=raw.replace(/^(\s*\w+)\b.*$/,(a,p)=>p+(v?' '+v:''));
-  else if(info.k==='pbox')out=raw.replace(/^(\s*box)\b.*$/i,(a,p)=>p+(v?' '+v:''));
-  else if(info.k==='part')out=raw.replace(/^(\s*(?:create\s+)?(?:participant|actor)\s+\S+?)(?:\s+as\s+.*)?$/i,(a,p)=>p+' as '+v);
+  else if(info.k==='block'){
+    if(pm&&/^\s*group\s+#/i.test(raw))out=raw.replace(/^(\s*group)\b.*$/i,(a,p)=>p+' '+(colToPumlHex(v,'rect')||'#transparent'));
+    else out=raw.replace(/^(\s*\w+)\b.*$/,(a,p)=>p+(v?' '+v:''));
+  }
+  else if(info.k==='pbox'){
+    if(pm){
+      const {ind,color}=splitBoxLine(raw),pCol=colToPumlHex(color,'pbox');
+      const ttl=v.replace(/\\n/g,' ').trim();
+      out=ind+'box'+(ttl?` "${ttl.replace(/"/g,'\\"')}"`:'')+(pCol?' '+pCol:'');
+    }else out=raw.replace(/^(\s*box)\b.*$/i,(a,p)=>p+(v?' '+v:''));
+  }
+  else if(info.k==='part'){
+    const pp=model.parts.find(p=>p.line===n);
+    if(pm&&pp){
+      const ind=indentOf(raw),cr=/^\s*create\b/i.test(raw)?'create ':'',kw=pp.type==='actor'?'actor':'participant';
+      out=`${ind}${cr}${kw} "${v.replace(/"/g,'\\"')}" as ${pp.id}`;
+    }else out=raw.replace(/^(\s*(?:create\s+)?(?:participant|actor)\s+\S+?)(?:\s+as\s+.*)?$/i,(a,p)=>p+' as '+v);
+  }
   else if(info.k==='title')out=raw.replace(/^(\s*title)\b\s*:?\s*.*$/i,(a,p)=>p+' '+v);
   if(out!==raw)replaceLine(n,out);
 }
@@ -712,10 +1008,10 @@ function setText(n,v){
 /* 参加者: ID / 表示名 を別々に編集(null は変更なし)。ID 変更時は参照箇所も置換 */
 function setPart(n,id,label){
   const p=model.parts.find(p=>p.line===n);if(!p)return;
-  const raw=model.byLine[n].raw;
+  const raw=model.byLine[n].raw,pm=isPuml();
   id=id==null?p.id:id.trim();
-  label=label==null?(raw===p.id?id:raw):label.trim().replace(/\r?\n/g,'<br/>');
-  if(!id||/\s/.test(id)||/[:,;]/.test(id)||/^(end|note|title|loop|alt|opt|par|rect|else|and|box|create|destroy)$/i.test(id)||/-[->x)]|<</.test(id)){flash('⚠ ID に使えない文字/語: '+id);return}
+  label=label==null?(raw===p.id?id:raw):label.trim().replace(/\r?\n/g,pm?'\\n':'<br/>');
+  if(!id||/\s/.test(id)||/[:,;]/.test(id)||/^(end|note|title|loop|alt|opt|par|rect|group|else|and|box|create|destroy)$/i.test(id)||/-[->x)]|<</.test(id)){flash('⚠ ID に使えない文字/語: '+id);return}
   if(id!==p.id&&model.parts.some(q=>q.id===id)){flash('⚠ ID 重複: '+id);return}
   const L=getL(),sw=x=>x===p.id?id:x;
   if(id!==p.id)L.forEach((l,i)=>{
@@ -725,7 +1021,12 @@ function setPart(n,id,label){
     else if(k==='act')L[i]=l.replace(/^(\s*(?:activate|deactivate)\s+)(\S+)\s*$/i,(a,pre,x)=>pre+sw(x));
     else if(k==='destroy')L[i]=l.replace(/^(\s*destroy\s+)(\S+)\s*$/i,(a,pre,x)=>pre+sw(x));
   });
-  L[n]=L[n].replace(/^(\s*(?:create\s+)?(?:participant|actor))\s+.*$/i,(a,pre)=>pre+' '+id+(label&&label!==id?' as '+label:''));
+  if(pm){
+    const ind=indentOf(L[n]),cr=/^\s*create\b/i.test(L[n])?'create ':'',kw=p.type==='actor'?'actor':'participant';
+    L[n]=label&&label!==id?`${ind}${cr}${kw} "${label.replace(/"/g,'\\"')}" as ${id}`:`${ind}${cr}${kw} ${id}`;
+  }else{
+    L[n]=L[n].replace(/^(\s*(?:create\s+)?(?:participant|actor))\s+.*$/i,(a,pre)=>pre+' '+id+(label&&label!==id?' as '+label:''));
+  }
   rewrite(L,n);
 }
 let editWhat=null;
@@ -738,7 +1039,7 @@ function startEdit(n,what){
   const tx=g.querySelector('text')||g,r=tx.getBoundingClientRect(),sr=stage.getBoundingClientRect();
   const pp=info.k==='part'&&model.parts.find(p=>p.line===n);
   const inp=document.createElement('textarea');inp.id='edit';inp.wrap='off';
-  const v0=info.raw.replace(/<br\s*\/?>/gi,'\n');inp.value=v0;
+  const v0=info.raw.replace(/<br\s*\/?>/gi,'\n').replace(/\\n/g,'\n');inp.value=v0;
   let colBtn=null;
   const fit=()=>{inp.rows=inp.value.split('\n').length;inp.style.width='200px';inp.style.width=Math.max(200,inp.scrollWidth+24)+'px';
     if(colBtn){colBtn.style.left=(parseFloat(inp.style.left)+inp.offsetWidth+6)+'px';colBtn.style.top=inp.style.top}};
@@ -781,17 +1082,38 @@ function stopEdit(commit){
 
 /* ---------- view interaction ---------- */
 const NS='http://www.w3.org/2000/svg';
-const NOTE=/^note\s+(left of|right of|over)\s+([^:]+?)\s*:\s*(.*)$/i;
-const BSTART=/^(loop|alt|opt|par|critical|break|rect)\b/i;
+const NOTE=/^note\s+(left(?:\s+of)?|right(?:\s+of)?|over)\s+([^:]+?)\s*:\s*(.*)$/i;
+const BSTART=/^(loop|alt|opt|par|critical|break|rect|group)\b/i;
 const BLOCKS=['loop','alt','opt','par','critical','break','rect'];
 const getL=()=>curBlk?curBlk.L.slice():ta.value.split('\n');
-function msgP(l){const m=l.trim().match(MSG);return m&&{ind:indentOf(l),f:m[1].trim(),a:m[2],act:m[3],t:m[4],x:m[5]}}
-const msgS=o=>`${o.ind}${o.f}${o.a}${o.act}${o.t}${o.x!=null?': '+o.x:''}`;
-function noteP(l){const m=l.trim().match(NOTE);return m&&{ind:indentOf(l),pos:m[1].toLowerCase(),ps:m[2].split(',').map(s=>s.trim()),x:m[3]}}
-const noteS=o=>`${o.ind}Note ${o.pos} ${o.ps.join(',')}: ${o.x}`;
+function msgP(l){
+  const t=l.trim();
+  if(isPuml()){
+    const pm=t.match(PUML_MSG);
+    if(pm){
+      const rawAct=pm[3]||pm[5]||'';
+      return {ind:indentOf(l),f:pm[1].replace(/^"(.*)"$/,'$1'),a:PUML_TO_MMD_ARR[pm[2]]||'->>',act:rawAct==='++'?'+':rawAct==='--'?'-':'',t:pm[4].replace(/^"(.*)"$/,'$1'),x:pm[6]};
+    }
+  }
+  const m=t.match(MSG);return m&&{ind:indentOf(l),f:m[1].trim(),a:m[2],act:m[3],t:m[4],x:m[5]};
+}
+const msgS=o=>{
+  if(isPuml()){
+    const pa=MMD_TO_PUML_ARR[o.a]||'->';
+    const actS=o.act==='+'?' ++':o.act==='-'?' --':'';
+    return `${o.ind}${o.f} ${pa} ${o.t}${actS}${o.x!=null?' : '+o.x:''}`;
+  }
+  return `${o.ind}${o.f}${o.a}${o.act}${o.t}${o.x!=null?': '+o.x:''}`;
+};
+function noteP(l){
+  const m=l.trim().match(NOTE);if(!m)return null;
+  const rp=m[1].toLowerCase(),pos=rp.startsWith('left')?'left of':rp.startsWith('right')?'right of':'over';
+  return {ind:indentOf(l),pos,ps:m[2].split(',').map(s=>s.trim().replace(/^"(.*)"$/,'$1')),x:m[3]};
+}
+const noteS=o=>`${o.ind}${isPuml()?'note':'Note'} ${o.pos} ${o.ps.join(isPuml()?', ':',')}: ${o.x}`;
 function blockEnd(L,n){let d=0;for(let i=n;i<L.length;i++){const t=L[i].trim();if(BSTART.test(t))d++;else if(/^end$/i.test(t)){d--;if(d<=0)return i}}return L.length-1}
-function lastContent(L){let n=L.length-1;while(n>0&&!L[n].trim())n--;return n}
-function topIndent(L){const l=L.find(l=>l.trim()&&!/^\s*sequenceDiagram\b/i.test(l));return l?indentOf(l):'  '}
+function lastContent(L){let n=L.length-1;while(n>0&&(!L[n].trim()||/^\s*@enduml\b/i.test(L[n])))n--;return n}
+function topIndent(L){const l=L.find(l=>l.trim()&&!/^\s*(sequenceDiagram|@startuml|@enduml)\b/i.test(l));return l?indentOf(l):(isPuml()?'':'  ')}
 function flash(msg){st.textContent=msg;setTimeout(()=>model&&status(),2500)}
 function rewrite(L,selLine,editLine){
   const v=L.join('\n'),o=curBlk?ta.value.slice(curBlk.c0,curBlk.c1):ta.value,c0=curBlk?curBlk.c0:0;
@@ -805,15 +1127,15 @@ function rewrite(L,selLine,editLine){
 }
 /* move lines a..b to the position indicated by y */
 function dropTarget(y,a,b){return geo.ys.find(o=>o.y>y&&(o.line<a||o.line>b))}
-const BANY=/^(box|loop|alt|opt|par|critical|break|rect)\b/i;
+const BANY=/^(box|loop|alt|opt|par|critical|break|rect|group)\b/i;
 function headEnd(L){
-  let e=L.findIndex(l=>/^\s*sequenceDiagram\b/i.test(l))+1,inBox=false;
+  let e=L.findIndex(l=>/^\s*(sequenceDiagram|@startuml)\b/i.test(l))+1,inBox=false;
   for(let i=e;i<L.length;i++){
     const t=L[i].trim();if(!t)continue;
     if(/^box\b/i.test(t)){inBox=true;e=i+1}
-    else if(inBox&&/^end$/i.test(t)){inBox=false;e=i+1}
-    else if(inBox&&/^(participant|actor|%%)/i.test(t))e=i+1;
-    else if(!inBox&&/^(title|autonumber|participant|actor|%%)/i.test(t))e=i+1;
+    else if(inBox&&/^end(\s+box)?$/i.test(t)){inBox=false;e=i+1}
+    else if(inBox&&/^(participant|actor|%%|')/i.test(t))e=i+1;
+    else if(!inBox&&/^(title|autonumber|participant|actor|skinparam|hide|scale|%%|')/i.test(t))e=i+1;
     else break;
   }
   return e;
@@ -839,34 +1161,40 @@ function moveRange(L,a,b,y){
   }
   out.splice(at,0,...moved);
   let pos=at;const n=moved.length,ra=a<at?a:a+n;
-  const depthAt=k=>{let d=0;for(let i=0;i<k;i++){const t=out[i].trim();if(BANY.test(t))d++;else if(/^end$/i.test(t))d--}return d};
+  const depthAt=k=>{let d=0;for(let i=0;i<k;i++){const t=out[i].trim();if(BANY.test(t))d++;else if(/^end(\s+box)?$/i.test(t))d--}return d};
   for(const k of [...new Set([at,at+n,ra])].sort((x,y)=>y-x)){
     if(k<=0||k>=out.length)continue;
     const p=out[k-1].trim(),q=out[k].trim();
     if(!p&&!q){out.splice(k,1);if(k<pos)pos--}
-    else if(p&&q&&depthAt(k)===0&&(/^end$/i.test(p)||BSTART.test(q))){out.splice(k,0,'');if(k<=pos)pos++}
+    else if(p&&q&&depthAt(k)===0&&(/^end(\s+box)?$/i.test(p)||BSTART.test(q))){out.splice(k,0,'');if(k<=pos)pos++}
   }
   return {L:out,at:pos};
 }
 /* rebuild participant declarations in the given order (preserving box...end and create) */
-function reorderParts(L,from,to){
-  const hasTop=p=>{const cr=model.items.find(it=>it.k==='create'&&it.p===p);return !p.created||(cr&&p.line!=null&&p.line!==cr.line)};
+function reorderParts(L,from,to,allowAddTop=false){
+  const hasTop=p=>{const cr=model.items.find(it=>it.k==='create'&&it.p===p);return !p.created||(!isPuml()&&cr&&p.line!=null&&p.line!==cr.line)};
   const fp=model.parts[from];
-  if(fp&&!hasTop(fp)){flash('⚠ 途中生成 (create) の参加者は、出現行の上下移動で順序が決まります');return null}
-  const hp=model.parts.filter(hasTop);
+  if(fp&&!hasTop(fp)){
+    if(!allowAddTop)return {needConfirm:true,part:fp};
+  }
+  const hp=model.parts.filter(p=>hasTop(p)||(p===fp&&allowAddTop));
   const fi=hp.indexOf(fp);if(fi<0)return null;
-  const ti=model.parts.filter((p,idx)=>hasTop(p)&&idx!==from&&(idx<to||(to>from&&idx===to))).length;
-  const isDecl=l=>/^\s*(participant|actor)\s+\S/i.test(l);
+  const ti=model.parts.filter((p,idx)=>(hasTop(p)||(p===fp&&allowAddTop))&&idx!==from&&(idx<to||(to>from&&idx===to))).length;
+  const isDecl=l=>/^\s*(participant|actor|boundary|control|entity|database|collections|queue)\s+\S/i.test(l);
   const boxKill=new Set();
   model.boxes.forEach(b=>{boxKill.add(b.line);if(b.endLine!=null)boxKill.add(b.endLine)});
   let pos=-1,ind=topIndent(L);
   L.forEach((l,i)=>{if(pos<0&&(isDecl(l)||boxKill.has(i))){pos=i;ind=indentOf(l)}});
   if(pos<0){
-    let h=L.findIndex(l=>/^\s*sequenceDiagram\b/i.test(l));
-    for(let i=h+1;i<L.length&&/^\s*(title|autonumber|%%)/i.test(L[i]);i++)h=i;
+    let h=L.findIndex(l=>/^\s*(sequenceDiagram|@startuml)\b/i.test(l));
+    for(let i=h+1;i<L.length&&/^\s*(title|autonumber|%%|')/i.test(L[i]);i++)h=i;
     pos=h+1;
   }
-  const items=hp.map(p=>({p,box:p.box!=null?model.boxes[p.box]:null,line:p.line!=null?L[p.line].trim():'participant '+p.id}));
+  const items=hp.map(p=>({
+    p,
+    box:p.box!=null?model.boxes[p.box]:null,
+    line:p.line!=null&&hasTop(p)?L[p.line].trim():(isPuml()?`participant "${p.label}" as ${p.id}`:`participant ${p.id}${p.label&&p.label!==p.id?' as '+p.label:''}`)
+  }));
   const [mv]=items.splice(fi,1);items.splice(ti,0,mv);
   if(mv.box&&mv.box.parts.length>1){
     const prev=items[ti-1],next=items[ti+1];
@@ -874,7 +1202,7 @@ function reorderParts(L,from,to){
   }
   if(!mv.box&&ti>0&&ti<items.length-1&&items[ti-1].box&&items[ti-1].box===items[ti+1].box)mv.box=items[ti-1].box;
   const out=L.filter((l,i)=>!isDecl(l)&&!boxKill.has(i));
-  const ins=[];let at=pos;
+  const ins=[],endBoxStr=isPuml()?'end box':'end';let at=pos;
   for(let i=0;i<items.length;){
     const b=items[i].box;
     if(!b){if(items[i]===mv)at=pos+ins.length;ins.push(ind+items[i].line);i++;continue}
@@ -883,7 +1211,7 @@ function reorderParts(L,from,to){
       if(items[i]===mv)at=pos+ins.length;
       ins.push(ind+'  '+items[i].line);i++;
     }
-    ins.push(ind+'end');
+    ins.push(ind+endBoxStr);
   }
   out.splice(pos,0,...ins);
   return {L:out,at};
@@ -926,14 +1254,32 @@ function dedentInner(L,n,e){
 function unwrapBox(n){
   const b=model.boxes.find(b=>b.line===n),L=getL();
   let e=b&&b.endLine!=null?b.endLine:-1;
-  if(e<0){for(let i=n+1;i<L.length;i++)if(/^\s*end\b/i.test(L[i])){e=i;break}}
+  if(e<0){for(let i=n+1;i<L.length;i++)if(/^\s*end(\s+box)?\b/i.test(L[i])){e=i;break}}
   if(e>n){dedentInner(L,n,e);L.splice(e,1)}
   L.splice(n,1);sel=null;rewrite(L,null);
 }
+function unwrapBlock(L,n){
+  if(!BSTART.test((L[n]||'').trim()))return;
+  const e=blockEnd(L,n);
+  dedentInner(L,n,e);
+  let d=0; const toDel=[e];
+  for(let i=n+1;i<e;i++){
+    const t=L[i].trim();
+    if(BSTART.test(t))d++;
+    else if(/^end$/i.test(t))d--;
+    else if(d===0&&/^(else|and|option)\b/i.test(t))toDel.push(i);
+  }
+  toDel.push(n);
+  toDel.sort((a,b)=>b-a);
+  for(const idx of toDel)L.splice(idx,1);
+  sel=null;
+  return rewrite(L,null);
+}
 function wrap(a,b,type){
-  const L=getL(),ind=indentOf(L[a]);
+  const L=getL(),ind=indentOf(L[a]),pm=isPuml();
   for(let i=a;i<=b;i++)if(L[i].trim())L[i]='  '+L[i];
-  L.splice(b+1,0,ind+'end');L.splice(a,0,ind+type+(type==='rect'?' rgb(240,240,240)':' 条件'));
+  const hd=type==='rect'?(pm?'group #2D5BB926':'rect rgb(240,240,240)'):(type+' 条件');
+  L.splice(b+1,0,ind+'end');L.splice(a,0,ind+hd);
   rewrite(L,a,a);
 }
 function rangeOf(n){const L=getL();return BSTART.test((L[n]||'').trim())?[n,blockEnd(L,n)]:[n,n]}
@@ -945,19 +1291,24 @@ function setPartType(i,type){
 }
 function deletePart(i){
   const id=model.parts[i].id,L=getL(),kill=new Set();
-  L.forEach((l,k)=>{const m=l.trim().match(/^(?:create\s+)?(participant|actor)\s+(\S+?)(\s+as\s|$)/i);if(m&&m[2]===id)kill.add(k)});
+  L.forEach((l,k)=>{
+    const t=l.trim();
+    const m1=t.match(/^(?:create\s+)?(participant|actor)\s+(\S+?)(\s+as\s|$)/i);
+    const m2=t.match(/^(?:create\s+)?(participant|actor)\s+"(?:[^"\\]|\\.)*"\s+as\s+(\S+)$/i);
+    if((m1&&m1[2].replace(/^"(.*)"$/,'$1')===id)||(m2&&m2[2].replace(/^"(.*)"$/,'$1')===id))kill.add(k);
+  });
   for(const b of model.boxes){if(b.parts.length&&b.parts.every(p=>p.id===id)){kill.add(b.line);if(b.endLine!=null)kill.add(b.endLine)}}
   for(const it of model.items){
     if((it.k==='msg'&&(it.f.id===id||it.t.id===id))||((it.k==='act'||it.k==='destroy')&&it.p.id===id))kill.add(it.line);
     else if(it.k==='note'&&it.ps.some(p=>p.id===id)){
       /* Note は対象一覧からその参加者だけ外す。他に対象が無ければ Note ごと削除 */
       if(it.ps.every(p=>p.id===id))kill.add(it.line);
-      else L[it.line]=L[it.line].replace(/^(\s*note\s+(?:left of|right of|over)\s+)([^:]+?)(\s*:)/i,(a,p,list,c)=>p+list.split(',').map(x=>x.trim()).filter(x=>x!==id).join(',')+c);
+      else L[it.line]=L[it.line].replace(/^(\s*note\s+(?:left(?:\s+of)?|right(?:\s+of)?|over)\s+)([^:]+?)(\s*:)/i,(a,p,list,c)=>p+list.split(',').map(x=>x.trim()).filter(x=>x.replace(/^"(.*)"$/,'$1')!==id).join(isPuml()?', ':',')+c);
     }
   }
   sel=null;rewrite(L.filter((l,k)=>!kill.has(k)),null);
 }
-function headerPos(L){let h=L.findIndex(l=>/^\s*sequenceDiagram\b/i.test(l));return h}
+function headerPos(L){let h=L.findIndex(l=>/^\s*(sequenceDiagram|@startuml)\b/i.test(l));return h}
 function toggleAuto(){
   const L=getL(),k=L.findIndex(l=>/^\s*autonumber\b/i.test(l));
   if(k>=0)L.splice(k,1);else L.splice(headerPos(L)+1,0,topIndent(L)+'autonumber');
@@ -984,8 +1335,8 @@ view.addEventListener('dblclick',e=>{
   if(g){
     if(g.dataset.kind==='part')renamePart(+g.dataset.pi,'label');
     else if(g.dataset.line!=null){
-      const ln=+g.dataset.line,L=getL();
-      if(g.dataset.kind==='bstart'&&/^\s*rect\b/i.test((L[ln]||'').trim()))openColorPicker(ln,e.clientX,e.clientY);
+      const ln=+g.dataset.line,L=getL(),t=(L[ln]||'').trim();
+      if(g.dataset.kind==='bstart'&&(/^(rect\b|group\s+#)/i.test(t)))openColorPicker(ln,e.clientX,e.clientY);
       else if(g.dataset.kind==='pbox'&&!splitBoxLine(L[ln]||'').rawTitle)openColorPicker(ln,e.clientX,e.clientY);
       else startEdit(ln);
     }
@@ -993,7 +1344,7 @@ view.addEventListener('dblclick',e=>{
   }
   if(!geo||!model.parts.length)return;
   const p=svgPt(e),j=nearestPart(p.x),k=j+1<model.parts.length?j+1:Math.max(0,j-1);
-  addAt(p.y,`${model.parts[j].id}->>${model.parts[k].id}: メッセージ`);
+  addAt(p.y,isPuml()?`${model.parts[j].id} -> ${model.parts[k].id} : メッセージ`:`${model.parts[j].id}->>${model.parts[k].id}: メッセージ`);
 });
 
 /* ---------- drag ---------- */
@@ -1043,7 +1394,7 @@ view.addEventListener('pointermove',e=>{
   }
   overlay(s);
 });
-function endDrag(e){
+async function endDrag(e){
   if(!drag.on)return;drag.on=false;overlay('');
   const g=view.querySelector('#ov');if(g)g.remove();
   if(!drag.moved)return;
@@ -1053,7 +1404,7 @@ function endDrag(e){
   switch(drag.mode){
     case 'new':{
       const j=nearestPart(p.x,40);if(j<0)break;
-      addAt(drag.sy,`${model.parts[drag.i].id}->>${model.parts[j].id}: メッセージ`);break}
+      addAt(drag.sy,isPuml()?`${model.parts[drag.i].id} -> ${model.parts[j].id} : メッセージ`:`${model.parts[drag.i].id}->>${model.parts[j].id}: メッセージ`);break}
     case 'to':case 'from':{
       const j=nearestPart(p.x,40),o=msgP(L[drag.line]);if(j<0||!o)break;
       o[drag.mode==='to'?'t':'f']=model.parts[j].id;L[drag.line]=msgS(o);rewrite(L,drag.line);break}
@@ -1079,7 +1430,29 @@ function endDrag(e){
       const from=drag.i,pr=model.parts[from];
       if(isPartVert(pr,p)){const r=movePartY(L,from,p.y);if(r)rewrite(r.L,r.at);break}
       const to=geo.x.filter((x,k)=>k!==from&&x<p.x).length;if(to===from)break;
-      const r=reorderParts(L,from,to);if(r)rewrite(r.L,r.at);break}
+      let r=reorderParts(L,from,to,false);
+      if(r&&r.needConfirm){
+        if(isPuml()){
+          flash('⚠ PlantUML では create 参加者を先頭宣言すると途中生成にならず上部配置されるため、左右移動はできません（上下ドラッグで生成位置を変更できます）');
+        }else{
+          const ok=await showConfirmPop({
+            title:'⚠ 途中生成 (create) 参加者の位置指定 (互換性警告)',
+            desc:'Mermaid 公式 (mermaid.js / Obsidian / GitHub) では、途中生成 (create) される参加者の横位置を事前宣言で指定することは仕様上サポートされておらず、重複 ID エラーになる制限があります。\n\n先頭に事前宣言 (participant ' + pr.id + ') を追加して指定位置に移動しますか？',
+            list:[
+              `対象参加者: <b>${esc(pr.label || pr.id)} (${esc(pr.id)})</b>`,
+              '※ 同意して移動すると当エディタ上では指定位置に配置されますが、Obsidian 等の公式 Mermaid では重複 ID エラーとなる可能性があります。'
+            ],
+            okText:'同意して移動する',
+            cancelText:'キャンセル'
+          });
+          if(ok){
+            r=reorderParts(L,from,to,true);
+            if(r&&r.L)rewrite(r.L,r.at);
+          }
+        }
+        break;
+      }
+      if(r&&r.L)rewrite(r.L,r.at);break}
   }
 }
 view.addEventListener('pointerup',endDrag);
@@ -1110,6 +1483,15 @@ const hasAlphaExpr=c=>/^(?:rgba|hsla)\s*\(/i.test(c)||/\//.test(c)||/^(?:rgb|hsl
 function splitBoxLine(rawLine){
   const ind=indentOf(rawLine),s=rawLine.trim().replace(/^box\b/i,'').trim();
   if(!s)return {ind,color:'',rawTitle:''};
+  if(isPuml()){
+    const qm=s.match(/^"((?:[^"\\]|\\.)*)"(?:\s+(#?\S+))?$/);
+    if(qm)return {ind,color:pumlHexToRgba(qm[2]||''),rawTitle:qm[1].replace(/\\"/g,'"')};
+    const cm=s.match(/^(#\S+)(?:\s+"?([^"]*)"?)?$/);
+    if(cm)return {ind,color:pumlHexToRgba(cm[1]),rawTitle:cm[2]||''};
+    const tm=s.match(/^(.+?)\s+(#\S+)$/);
+    if(tm)return {ind,color:pumlHexToRgba(tm[2]),rawTitle:tm[1].replace(/^"(.*)"$/,'$1')};
+    return {ind,color:'',rawTitle:s.replace(/^"(.*)"$/,'$1')};
+  }
   const fm=s.match(/^([a-z-]+\s*\([^)]*\))(?:\s+(.*))?$/i);
   if(fm&&isCssColVal(fm[1]))return {ind,color:fm[1],rawTitle:fm[2]||''};
   const m=s.match(/^(\S+)(?:\s+(.*))?$/);
@@ -1118,12 +1500,22 @@ function splitBoxLine(rawLine){
 }
 function formatColorLine(kind,rawLine,col){
   col=(col||'').trim();
+  if(isPuml()){
+    const pCol=colToPumlHex(col,kind);
+    if(kind==='pbox'){
+      const {ind,rawTitle}=splitBoxLine(rawLine);
+      const ttl=rawTitle?` "${rawTitle.replace(/\n/g,' ').replace(/"/g,'\\"')}"`:'';
+      return ind+'box'+ttl+(pCol?' '+pCol:'');
+    }
+    return indentOf(rawLine)+'group '+(pCol||'#transparent');
+  }
   if(kind==='pbox'){
     const {ind,rawTitle}=splitBoxLine(rawLine);
     return ind+'box'+(col?' '+col:'')+(rawTitle?' '+rawTitle:'');
   }
   return indentOf(rawLine)+'rect '+(col||'transparent');
 }
+const colCtx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
 function parseColRGBA(col,kind){
   const defA=kind==='rect'?.35:.22;
   if(!col){
@@ -1136,10 +1528,20 @@ function parseColRGBA(col,kind){
   if(/^transparent$/i.test(col))return {r:59,g:130,b:246,a:0,css:'transparent'};
   colProbe.style.color='';colProbe.style.color=col;
   if(!colProbe.style.color)return {r:59,g:130,b:246,a:defA,css:`rgba(59, 130, 246, ${defA})`};
-  const m=getComputedStyle(colProbe).color.match(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-  if(!m)return {r:59,g:130,b:246,a:defA,css:`rgba(59, 130, 246, ${defA})`};
-  const r=+m[1],g=+m[2],b=+m[3];
-  const a=hasAlphaExpr(col)?(m[4]!=null?parseFloat(m[4]):1):defA;
+  // AI: getComputedStyleはoklch()/color()等で非rgb形式を返す(MDN CSS value serialization)ため、canvasでsRGB 8bitへ正規化
+  const hx=col.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i),rm=col.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i);
+  if(hx||rm){ // AI: canvasのpremultiplied丸め(±1)回避のため直接解析
+    let r,g,b,a=null;
+    if(rm){r=+rm[1];g=+rm[2];b=+rm[3];if(rm[4]!=null)a=parseFloat(rm[4])}
+    else{let h=hx[1];if(h.length<=4)h=h.replace(/./g,'$&$&');r=parseInt(h.slice(0,2),16);g=parseInt(h.slice(2,4),16);b=parseInt(h.slice(4,6),16);if(h.length===8)a=parseInt(h.slice(6,8),16)/255}
+    const ac=Math.max(0,Math.min(1,a==null?defA:a));
+    return {r,g,b,a:ac,css:`rgba(${r}, ${g}, ${b}, ${Number(ac.toFixed(2))})`};
+  }
+  colCtx.clearRect(0,0,1,1);colCtx.fillStyle='#000';colCtx.fillStyle=col;colCtx.fillRect(0,0,1,1);
+  const px=colCtx.getImageData(0,0,1,1).data;
+  const r=px[0],g=px[1],b=px[2];
+  const hasA=hasAlphaExpr(col)||/^#(?:[0-9a-f]{4}|[0-9a-f]{8})$/i.test(col);
+  const a=hasA?px[3]/255:defA;
   const ac=Math.max(0,Math.min(1,a));
   return {r,g,b,a:ac,css:`rgba(${r}, ${g}, ${b}, ${Number(ac.toFixed(2))})`};
 }
@@ -1395,7 +1797,8 @@ function openColorPicker(n,x,y){
   stopEdit(true);hideMenu();
   const L=getL(),raw=L[n];if(raw==null)return;
   const kind=model.byLine[n]&&model.byLine[n].k==='pbox'?'pbox':'rect';
-  const curCol=kind==='pbox'?splitBoxLine(raw).color:raw.trim().replace(/^rect\b/i,'').trim();
+  const rawRect=raw.trim().replace(/^(rect|group)\b/i,'').trim();
+  const curCol=kind==='pbox'?splitBoxLine(raw).color:(isPuml()?pumlHexToRgba(rawRect):rawRect);
   const p0=parseColRGBA(curCol,kind),hv0=rgbToHsv(p0.r,p0.g,p0.b);
   colPopState={n,kind,origL:L.slice(),origErrs:model.errors.length,origCol:curCol,cur:curCol,h:hv0.h||217,s:hv0.s,v:hv0.v,a:p0.a,fmt:/^hsla?\b/i.test(curCol)?'hsla':'rgba'};
   colPop.querySelector('#cpTitle').textContent=kind==='pbox'?'box の背景色':'rect の背景色';
@@ -1451,13 +1854,13 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){hideMenu();closeColPop(false
 stage.addEventListener('scroll',hideMenu);
 function menuFor(g,p,pt){
   const L=getL(),n=g&&g.dataset.line!=null?+g.dataset.line:null,info=n!=null?model.byLine[n]:null;
-  const kind=g?g.dataset.kind:null,k=info?info.k:null;
+  const kind=g?g.dataset.kind:null,k=info?info.k:null,pm=isPuml();
   const set=fn=>()=>{const L2=getL();fn(L2);rewrite(L2,n)};
   const wrapRow=a=>({h:'囲む',row:BLOCKS.map(b=>({t:b,f:()=>{const [x,y]=rangeOf(a);wrap(x,y,b)}}))});
   const quickSw=(knd,cur)=>{
     const list=[['rgba(59, 130, 246, 0.14)','ブルー'],['rgba(16, 185, 129, 0.16)','エメラルド'],['rgba(245, 158, 11, 0.15)','アンバー'],['rgba(239, 68, 68, 0.13)','レッド'],['rgba(139, 92, 246, 0.14)','バイオレット'],['rgba(6, 182, 212, 0.15)','シアン'],['transparent','透明']];
     if(knd==='pbox')list.push(['','既定色']);
-    const r=list.map(([c,nm])=>({sw:c,op:knd==='pbox'?'.22':'.35',t:nm+(c?': '+c:''),on:cur.toLowerCase()===c.toLowerCase(),f:set(L2=>{L2[n]=formatColorLine(knd,L2[n],c)})}));
+    const r=list.map(([c,nm])=>({sw:c,op:knd==='pbox'?'.22':'.35',t:nm+(c?': '+c:''),on:(cur||'').toLowerCase()===c.toLowerCase(),f:set(L2=>{L2[n]=formatColorLine(knd,L2[n],c)})}));
     r.push({t:'🎨...',f:()=>openColorPicker(n,pt?pt.x:120,pt?pt.y:120)});
     return {h:'色 (クイック選択)',row:r};
   };
@@ -1483,13 +1886,15 @@ function menuFor(g,p,pt){
   if(k==='msg'){
     const o=msgP(L[n]);
     const so=fn=>set(L2=>{fn(o);L2[n]=msgS(o)});
+    const noteCmd=pm?`note over ${o.f===o.t?o.f:o.f+', '+o.t} : メモ`:`Note over ${o.f===o.t?o.f:o.f+','+o.t}: メモ`;
+    const msgCmd=pm?`${o.t} --> ${o.f} : 応答`:`${o.t}-->>${o.f}: 応答`;
     return [{t:'文言を編集',f:()=>startEdit(n)},
-      {h:'矢印',row:ARROWS.map(a=>({t:a,on:o.a===a,f:so(o=>o.a=a)}))},
-      {h:'活性化',row:[{t:'なし',on:!o.act,f:so(o=>o.act='')},{t:'+ 宛先ON',on:o.act==='+',f:so(o=>o.act='+')},{t:'- 送信元OFF',on:o.act==='-',f:so(o=>o.act='-')}]},
+      {h:'矢印',row:ARROWS.map(a=>({t:pm?(MMD_TO_PUML_ARR[a]||a):a,on:o.a===a,f:so(o=>o.a=a)}))},
+      {h:'活性化',row:[{t:'なし',on:!o.act,f:so(o=>o.act='')},{t:(pm?'++':'+')+' 宛先ON',on:o.act==='+',f:so(o=>o.act='+')},{t:(pm?'--':'-')+' 送信元OFF',on:o.act==='-',f:so(o=>o.act='-')}]},
       {t:o.f===o.t?'⇄ 折返し左右を反転':'⇄ 方向を反転',f:so(o=>{if(o.f===o.t&&REV_PAIR[o.a])o.a=REV_PAIR[o.a];else{const t=o.f;o.f=o.t;o.t=t}})},
       wrapRow(n),
-      {t:'下に Note を追加',f:()=>insertAfter(n,`Note over ${o.f===o.t?o.f:o.f+','+o.t}: メモ`,true)},
-      {t:'下にメッセージを追加',f:()=>insertAfter(n,`${o.t}-->>${o.f}: 応答`,true)},
+      {t:'下に Note を追加',f:()=>insertAfter(n,noteCmd,true)},
+      {t:'下にメッセージを追加',f:()=>insertAfter(n,msgCmd,true)},
       ...tail];
   }
   if(k==='note'){
@@ -1499,18 +1904,29 @@ function menuFor(g,p,pt){
       wrapRow(n),...tail];
   }
   if(k==='block'&&kind==='bstart'){
-    const t=L[n].trim(),type=t.match(BSTART)[1].toLowerCase(),e=blockEnd(L,n);
-    const sep=type==='par'?'and':type==='critical'?'option':'else';
+    const t=L[n].trim(),rawType=t.match(BSTART)[1].toLowerCase(),isPumlRect=rawType==='group'&&/^group\s+#/i.test(t);
+    const type=(rawType==='rect'||isPumlRect)?'rect':(rawType==='group'?'opt':rawType),e=blockEnd(L,n);
+    const sep=pm?'else':(type==='par'?'and':type==='critical'?'option':'else');
+    const rawCol=t.replace(/^(rect|group)\b/i,'').trim();
     const head=type==='rect'?[
       {t:'🎨 カラーピッカーで色変更...',f:()=>openColorPicker(n,pt?pt.x:120,pt?pt.y:120)},
       {t:'色テキストを編集',f:()=>startEdit(n)},
-      quickSw('rect',t.replace(/^rect\b/i,'').trim())
+      quickSw('rect',pm?pumlHexToRgba(rawCol):rawCol)
     ]:[{t:'条件を編集',f:()=>startEdit(n)}];
     return [...head,
-      {h:'種別',row:BLOCKS.map(b=>({t:b,on:type===b,f:set(L2=>{L2[n]=b==='rect'?L2[n].replace(/^(\s*)\w+.*$/,'$1rect rgba(45, 91, 185, 0.15)'):L2[n].replace(/^(\s*)\w+/,'$1'+b)})}))},
+      {h:'種別',row:BLOCKS.map(b=>({t:b,on:type===b,f:set(L2=>{
+        if(!['alt','par','critical'].includes(b)){
+          const e2=blockEnd(L2,n);let d=0;const seps=[];
+          for(let i=n+1;i<e2;i++){
+            const t=L2[i].trim();if(BSTART.test(t))d++;else if(/^end$/i.test(t))d--;else if(d===0&&/^(else|and|option)\b/i.test(t))seps.push(i);
+          }
+          for(let i=seps.length-1;i>=0;i--)L2.splice(seps[i],1);
+        }
+        L2[n]=b==='rect'?(pm?L2[n].replace(/^(\s*)\w+.*$/,'$1group #2D5BB926'):L2[n].replace(/^(\s*)\w+.*$/,'$1rect rgba(45, 91, 185, 0.15)')):(type==='rect'?L2[n].replace(/^(\s*)\w+.*$/,'$1'+b+' 条件'):L2[n].replace(/^(\s*)\w+/,'$1'+b));
+      })}))},
       {t:sep+' を追加',dis:!['alt','par','critical'].includes(type),f:()=>insertBefore(e,sep+' 条件',true)},
       wrapRow(n),
-      {t:'囲みを解除',f:()=>{const L2=getL(),e2=blockEnd(L2,n);dedentInner(L2,n,e2);L2.splice(e2,1);L2.splice(n,1);sel=null;rewrite(L2,null)}},
+      {t:'囲みを解除',f:()=>{const L2=getL();unwrapBlock(L2,n)}},
       ...tail];
   }
   if(k==='block')return [{t:'条件を編集',f:()=>startEdit(n)},'-',{t:'削除',f:()=>deleteLine(n)}];
@@ -1521,14 +1937,15 @@ function menuFor(g,p,pt){
   if(model.parts.length&&p){
     const j=nearestPart(p.x),k2=j+1<model.parts.length?j+1:Math.max(0,j-1);
     let nk=model.parts.length+1,nid='P'+nk;while(model.parts.some(q=>q.id===nid))nid='P'+(++nk);
-    items.push({t:'ここにメッセージを追加',f:()=>addAt(p.y,`${model.parts[j].id}->>${model.parts[k2].id}: メッセージ`)},
-      {t:'ここに Note を追加',f:()=>addAt(p.y,`Note over ${model.parts[j].id}: メモ`)},
-      {t:'ここに途中生成 (create) を追加',f:()=>addAt(p.y,`create participant ${nid} as 新規`)},
+    items.push({t:'ここにメッセージを追加',f:()=>addAt(p.y,pm?`${model.parts[j].id} -> ${model.parts[k2].id} : メッセージ`:`${model.parts[j].id}->>${model.parts[k2].id}: メッセージ`)},
+      {t:'ここに Note を追加',f:()=>addAt(p.y,pm?`note over ${model.parts[j].id} : メモ`:`Note over ${model.parts[j].id}: メモ`)},
+      {t:'ここに途中生成 (create) を追加',f:()=>addAt(p.y,pm?`create participant "新規" as ${nid}`:`create participant ${nid} as 新規`)},
       {t:`ここで ${model.parts[j].id} を破棄 (destroy)`,dis:model.parts[j].destroyed,f:()=>addAt(p.y,`destroy ${model.parts[j].id}`,false)});
   }
   items.push('-');
   if(!model.title)items.push({t:'タイトルを追加',f:addTitle});
   items.push({t:'自動採番',on:model.items.some(i=>i.k==='auto'),f:toggleAuto});
+  items.push('-',{t:pm?'🔄 このブロックを Mermaid 記法に変換...':'🔄 このブロックを PlantUML 記法に変換...',f:()=>switchBlockSyntax(pm?'mermaid':'plantuml')});
   return items;
 }
 view.addEventListener('contextmenu',e=>{
@@ -1540,6 +1957,12 @@ view.addEventListener('contextmenu',e=>{
 stage.addEventListener('contextmenu',e=>{if(e.target===stage||e.target===view){e.preventDefault();if(model)showMenu(e.clientX,e.clientY,menuFor(null,null,{x:e.clientX,y:e.clientY}))}});
 
 /* ---------- source interaction ---------- */
+const MD_BLK_RE=/^([ \t]*)(`{3,}|~{3,})[ \t]*(mermaid|plantuml|puml)\b[^\n]*\n([\s\S]*?)^\1\2[ \t]*\r?$/gm;
+function isSeqBlockMatch(m){
+  const tag=m[3].toLowerCase(),body=m[4];
+  if(tag==='mermaid')return /^\s*sequenceDiagram\b/m.test(body);
+  return true;
+}
 function curLine(){
   const ln=ta.value.slice(0,ta.selectionStart).split('\n').length-1;
   return curBlk?(ln>=curBlk.start&&ln<=curBlk.end?ln-curBlk.start:null):ln;
@@ -1547,10 +1970,10 @@ function curLine(){
 function syncBlockFromCursor(){
   if(!doc.md)return false;
   const p=ta.selectionStart,t=ta.value;
-  const re=/^([ \t]*)(`{3,}|~{3,})[ \t]*mermaid[^\n]*\n([\s\S]*?)^\1\2[ \t]*\r?$/gm;let m,idx=0,hit=-1,prevEnd=0;
+  const re=new RegExp(MD_BLK_RE.source,'gm');let m,idx=0,hit=-1,prevEnd=0;
   const spans=[];
   while(m=re.exec(t)){
-    if(/^\s*sequenceDiagram\b/m.test(m[3])){
+    if(isSeqBlockMatch(m)){
       const s0=m.index,s1=m.index+m[0].length;
       if(p>=s0&&p<=s1){hit=idx;break}
       const between=t.slice(prevEnd,s0),hd=between.match(/(?:^|\n)(#{1,6}[ \t]+[^\n]*)/g);
@@ -1584,14 +2007,17 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- toolbar ---------- */
 function addParticipant(){
-  const {L}=lineOffsets();let last=headEnd(L)-1;
-  if(last<0)L.forEach((l,i)=>{if(/^\s*(sequenceDiagram|title|autonumber)\b/i.test(l))last=i});
+  const {L}=lineOffsets(),pm=isPuml();let last=headEnd(L)-1;
+  if(last<0)L.forEach((l,i)=>{if(/^\s*(sequenceDiagram|@startuml|title|autonumber)\b/i.test(l))last=i});
   let k=model.parts.length+1,id='P'+k;while(model.parts.some(p=>p.id===id))id='P'+(++k);
-  if(last<0){pendingSel=1;pendingEdit=1;edit(0,0,'sequenceDiagram\n  participant '+id+' as 新規\n')}
-  else{
-    const ind=/^\s*end$/i.test(L[last])?indentOf(L[last]):topIndent(L);
+  const decl=pm?`participant "新規" as ${id}`:`participant ${id} as 新規`;
+  if(last<0){
+    pendingSel=1;pendingEdit=1;
+    edit(0,0,pm?`@startuml\n${decl}\n@enduml\n`:`sequenceDiagram\n  ${decl}\n`);
+  }else{
+    const ind=/^\s*end(\s+box)?$/i.test(L[last])?indentOf(L[last]):topIndent(L);
     const p=lineOffsets().off[last]+L[last].length;pendingSel=last+1;pendingEdit=last+1;
-    edit(p,p,'\n'+ind+`participant ${id} as 新規`);
+    edit(p,p,'\n'+ind+decl);
   }
 }
 $('#cAuto').onchange=e=>{const want=e.target.checked;if(want!==model.items.some(i=>i.k==='auto'))toggleAuto();e.target.blur();$('#cAuto').checked=model.items.some(i=>i.k==='auto')};
@@ -1625,8 +2051,8 @@ function dl(name,data,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
-/* ---------- file io (.md 内の mermaid ブロック対応) ---------- */
-let doc={pre:'',post:'',name:'',handle:null,crlf:false,md:false,orig:null,mtime:0,size:-1,lastPrompted:null},savedSrc=null;
+/* ---------- file io (.md 内の mermaid / plantuml ブロック対応) ---------- */
+let doc={pre:'',post:'',name:'',handle:null,crlf:false,md:false,lang:'mermaid',orig:null,mtime:0,size:-1,lastPrompted:null},savedSrc=null;
 const idb=(mode,fn)=>new Promise((res,rej)=>{
   const o=indexedDB.open('seqedit',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onerror=()=>rej(o.error);
   o.onsuccess=()=>{const db=o.result,tx=db.transaction('kv',mode);let rq;try{rq=fn(tx.objectStore('kv'))}catch(e){db.close();return rej(e)}
@@ -1635,21 +2061,31 @@ const idb=(mode,fn)=>new Promise((res,rej)=>{
 function keepHandle(){try{idb('readwrite',st=>doc.handle?st.put(doc.handle,'handle'):st.delete('handle')).catch(()=>{})}catch(e){}}
 function splitDoc(t,k){
   const lf=s=>s.replace(/\r\n/g,'\n');
-  const re=/^([ \t]*)(`{3,}|~{3,})[ \t]*mermaid[^\n]*\n([\s\S]*?)^\1\2[ \t]*\r?$/gm;let m;const hits=[];
-  while(m=re.exec(t)){if(/^\s*sequenceDiagram\b/m.test(m[3]))hits.push(m)}
+  const re=new RegExp(MD_BLK_RE.source,'gm');let m;const hits=[];
+  while(m=re.exec(t)){if(isSeqBlockMatch(m))hits.push(m)}
   const cnt=hits.length,idx=Math.min(Math.max(k|0,0),Math.max(cnt-1,0)),hit=hits[idx];
-  if(!hit)return {pre:'',post:'',body:lf(t),crlf:/\r\n/.test(t),md:false,cnt:0,idx:0,blocks:[]};
-  const blocks=hits.map((h,i)=>{const ti=h[3].match(/^[ \t]*title[ \t]*:?[ \t]*(.+)$/mi),hd=[...t.slice(0,h.index).matchAll(/^#{1,6}[ \t]+(.+)$/gm)].pop();
-    return (i+1)+': '+(ti?ti[1]:hd?hd[1]:'シーケンス図').trim().slice(0,48)});
-  const b0=hit.index+hit[0].indexOf('\n')+1,b1=b0+hit[3].length;
-  return {pre:t.slice(0,b0),post:t.slice(b1),body:lf(hit[3]).replace(/\n$/,''),crlf:/\r\n/.test(hit[3]),md:true,cnt,idx,blocks};
+  if(!hit){
+    const lang=/^\s*@startuml\b/im.test(t)?'plantuml':'mermaid';
+    return {pre:'',post:'',body:lf(t),crlf:/\r\n/.test(t),md:false,lang,fenceTag:lang,cnt:0,idx:0,blocks:[]};
+  }
+  const blocks=hits.map((h,i)=>{
+    const tag=h[3].toLowerCase()==='mermaid'?'Mermaid':'PlantUML';
+    const ti=h[4].match(/^[ \t]*title[ \t]*:?[ \t]*(.+)$/mi),hd=[...t.slice(0,h.index).matchAll(/^#{1,6}[ \t]+(.+)$/gm)].pop();
+    return `${i+1} [${tag}]: `+(ti?ti[1]:hd?hd[1]:'シーケンス図').trim().slice(0,44);
+  });
+  const nlPos=hit[0].indexOf('\n');
+  const b0=hit.index+nlPos+1,b1=b0+hit[4].length;
+  const fenceTag=hit[3].toLowerCase(),lang=fenceTag==='mermaid'?'mermaid':'plantuml';
+  return {pre:t.slice(0,b0),post:t.slice(b1),body:lf(hit[4]).replace(/\n$/,''),crlf:/\r\n/.test(hit[4]),md:true,lang,fenceTag,fenceStart:hit.index,fenceLineEnd:hit.index+nlPos,cnt,idx,blocks};
 }
 function fullText(){return doc.crlf?ta.value.replace(/\n/g,'\r\n'):ta.value}
 function showName(){
   const st=doc.handle?(doc.perm==='prompt'?' [要許可:クリック]':' [自動追従]'):(doc.name?' [追従不可]':'');
-  const n=(doc.name||'無題')+(doc.md?' [mermaid ブロック]':'')+st;
+  const langLbl=isPuml()?'plantuml':'mermaid';
+  const n=(doc.name||'無題')+(doc.md?` [${langLbl} ブロック]`:` [${langLbl}]`)+st;
   $('#fn').textContent=n;$('#fn').style.cursor=doc.handle&&doc.perm==='prompt'?'pointer':'';
   $('#bReload').hidden=!doc.name;
+  const sLang=$('#sLang');if(sLang)sLang.value=langLbl;
   document.title=n+' - シーケンス図エディタ';
 }
 $('#fn').onclick=async()=>{
@@ -1658,12 +2094,12 @@ $('#fn').onclick=async()=>{
 };
 function loadText(t,name,handle,meta){
   const d=splitDoc(t);
-  if(/\.(md|markdown)$/i.test(name||'')&&!d.md){flash('⚠ mermaid の sequenceDiagram ブロックが無いため開けません(図以外は編集不可)');return}
-  doc={pre:d.pre,post:d.post,crlf:d.crlf,md:d.md,idx:d.idx,name:name||'',handle:handle||null,orig:t,mtime:meta?meta.mtime:0,size:meta?meta.size:-1,lastPrompted:null,perm:handle?'granted':null};
+  if(/\.(md|markdown)$/i.test(name||'')&&!d.md){flash('⚠ mermaid / plantuml のシーケンス図ブロックが無いため開けません(図以外は編集不可)');return}
+  const isPumlExt=/\.(puml|plantuml|iuml)$/i.test(name||'');
+  doc={pre:d.pre,post:d.post,crlf:d.crlf,md:d.md,lang:isPumlExt?'plantuml':d.lang,idx:d.idx,name:name||'',handle:handle||null,orig:t,mtime:meta?meta.mtime:0,size:meta?meta.size:-1,lastPrompted:null,perm:handle?'granted':null};
   ta.value=d.md?t.replace(/\r\n/g,'\n'):d.body;savedSrc=ta.value;sel=null;update();fillBlocks(d);keepHandle();
   if(curBlk)ta.scrollTop=Math.max(0,PAD+curBlk.start*LH-20);
   if(d.cnt>1)flash('シーケンス図 '+d.cnt+' 個: 右上のプルダウンで編集対象を選択');
-
 }
 function fillBlocks(d){const e=$('#sBlk');e.hidden=!(d&&d.cnt>1);e.innerHTML='';if(e.hidden)return;
   d.blocks.forEach((b,i)=>{const o=document.createElement('option');o.value=i;o.textContent=b;e.appendChild(o)});e.value=d.idx}
@@ -1675,8 +2111,9 @@ function switchBlock(k){
   if(curBlk){ta.scrollTop=Math.max(0,PAD+curBlk.start*LH-20);syncHl();syncErrs()}
 }
 $('#sBlk').onchange=e=>{switchBlock(+e.target.value);e.target.blur()};
+/* 保存時は現在のブロック設定 (Mermaid / PlantUML、および Markdown ブロック構造) に合わせる */
 async function saveFile(){
-  if(!doc.handle)return saveMdAs();
+  if(!doc.handle)return saveAsBlockSetting();
   const data=fullText();
   try{
     if(doc.handle){
@@ -1687,35 +2124,445 @@ async function saveFile(){
         if((d.pre!==doc.pre||d.post!==doc.post)&&!confirm('ファイルの図以外の部分が、エディタの保持内容と異なります(外部で変更された可能性)。上書きしますか?'))return}
       const w=await doc.handle.createWritable();await w.write(data);await w.close();
       const fw=await doc.handle.getFile();doc.name=doc.handle.name;doc.orig=data;doc.mtime=fw.lastModified;doc.size=fw.size;doc.lastPrompted=null;keepHandle();
-    }else dl(doc.name||'seq.mmd',data,'text/plain');
-    savedSrc=ta.value;showName();save();refreshBlocks();flash('保存: '+(doc.name||'seq.mmd'));
+    }else{
+      const defName=doc.name||(doc.md?'sequence.md':isPuml()?'sequence.puml':'seq.mmd');
+      dl(defName,data,doc.md?'text/markdown':'text/plain');
+    }
+    savedSrc=ta.value;showName();save();refreshBlocks();flash('保存: '+(doc.name||'sequence'));
   }catch(e){if(e.name!=='AbortError')flash('保存失敗: '+e.message)}
 }
-/* 名前を付けて .md 保存。.md 由来でなければ図を ```mermaid フェンスで包む */
-async function saveMdAs(){
-  const F='`'.repeat(3),wrap=!(doc.md||splitDoc(ta.value).md),data=wrap?F+'mermaid\n'+ta.value+'\n'+F+'\n':fullText();
-  const name=(doc.name||'sequence').replace(/\.(mmd|txt|md|markdown)$/i,'')+'.md';
+/* 現在のブロック設定（Markdown なら現在のコードブロック群をそのまま .md 保存、単体図なら記法に合わせ .md / .mmd / .puml 保存） */
+async function saveAsBlockSetting(forceMode){
+  stopEdit(true);closeColPop(true);
+  const F='`'.repeat(3),hasMd=doc.md||splitDoc(ta.value).md,pm=isPuml();
+  const mode=forceMode||(hasMd?'md':(pm?'puml':'md'));
+  const base=(doc.name||'sequence').replace(/\.(mmd|txt|md|markdown|puml|plantuml|iuml)$/i,'');
+  const defExt=mode==='puml'?'.puml':mode==='mmd'?'.mmd':'.md';
+  const name=base+defExt;
+  const types=mode==='puml'?[
+    {description:'PlantUML (.puml)',accept:{'text/plain':['.puml','.plantuml','.iuml']}},
+    {description:'Markdown (.md)',accept:{'text/markdown':['.md']}}
+  ]:mode==='mmd'?[
+    {description:'Mermaid (.mmd)',accept:{'text/plain':['.mmd','.txt']}},
+    {description:'Markdown (.md)',accept:{'text/markdown':['.md']}}
+  ]:[
+    {description:'Markdown (.md)',accept:{'text/markdown':['.md']}},
+    {description:pm?'PlantUML (.puml)':'Mermaid (.mmd)',accept:{'text/plain':pm?['.puml','.plantuml']:['.mmd','.txt']}}
+  ];
+  const buildOutput=async(targetExt)=>{
+    const wantPuml=/\.(puml|plantuml|iuml)$/i.test(targetExt);
+    const wantMmd=/\.(mmd|txt)$/i.test(targetExt);
+    if(wantPuml){
+      if(pm){return {ok:true,data:(curBlk?curBlk.L.join('\n'):ta.value)+'\n',wrap:false,rawKind:'plantuml'}}
+      const res=toPlantUml(model);
+      if(!(await confirmPlantUmlIssues(res,'保存')))return {ok:false};
+      return {ok:true,data:res.code+'\n',wrap:false,rawKind:'plantuml'};
+    }
+    if(wantMmd){
+      const code=pm?toMermaid(model):(curBlk?curBlk.L.join('\n'):ta.value);
+      return {ok:true,data:code+'\n',wrap:false,rawKind:'mermaid'};
+    }
+    /* .md 保存: すでに Markdown の場合は各ブロックの設定 (```mermaid / ```plantuml) のまま全文保存。単体図なら現在の記法のフェンスで包む */
+    if(hasMd)return {ok:true,data:fullText(),wrap:false,rawKind:'md'};
+    const fence=pm?'plantuml':'mermaid';
+    return {ok:true,data:`${F}${fence}\n${ta.value}\n${F}\n`,wrap:true,rawKind:'md'};
+  };
   try{
     if(window.showSaveFilePicker){
-      const h=await pick(showSaveFilePicker,{suggestedName:name,types:[{description:'Markdown',accept:{'text/markdown':['.md']}}]});
-      const w=await h.createWritable();await w.write(data);await w.close();
-      if(wrap){doc={...doc,md:true,crlf:false,idx:0};ta.value=data}
-      const fw=await h.getFile();doc.handle=h;doc.name=h.name;doc.orig=data;doc.mtime=fw.lastModified;doc.size=fw.size;doc.lastPrompted=null;keepHandle();
-    }else dl(name,data,'text/markdown');
+      const h=await pick(showSaveFilePicker,{suggestedName:name,types});
+      const out=await buildOutput(h.name);if(!out.ok)return;
+      const w=await h.createWritable();await w.write(out.data);await w.close();
+      if(out.wrap){doc={...doc,md:true,crlf:false,idx:0};ta.value=out.data}
+      else if(out.rawKind!=='md'&&hasMd){doc={...doc,md:false,pre:'',post:'',lang:out.rawKind,crlf:false,idx:0};ta.value=out.data.replace(/\n$/,'')}
+      const fw=await h.getFile();doc.handle=h;doc.name=h.name;doc.orig=out.data;doc.mtime=fw.lastModified;doc.size=fw.size;doc.lastPrompted=null;keepHandle();
+    }else{
+      const out=await buildOutput(name);if(!out.ok)return;
+      dl(name,out.data,mode==='md'?'text/markdown':'text/plain');
+    }
     savedSrc=ta.value;showName();save();refreshBlocks();flash('保存: '+(doc.handle?doc.name:name));
   }catch(e){if(e.name!=='AbortError')flash('保存失敗: '+e.message)}
 }
-/* ファイル保存は Ctrl+S / Cmd+S (saveFile / saveMdAs) */
+/* ---------- Mermaid ⇄ PlantUML 相互変換 & 表現不可項目の同意ダイアログ ---------- */
+function colToPumlHex(col,kind){
+  const c=(col||'').trim();
+  if(!c)return '';
+  if(/^transparent$/i.test(c))return '#transparent';
+  const p=parseColRGBA(c,kind);
+  const hx=n=>Math.max(0,Math.min(255,Math.round(n))).toString(16).padStart(2,'0').toUpperCase();
+  const rgb=hx(p.r)+hx(p.g)+hx(p.b);
+  if(p.a<=0)return '#transparent';
+  if(p.a<0.995)return '#'+rgb+hx(p.a*255);
+  return '#'+rgb;
+}
+function toMermaid(m){
+  m=m||model;
+  const out=['sequenceDiagram'];
+  const br=s=>String(s||'').replace(/\n/g,'<br/>');
+  if(m.title)out.push('  title '+br(m.title));
+  if(m.items.some(it=>it.k==='auto'))out.push('  autonumber');
+  const emitPart=(p,ind)=>{
+    const kw=p.type==='actor'?'actor':'participant';
+    if(p.label&&p.label!==p.id)out.push(`${ind}${kw} ${p.id} as ${br(p.label)}`);
+    else out.push(`${ind}${kw} ${p.id}`);
+  };
+  const topParts=m.parts.filter(p=>!p.created);
+  const emittedBox=new Set();
+  for(let i=0;i<topParts.length;){
+    const p=topParts[i];
+    if(p.box!=null&&!emittedBox.has(p.box)){
+      const b=m.boxes[p.box];emittedBox.add(p.box);
+      const col=b.color?pumlHexToRgba(b.color):'';
+      const ttl=b.title?br(b.title):'';
+      out.push('  box'+(col?' '+col:'')+(ttl?' '+ttl:''));
+      while(i<topParts.length&&topParts[i].box===p.box){emitPart(topParts[i],'    ');i++}
+      out.push('  end');
+    }else{
+      emitPart(p,'  ');i++;
+    }
+  }
+  let ind='  ';
+  const push=s=>out.push(ind+s);
+  const bstack=[];
+  for(let idx=0;idx<m.items.length;idx++){
+    const it=m.items[idx];
+    if(it.k==='auto')continue;
+    if(it.k==='create'){
+      const p=it.p,kw=p.type==='actor'?'actor':'participant';
+      if(p.label&&p.label!==p.id)push(`create ${kw} ${p.id} as ${br(p.label)}`);
+      else push(`create ${kw} ${p.id}`);
+      continue;
+    }
+    if(it.k==='destroy'){
+      push(`destroy ${it.p.id}`);
+      continue;
+    }
+    if(it.k==='msg'){
+      const lbl=it.text!=null&&it.text!==''?': '+br(it.text):'';
+      push(`${it.f.id}${it.arrow}${it.act||''}${it.t.id}${lbl}`);
+      continue;
+    }
+    if(it.k==='note'){
+      const pos=it.pos==='over'?`over ${it.ps.map(p=>p.id).join(',')}`:`${it.pos} ${it.ps[0].id}`;
+      push(`Note ${pos}: ${br(it.text)}`);
+      continue;
+    }
+    if(it.k==='act'){
+      push(`${it.on?'activate':'deactivate'} ${it.p.id}`);
+      continue;
+    }
+    if(it.k==='bstart'){
+      bstack.push(it.type);
+      if(it.type==='rect'){
+        const col=pumlHexToRgba(it.raw)||'rgba(45, 91, 185, 0.15)';
+        push(`rect ${col}`);
+      }else{
+        push(`${it.type}${it.text?' '+br(it.text):''}`);
+      }
+      ind+='  ';
+      continue;
+    }
+    if(it.k==='bsep'){
+      const cur=bstack[bstack.length-1];
+      if(!cur||(cur!=='alt'&&cur!=='par'&&cur!=='critical'))continue;
+      out.push(`${ind.slice(2)}${it.type}${it.text?' '+br(it.text):''}`);
+      continue;
+    }
+    if(it.k==='bend'){
+      bstack.pop();
+      ind=ind.slice(2);
+      push('end');
+      continue;
+    }
+  }
+  return out.join('\n');
+}
+function toPlantUml(m){
+  m=m||model;
+  const warnings=[],out=['@startuml'];
+  const qId=id=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)?id:`"${String(id).replace(/"/g,'\\"')}"`;
+  const qLbl=s=>`"${String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n')}"`;
+  const nl=s=>String(s||'').replace(/\n/g,'\\n');
+  if(m.errors&&m.errors.length){
+    warnings.push({
+      line:m.errors[0].line+1,
+      feat:`構文エラー (${m.errors.length}件)`,
+      detail:`現在ソースに構文エラー（L${m.errors[0].line+1}: ${m.errors[0].msg} など）があるため、その行は PlantUML 出力から除外されます。`
+    });
+  }
+  if(m.title)out.push('title '+nl(m.title));
+  const emitPart=(p,ind)=>{
+    const kw=p.type==='actor'?'actor':'participant';
+    const idS=qId(p.id);
+    if(p.label&&p.label!==p.id)out.push(`${ind}${kw} ${qLbl(p.label)} as ${idS}`);
+    else out.push(`${ind}${kw} ${idS}`);
+  };
+  /* トップレベル参加者 & Box 宣言 (出現順を維持) */
+  for(const p of m.parts){
+    if(p.created){
+      const cr=m.items.find(it=>it.k==='create'&&it.p===p);
+      if(cr&&p.line!=null&&p.line!==cr.line){
+        warnings.push({
+          line:p.line+1,
+          feat:`create 参加者の先頭事前宣言 (${p.id})`,
+          detail:'PlantUML では先頭に participant 宣言があると途中生成にならず上部配置となるため、先頭宣言を除去して create 出現順で出力します。'
+        });
+      }
+    }
+  }
+  const topParts=m.parts.filter(p=>!p.created);
+  const emittedBox=new Set();
+  for(let i=0;i<topParts.length;){
+    const p=topParts[i];
+    if(p.box!=null&&!emittedBox.has(p.box)){
+      const b=m.boxes[p.box];emittedBox.add(p.box);
+      const pCol=colToPumlHex(b.color,'pbox');
+      if(b.color&&hasAlphaExpr(b.color)){
+        warnings.push({
+          line:b.line+1,
+          feat:`box の半透明色指定 (${b.color})`,
+          detail:`PlantUML の box 背景色は rgba()/hsla() 表記に非対応かつ処理系によってはアルファ値を無視するため、8桁Hex (${pCol}) に変換します。`
+        });
+      }
+      if(b.title&&/\n/.test(b.title)){
+        warnings.push({
+          line:b.line+1,
+          feat:'box タイトルの改行 (<br/>)',
+          detail:'PlantUML の box タイトルは複数行に非対応のため、空白区切り1行に変換します。'
+        });
+      }
+      const bTitle=b.title?` "${b.title.replace(/\n/g,' ').replace(/"/g,'\\"')}"`:'';
+      const bCol=pCol?' '+pCol:'';
+      out.push(`box${bTitle}${bCol}`);
+      while(i<topParts.length&&topParts[i].box===p.box){emitPart(topParts[i],'  ');i++}
+      out.push('end box');
+    }else{
+      emitPart(p,'');i++;
+    }
+  }
+  let ind='';
+  const push=s=>out.push(ind+s);
+  const bstack=[];
+  for(let idx=0;idx<m.items.length;idx++){
+    const it=m.items[idx];
+    if(it.k==='auto'){push('autonumber');continue}
+    if(it.k==='create'){
+      const p=it.p,kw=p.type==='actor'?'actor':'participant',idS=qId(p.id);
+      if(p.label&&p.label!==p.id)push(`create ${kw} ${qLbl(p.label)} as ${idS}`);
+      else push(`create ${kw} ${idS}`);
+      continue;
+    }
+    if(it.k==='destroy'){
+      const nx=m.items[idx+1];
+      if(nx&&nx.k==='msg'&&(nx.f===it.p||nx.t===it.p)){
+        /* Mermaid の destroy は直後のメッセージを消費した後に破棄される */
+        emitMsg(nx);
+        push(`destroy ${qId(it.p.id)}`);
+        idx++;
+      }else{
+        push(`destroy ${qId(it.p.id)}`);
+      }
+      continue;
+    }
+    if(it.k==='msg'){emitMsg(it);continue}
+    if(it.k==='note'){
+      const pos=it.pos==='over'?`over ${it.ps.map(p=>qId(p.id)).join(', ')}`:`${it.pos} ${qId(it.ps[0].id)}`;
+      push(`note ${pos} : ${nl(it.text)}`);
+      continue;
+    }
+    if(it.k==='act'){
+      push(`${it.on?'activate':'deactivate'} ${qId(it.p.id)}`);
+      continue;
+    }
+    if(it.k==='bstart'){
+      bstack.push(it);
+      if(it.type==='rect'){
+        const pCol=colToPumlHex(it.raw,'rect')||'#transparent';
+        warnings.push({
+          line:it.line+1,
+          feat:`背景ハイライト (rect ${it.raw||''})`,
+          detail:`PlantUML には Mermaid の rect（ヘッダ枠なし背景ハイライト）が無いため、「group ${pCol}」ブロックで代替表現します（左上に group タブ枠が描画されます）。`
+        });
+        push(`group ${pCol}`);
+      }else{
+        if(/\n/.test(it.text)){
+          warnings.push({
+            line:it.line+1,
+            feat:`${it.type} ブロック見出しの改行`,
+            detail:`PlantUML の ${it.type} 条件見出しでは改行を \\n として1行出力します。`
+          });
+        }
+        push(`${it.type}${it.text?' '+nl(it.text):''}`);
+      }
+      ind+='  ';
+      continue;
+    }
+    if(it.k==='bsep'){
+      const cur=bstack[bstack.length-1];
+      if(!cur||(cur.type!=='alt'&&cur.type!=='par'&&cur.type!=='critical')){
+        warnings.push({
+          line:it.line+1,
+          feat:`孤立した分岐セパレータ (${it.type} ${it.raw||''})`,
+          detail:`${it.type} が alt / par / critical ブロック外にあるため、PlantUML 出力から除外しました。`
+        });
+        continue;
+      }
+      const innerInd=ind.slice(2);
+      if(it.type==='option'){
+        warnings.push({
+          line:it.line+1,
+          feat:`critical 内の option 分岐 (${it.raw||''})`,
+          detail:'PlantUML の critical ブロックには option 区切り構文が無いため、「else [option] ...」に変換します。'
+        });
+        out.push(`${innerInd}else${it.text?' [option] '+nl(it.text):''}`);
+      }else{
+        out.push(`${innerInd}else${it.text?' '+nl(it.text):''}`);
+      }
+      continue;
+    }
+    if(it.k==='bend'){
+      bstack.pop();
+      ind=ind.slice(2);
+      push('end');
+      continue;
+    }
+  }
+  function emitMsg(it){
+    const isSelf=it.f===it.t;
+    const isRev=/^[<(]/.test(it.arrow)&&!(it.arrow.startsWith('<<')&&it.arrow.endsWith('>>'));
+    if((it.arrow==='->'||it.arrow==='-->'||it.arrow==='<-'||it.arrow==='<--')){
+      warnings.push({
+        line:it.line+1,
+        feat:`矢じり無し線 (${it.f.id}${it.arrow}${it.t.id})`,
+        detail:`Mermaid の「${it.arrow}」は矢じり無し直線ですが、PlantUML シーケンス図には矢じり無しメッセージ線が無いため「${MMD_TO_PUML_ARR[it.arrow]}」（塗り矢印）に変換します。`
+      });
+    }
+    if(isSelf&&isRev){
+      warnings.push({
+        line:it.line+1,
+        feat:`左折返し自己呼び出し (${it.f.id}${it.arrow}${it.t.id})`,
+        detail:`PlantUML の「${MMD_TO_PUML_ARR[it.arrow]}」による左折返し自己呼び出しは、標準レイアウトでは図の左端または隣接ライフラインと重なる場合があります。`
+      });
+    }
+    const pa=MMD_TO_PUML_ARR[it.arrow]||'->';
+    const actS=it.act==='+'?' ++':it.act==='-'?' --':'';
+    const lbl=it.text!=null&&it.text!==''?' : '+nl(it.text):'';
+    push(`${qId(it.f.id)} ${pa} ${qId(it.t.id)}${actS}${lbl}`);
+  }
+  out.push('@enduml');
+  return {code:out.join('\n'),warnings};
+}
+const pumlPop=document.createElement('div');pumlPop.id='pumlPop';
+pumlPop.innerHTML=
+  '<div class="pm-card" role="dialog" aria-modal="true" aria-labelledby="pmTitle">'+
+    '<div class="pm-hd" id="pmTitle">⚠ PlantUML で完全には表現できない要素があります</div>'+
+    '<div class="pm-desc" id="pmDesc"></div>'+
+    '<ul class="pm-list" id="pmList"></ul>'+
+    '<div class="pm-prev" id="pmPrev" title="変換後の PlantUML プレビュー"></div>'+
+    '<div class="pm-ft">'+
+      '<button type="button" id="pmCancel">キャンセル</button>'+
+      '<button type="button" class="pri" id="pmOk"></button>'+
+    '</div>'+
+  '</div>';
+document.body.appendChild(pumlPop);
+let pumlResolve=null;
+function closePumlPop(ok){
+  if(!pumlResolve)return;
+  const r=pumlResolve;pumlResolve=null;
+  pumlPop.style.display='none';
+  r(ok);
+}
+pumlPop.querySelector('#pmCancel').onclick=()=>closePumlPop(false);
+pumlPop.querySelector('#pmOk').onclick=()=>closePumlPop(true);
+pumlPop.addEventListener('pointerdown',e=>{if(e.target===pumlPop)closePumlPop(false)});
+addEventListener('keydown',e=>{if(pumlResolve&&e.key==='Escape'){e.preventDefault();closePumlPop(false)}});
+function showConfirmPop({title,desc,list,prev,okText,cancelText}){
+  pumlPop.querySelector('#pmTitle').textContent=title||'確認';
+  pumlPop.querySelector('#pmDesc').textContent=desc||'';
+  const ul=pumlPop.querySelector('#pmList');
+  if(list&&list.length){
+    ul.style.display='block';
+    ul.innerHTML=list.map(it=>`<li>${it}</li>`).join('');
+  }else{
+    ul.style.display='none';ul.innerHTML='';
+  }
+  const prv=pumlPop.querySelector('#pmPrev');
+  if(prev){
+    prv.style.display='block';prv.textContent=prev;
+  }else{
+    prv.style.display='none';prv.textContent='';
+  }
+  pumlPop.querySelector('#pmCancel').textContent=cancelText||'キャンセル';
+  pumlPop.querySelector('#pmOk').textContent=okText||'OK';
+  pumlPop.style.display='grid';
+  pumlPop.querySelector('#pmOk').focus();
+  return new Promise(r=>{pumlResolve=r});
+}
+function confirmPlantUmlIssues(res,actionLabel){
+  if(!res.warnings.length)return Promise.resolve(true);
+  const act=actionLabel||'切り替え';
+  return showConfirmPop({
+    title:'⚠ PlantUML で完全には表現できない要素があります',
+    desc:`以下の Mermaid / エディタ固有表現は PlantUML に直接対応する構文が無いため、代替構文へ変換または省略されます。同意して PlantUML へ${act}ますか？`,
+    list:res.warnings.map(w=>`<b>L${w.line} <code>${esc(w.feat)}</code></b><br>${esc(w.detail)}`),
+    prev:res.code,
+    okText:`同意して PlantUML に${act}`,
+    cancelText:'キャンセル'
+  });
+}
+/* 現在の Markdown コードブロック (または単体ドキュメント) の記法を Mermaid ⇄ PlantUML に切り替え */
+async function switchBlockSyntax(targetLang){
+  stopEdit(true);closeColPop(true);
+  const cur=curLang();
+  if(targetLang===cur){$('#sLang').value=cur;return}
+  let newBody='';
+  if(targetLang==='plantuml'){
+    const res=toPlantUml(model);
+    if(!(await confirmPlantUmlIssues(res,'切り替え'))){$('#sLang').value=cur;return}
+    newBody=res.code;
+  }else{
+    newBody=toMermaid(model);
+  }
+  if(doc.md&&curBlk&&curBlk.d){
+    const d=curBlk.d,t=ta.value;
+    const fenceLine=t.slice(d.fenceStart,d.fenceLineEnd);
+    const newFenceLine=fenceLine.replace(/(^[\t ]*(?:`{3,}|~{3,})[\t ]*)(mermaid|plantuml|puml)\b/i,`$1${targetLang}`);
+    const rep=newFenceLine+'\n'+newBody;
+    sel=null;
+    edit(d.fenceStart,curBlk.c1,rep);
+    refreshBlocks();
+  }else{
+    doc.lang=targetLang;
+    sel=null;
+    edit(0,ta.value.length,newBody);
+  }
+  flash(`コードブロックを ${targetLang==='plantuml'?'PlantUML':'Mermaid'} 記法に切り替えました`);
+}
+$('#sLang').onchange=e=>{const v=e.target.value;e.target.blur();switchBlockSyntax(v)};
+$('#bSave').onclick=e=>{
+  stopEdit(true);closeColPop(true);
+  const r=e.currentTarget.getBoundingClientRect();
+  const pm=isPuml(),hasMd=doc.md||splitDoc(ta.value).md;
+  const items=[];
+  if(doc.handle)items.push({t:`💾 上書き保存 (${doc.name}) [Ctrl+S]`,f:()=>saveFile()});
+  items.push(
+    {t:`💾 現在のブロック設定で保存 (${hasMd?'.md':pm?'.puml':'.md'})...`,f:()=>saveAsBlockSetting()},
+    '-',
+    {t:'📄単体ファイルを Mermaid (.mmd) で保存...',f:()=>saveAsBlockSetting('mmd')},
+    {t:'🌱単体ファイルを PlantUML (.puml) で保存...',f:()=>saveAsBlockSetting('puml')}
+  );
+  showMenu(r.left,r.bottom+4,items);
+};
+/* ファイル保存は Ctrl+S / Cmd+S (saveFile / saveAsBlockSetting) */
 const PICK_ID='seqedit-md';
 async function pick(fn,opts){
   const o={id:PICK_ID,...opts};if(doc.handle)o.startIn=doc.handle;
   try{return await fn(o)}
   catch(e){if(e.name==='AbortError'||!o.startIn)throw e;delete o.startIn;return fn(o)}   /* 無効なハンドル等 → 記憶フォルダで再試行 */
 }
-$('#bSample').onclick=()=>{loadText(SAMPLE,'',null);flash('全機能デモサンプルを読み込みました')};
+$('#bSample').onclick=()=>{loadText(SAMPLE,'sample.md',null);flash('全機能デモサンプル (Mermaid & PlantUML ブロック) を読み込みました')};
 $('#bOpen').onclick=async()=>{
   if(!window.showOpenFilePicker)return $('#file').click();
-  try{const [h]=await pick(showOpenFilePicker,{types:[{description:'Markdown / Mermaid',accept:{'text/plain':['.md','.mmd','.txt']}}]});
+  try{const [h]=await pick(showOpenFilePicker,{types:[{description:'Markdown / Mermaid / PlantUML',accept:{'text/plain':['.md','.mmd','.puml','.plantuml','.iuml','.txt']}}]});
     const f=await h.getFile();loadText(await f.text(),h.name,h,{mtime:f.lastModified,size:f.size})}
   catch(e){if(e.name!=='AbortError')flash('読込失敗: '+e.message)}
 };
@@ -1766,17 +2613,17 @@ function reloadFromExternal(cur){
   const s0=ta.selectionStart,s1=ta.selectionEnd,sDir=ta.selectionDirection;
   const taST=ta.scrollTop,taSL=ta.scrollLeft,stSL=stage.scrollLeft,stST=stage.scrollTop;
   const oldBody=ta.value,oldLines=oldBody.split('\n'),oldSel=sel,oldSelText=sel!=null?(curBlk?curBlk.L[sel]:oldLines[sel]):null;
-  const oldLbl=doc.md&&$('#sBlk').selectedOptions[0]?$('#sBlk').selectedOptions[0].textContent.replace(/^\d+:\s*/,''):null;
+  const oldLbl=doc.md&&$('#sBlk').selectedOptions[0]?$('#sBlk').selectedOptions[0].textContent.replace(/^\d+(?:\s*\[[^\]]+\])?:\s*/,''):null;
   let d=splitDoc(cur,doc.idx);
   if(doc.md){
-    if(!d.md){flash('⚠ 外部更新で sequenceDiagram ブロックが無くなったため再読込を中止');return}
-    if(oldLbl&&d.blocks[d.idx]&&d.blocks[d.idx].replace(/^\d+:\s*/,'')!==oldLbl){
-      const ni=d.blocks.findIndex(b=>b.replace(/^\d+:\s*/,'')===oldLbl);
+    if(!d.md){flash('⚠ 外部更新でシーケンス図ブロックが無くなったため再読込を中止');return}
+    if(oldLbl&&d.blocks[d.idx]&&d.blocks[d.idx].replace(/^\d+(?:\s*\[[^\]]+\])?:\s*/,'')!==oldLbl){
+      const ni=d.blocks.findIndex(b=>b.replace(/^\d+(?:\s*\[[^\]]+\])?:\s*/,'')===oldLbl);
       if(ni>=0)d=splitDoc(cur,ni);
     }
   }
   const newBody=cur.replace(/\r\n/g,'\n');
-  doc={...doc,pre:d.pre,post:d.post,crlf:d.crlf,md:d.md,idx:d.md?d.idx:0,orig:cur,lastPrompted:null};
+  doc={...doc,pre:d.pre,post:d.post,crlf:d.crlf,md:d.md,lang:d.lang,idx:d.md?d.idx:0,orig:cur,lastPrompted:null};
   ta.value=newBody;savedSrc=newBody;
   if(oldSel!=null){
     const nl=(d.md?d.body:newBody).split('\n');
@@ -1839,12 +2686,12 @@ function save(){
   clearTimeout(saveT);
   saveT=setTimeout(()=>{
     setHash();
-    try{localStorage.setItem('seqedit.src',ta.value);localStorage.setItem('seqedit.doc',JSON.stringify({pre:doc.pre,post:doc.post,name:doc.name,crlf:doc.crlf,md:doc.md,idx:doc.idx,saved:savedSrc}))}catch(e){}
+    try{localStorage.setItem('seqedit.src',ta.value);localStorage.setItem('seqedit.doc',JSON.stringify({pre:doc.pre,post:doc.post,name:doc.name,crlf:doc.crlf,md:doc.md,lang:doc.lang,idx:doc.idx,saved:savedSrc}))}catch(e){}
   },300);
 }
 function update(){
   const blk=computeBlk();
-  model=parse(blk?blk.L.join('\n'):ta.value);
+  model=parse(blk?blk.L.join('\n'):ta.value,blk?blk.lang:null);
   if(pendingSel!==null){sel=pendingSel;pendingSel=null}
   if(sel!=null&&!model.byLine[sel])sel=null;
   render();status();showName();save();$('#cAuto').checked=model.items.some(i=>i.k==='auto');
@@ -1855,10 +2702,17 @@ function update(){
   const h=location.hash.match(/^#(src|z)=(.*)$/);
   if(h){try{src=h[1]==='z'?await unpack(h[2]):decodeURIComponent(h[2])}catch(e){}}
   let ls=null;try{ls=localStorage.getItem('seqedit.src')}catch(e){}
-  if(ls&&/^\s*sequenceDiagram\s+title 注文フロー\b/.test(ls))ls=null;
+  if(ls&&(/^\s*sequenceDiagram\s+title 注文フロー\b/.test(ls)||(!/```plantuml/.test(ls)&&/title シーケンス図エディタ 全機能デモ<br\/>/.test(ls))))ls=null;
   if(src==null)src=ls;
-  if(src!=null&&src===ls){try{const d=JSON.parse(localStorage.getItem('seqedit.doc')||'null');if(d){doc={...doc,pre:d.pre,post:d.post,name:d.name,crlf:d.crlf,md:d.md,idx:d.idx|0};savedSrc=d.saved}}catch(e){}}
-  ta.value=src||SAMPLE;update();refreshBlocks();
+  if(src!=null&&src===ls){
+    try{
+      const d=JSON.parse(localStorage.getItem('seqedit.doc')||'null');
+      if(d){doc={...doc,pre:d.pre,post:d.post,name:d.name,crlf:d.crlf,md:d.md,lang:d.lang||'mermaid',idx:d.idx|0};savedSrc=d.saved}
+    }catch(e){}
+    ta.value=src;update();refreshBlocks();
+  }else{
+    loadText(src||SAMPLE,src?'':'sample.md',null);
+  }
   if(doc.name&&!doc.handle){const d0=doc;try{const h=await idb('readonly',st=>st.get('handle'));if(h&&h.name===d0.name&&doc===d0){doc.handle=h;showName();checkFileUpdate()}}catch(e){}}
 })();
 </script>

@@ -1,0 +1,14 @@
+product:
+  type: windows/app
+  platforms: [ mingwX64 ]
+
+dependencies:
+  - ../engine
+  - ../rl
+  # AI: --actions tla (TLA+ による選択肢列挙)
+  - ../tlaengine
+  - org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3
+
+settings:
+  kotlin:
+    serialization: enabled

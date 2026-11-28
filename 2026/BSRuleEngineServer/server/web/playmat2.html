@@ -589,7 +589,8 @@
     gap: 14px;
     min-height: 154px;
     align-items: center;
-    padding: 8px;
+    /* AI: overflow-x: auto で縦もはみ出しが切れるため、選択時の浮き上がり (上へ12px・1.08倍) 分の余白を上下に確保 */
+    padding: 22px 12px 14px;
     background: rgba(0, 0, 0, 0.2);
     border: 1px dashed rgba(255, 255, 255, 0.1);
     border-radius: 8px;
@@ -625,6 +626,8 @@
     z-index: 100 !important;
   }
   .mat-card.exhausted {
+    /* AI: 90°回転で見た目の幅が (高さ - 幅) だけ広がるので、左右に余白を取り隣のカード・枠との重なりを防ぐ */
+    margin: 0 calc((var(--card-h) - var(--card-w)) / 2);
     transform: rotate(90deg) scale(0.95);
     filter: brightness(0.85);
   }
@@ -638,6 +641,21 @@
   }
   .mat-card.heavy-exhausted:hover {
     transform: rotate(180deg) scale(1.02);
+  }
+  /* AI: 選択・プレビュー時も疲労 (横向き)・重疲労 (逆向き) の向きを保つ (.card-selected 等の transform !important が回転を打ち消さないように) */
+  .mat-card.exhausted.card-selected {
+    transform: translateY(-12px) rotate(90deg) scale(1.05) !important;
+  }
+  .mat-card.exhausted.core-preview-from,
+  .mat-card.exhausted.core-preview-to {
+    transform: translateY(-4px) rotate(90deg) scale(1.0) !important;
+  }
+  .mat-card.heavy-exhausted.card-selected {
+    transform: translateY(-12px) rotate(180deg) scale(1.05) !important;
+  }
+  .mat-card.heavy-exhausted.core-preview-from,
+  .mat-card.heavy-exhausted.core-preview-to {
+    transform: translateY(-4px) rotate(180deg) scale(1.0) !important;
   }
   .mat-card.attacking {
     box-shadow: 0 0 25px #ef4444, 0 0 8px #f87171, 0 0 0 2px #ef4444;
@@ -884,8 +902,12 @@
     gap: 8px;
     min-height: calc(var(--card-hand-h) + 16px);
     align-items: flex-end;
+    /* AI: 選択時 (上へ12px・1.08倍) やホバー時 (上へ24px・1.18倍) の浮き上がりで上端が切れないよう、
+       はみ出しは表示し (overflow-x: auto だと縦も切れる)、上側の余白を確保。枚数が多いときは折り返す */
+    padding-top: 30px;
     padding-bottom: 8px;
-    overflow-x: auto;
+    overflow: visible;
+    flex-wrap: wrap;
   }
 
   /* Opponent Hand: Face Down */
@@ -1173,6 +1195,209 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  /* AI: カード別セクションの開閉 (初期状態は閉じる。見出しクリックで開閉) */
+  .card-action-header.collapsible {
+    cursor: pointer;
+    user-select: none;
+  }
+  .card-action-header.collapsible:hover {
+    color: #38bdf8;
+  }
+  .card-action-chevron {
+    display: inline-block;
+    width: 10px;
+    font-size: 9px;
+    color: #94a3b8;
+    transition: transform 0.15s;
+  }
+  .card-action-section:not(.collapsed) .card-action-chevron {
+    transform: rotate(90deg);
+  }
+  .card-action-count {
+    font-size: 10px;
+    font-weight: 600;
+    color: #94a3b8;
+  }
+  .card-action-section.collapsed > :not(.card-action-header) {
+    display: none;
+  }
+  .card-action-section.collapsed .card-action-header {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+  /* AI: フラッシュタイミングの ⚡ 選択肢マーク */
+  .mat-card.flash-choice, .mat-card-hand.flash-choice {
+    outline: 2px solid #facc15 !important;
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.85) !important;
+  }
+  .flash-choice-badge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(250, 204, 21, 0.95);
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 900;
+    padding: 3px 10px;
+    border-radius: 14px;
+    border: 2px solid #fff7d6;
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.9);
+    white-space: nowrap;
+    z-index: 80;
+    pointer-events: none;
+    animation: flash-badge-pulse 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes flash-badge-pulse {
+    from { transform: translate(-50%, -50%) scale(0.95); }
+    to { transform: translate(-50%, -50%) scale(1.1); }
+  }
+  .flash-pass-btn {
+    background: #1e293b;
+    border: 1px solid #facc15;
+    color: #fde68a;
+    border-radius: 12px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+  }
+  .flash-pass-btn:hover { background: #713f12; }
+  .flash-pass-btn.block-pass { border-color: #f87171; color: #fecaca; box-shadow: 0 0 8px rgba(248, 113, 113, 0.45); }
+  .flash-pass-btn.block-pass:hover { background: #7f1d1d; }
+  .mat-card.block-choice { outline-color: #38bdf8 !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.85) !important; }
+  .flash-choice-badge.block { background: rgba(56, 189, 248, 0.95); border-color: #e0f2fe; box-shadow: 0 0 14px rgba(56, 189, 248, 0.9); font-size: 12px; }
+  /* 疲労・重疲労のカードでもマークは正立表示 */
+  .mat-card.exhausted .flash-choice-badge { transform: translate(-50%, -50%) rotate(-90deg); animation: none; }
+  .mat-card.heavy-exhausted .flash-choice-badge { transform: translate(-50%, -50%) rotate(-180deg); animation: none; }
+  /* AI: 必須選択の対象カード (盤面) と案内パネル */
+  .mat-card.effect-choice-target {
+    cursor: pointer !important;
+    outline: 3px solid #f472b6 !important;
+    box-shadow: 0 0 22px rgba(244, 114, 182, 0.9) !important;
+    animation: pulse-effect-choice 1.1s infinite alternate;
+  }
+  @keyframes pulse-effect-choice {
+    from { outline-color: rgba(244, 114, 182, 0.5); }
+    to { outline-color: #f472b6; }
+  }
+  .mat-card.effect-choice-target::after {
+    content: "🎯 " attr(data-choice-label);
+    position: absolute;
+    top: -12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #db2777;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 1px 8px;
+    border-radius: 10px;
+    border: 1px solid #fbcfe8;
+    white-space: nowrap;
+    z-index: 70;
+    pointer-events: none;
+  }
+  #mandatory-choice-prompt {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3200;
+    max-width: 640px;
+    background: rgba(15, 23, 42, 0.97);
+    border: 1px solid #f472b6;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 14px rgba(244, 114, 182, 0.45);
+    padding: 8px 12px;
+    color: #f8fafc;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #mandatory-choice-prompt .mcp-title { font-weight: 800; color: #f9a8d4; }
+  #mandatory-choice-prompt .mcp-sub { color: #cbd5e1; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  #mandatory-choice-prompt .mcp-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+  #mandatory-choice-prompt .mcp-btn { background: #1e293b; border: 1px solid #f472b6; color: #f8fafc; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-weight: 700; font-size: 12px; }
+  #mandatory-choice-prompt .mcp-btn:hover { background: #831843; }
+  /* AI: カード効果選択ダイアログ (マウス位置) */
+  .card-effect-popover {
+    position: fixed;
+    z-index: 3500;
+    min-width: 260px;
+    max-width: 380px;
+    max-height: 60vh;
+    overflow-y: auto;
+    background: rgba(15, 23, 42, 0.98);
+    border: 1px solid #38bdf8;
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 12px rgba(56, 189, 248, 0.35);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #e2e8f0;
+    font-size: 12px;
+  }
+  .card-effect-popover .cep-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 800; padding: 2px 2px 4px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .card-effect-popover .cep-close { background: #1e293b; border: 1px solid #64748b; color: #e2e8f0; border-radius: 4px; padding: 0 6px; cursor: pointer; }
+  .card-effect-popover .cep-group { color: #38bdf8; font-size: 11px; font-weight: 700; padding: 4px 2px 0; }
+  .card-effect-popover .cep-btn { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #1e293b; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 6px 9px; cursor: pointer; text-align: left; font-size: 12px; }
+  .card-effect-popover .cep-btn:hover { background: #0284c7; border-color: #38bdf8; }
+  .card-effect-popover .cep-btn.cep-primary { background: #14532d; border-color: #22c55e; font-weight: 700; }
+  .card-effect-popover .cep-btn.cep-primary:hover { background: #166534; }
+  .card-effect-popover .cep-label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .card-effect-popover .cep-sub { color: #94a3b8; font-size: 10px; white-space: nowrap; }
+  .card-effect-popover .cep-empty { color: #94a3b8; text-align: center; padding: 6px; }
+  /* AI: ステップ終了系の選択肢 (一覧の先頭に1行ずつ) */
+  .quick-action-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .quick-action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    background: #0c4a6e;
+    border: 1px solid #38bdf8;
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .quick-action-btn:hover {
+    background: #0284c7;
+  }
+  .quick-action-btn.step-end {
+    background: #0369a1;
+  }
+  .quick-action-btn .qa-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .quick-action-btn .qa-key {
+    color: #bae6fd;
+    font-weight: 500;
+  }
+  .quick-action-btn .qa-eval {
+    color: #facc15;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  /* AI: 選択したカード自身のセクション */
+  .card-action-section.selected-card-section {
+    border-color: #facc15;
+    box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
   }
   .card-badge-type {
     font-size: 10px;
@@ -1600,6 +1825,59 @@
     0% { transform: translate(-50%, -50%) scale(0.9); opacity: 0.75; }
     100% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
   }
+  /* AI: コア移動パネル: 移動先に移動後の Lv を表示 */
+  .core-target-candidate[data-move-preview]::after {
+    content: "🎯 " attr(data-move-preview);
+    font-size: 12px;
+    font-weight: 800;
+    color: #052e16;
+    background: rgba(74, 222, 128, 0.95);
+    border-radius: 10px;
+    padding: 2px 8px;
+    white-space: nowrap;
+    animation: none;
+  }
+  #core-move-panel {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 3000;
+    min-width: 360px;
+    max-width: 520px;
+    background: rgba(15, 23, 42, 0.97);
+    border: 1px solid #facc15;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 14px rgba(250, 204, 21, 0.35);
+    padding: 10px 12px;
+    color: #e2e8f0;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  #core-move-panel .cm-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  #core-move-panel .cm-have { margin-left: 6px; }
+  #core-move-panel .cm-close { background: #1e293b; border: 1px solid #64748b; color: #e2e8f0; border-radius: 4px; padding: 1px 7px; cursor: pointer; }
+  #core-move-panel .cm-tabs { display: flex; gap: 6px; }
+  #core-move-panel .cm-tab { flex: 1; background: #1e293b; border: 1px solid #334155; color: #cbd5e1; border-radius: 6px; padding: 5px 8px; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+  #core-move-panel .cm-tab.active { background: #0369a1; border-color: #38bdf8; color: #fff; }
+  #core-move-panel .cm-row { display: flex; align-items: center; gap: 8px; }
+  #core-move-panel .cm-label { width: 92px; flex-shrink: 0; color: #94a3b8; display: inline-flex; align-items: center; gap: 3px; }
+  #core-move-panel .cm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  #core-move-panel .cm-chip { min-width: 30px; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; border-radius: 12px; padding: 3px 9px; cursor: pointer; font-weight: 700; }
+  #core-move-panel .cm-chip.active { background: #facc15; border-color: #facc15; color: #1e293b; }
+  #core-move-panel .cm-chip:disabled, #core-move-panel .cm-tab:disabled { opacity: 0.3; cursor: not-allowed; }
+  #core-move-panel .cm-sel { padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  #core-move-panel .cm-arrow { color: #38bdf8; font-weight: 700; }
+  #core-move-panel .cm-dests { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+  #core-move-panel .cm-dest { display: flex; justify-content: space-between; gap: 8px; background: #14532d; border: 1px solid #22c55e; color: #f0fdf4; border-radius: 6px; padding: 5px 9px; cursor: pointer; font-weight: 700; text-align: left; }
+  #core-move-panel .cm-dest:hover { background: #166534; }
+  #core-move-panel .cm-dest.vanish { background: #7c2d12; border-color: #f97316; }
+  #core-move-panel .cm-dest-meta { font-weight: 500; color: #bbf7d0; white-space: nowrap; }
+  #core-move-panel .cm-empty { color: #94a3b8; text-align: center; padding: 4px; }
+  #core-move-panel .cm-msg { color: #fca5a5; font-weight: 700; }
+  #core-move-panel .cm-hint { color: #64748b; font-size: 10px; }
   @keyframes pulse-core-target {
     from { outline-color: rgba(74, 222, 128, 0.4); box-shadow: 0 0 8px rgba(74, 222, 128, 0.35); }
     to { outline-color: #4ade80; box-shadow: 0 0 22px rgba(74, 222, 128, 0.95); }
@@ -2100,7 +2378,7 @@
     box-shadow: 0 0 14px rgba(56, 189, 248, 0.6) !important;
   }
   .pending-slot-btn.active::after {
-    content: "選択中 👈";
+    content: "👈"; /* AI: 「選択中」の文字は削除しアイコンのみ */
     position: absolute;
     top: -9px;
     right: 6px;
@@ -2187,6 +2465,8 @@
   <div class="btn-group">
     <button id="btn-switch-playmat1" class="switch-mat" title="従来のテキスト重視盤面へ戻る" onclick="location.href='/' + location.search">📋 通常Playmat へ切替</button>
     <button id="btn-settings" class="secondary">⚙ 設定</button>
+    <!-- AI: 盤面 JSON を直接編集して読み込む (検証・局面作成用) -->
+    <button id="btn-board-edit" class="secondary" title="盤面 (GameState) の JSON を直接編集して読み込む">📝 盤面編集</button>
     <button id="btn-new" class="primary">新規ゲーム</button>
     <button id="btn-restart" class="secondary">🔄 リスタート</button>
     <button id="btn-undo" class="secondary" title="戻る (Ctrl+Z)" disabled>◀ 戻る</button>
@@ -2402,6 +2682,24 @@
   <div class="trash-gallery" id="trash-gallery"></div>
 </dialog>
 
+<!-- AI: 盤面 JSON 編集ダイアログ (現在の盤面を JSON で開き、書き換えて読み込む。「戻る」で取り消せる) -->
+<dialog id="board-edit-dialog" class="modal-dialog" style="width:min(1100px, 94vw); max-width:94vw; margin:auto; inset:0;">
+  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:8px; gap:8px;">
+    <h2 style="font-size:16px; color:#38bdf8;">📝 盤面編集 (JSON)</h2>
+    <div style="display:flex; gap:6px;">
+      <button class="secondary" id="btn-board-edit-reload" title="サーバーから現在の盤面を読み直す">↻ 現在の盤面</button>
+      <button class="secondary" id="btn-board-edit-format" title="JSON を整形する">整形</button>
+      <button class="primary" id="btn-board-edit-apply" title="この JSON の盤面を読み込む (「戻る」で取り消せる)">適用</button>
+      <button class="secondary" onclick="$('board-edit-dialog').close()">✕</button>
+    </div>
+  </div>
+  <div style="font-size:11px; color:#94a3b8; margin-bottom:6px;">
+    state 内の player1 / player2 (life・reserve・trash・hand・field[].cores / isExhausted など)、step、turn、activePlayerId、pendingEffect などを書き換えて「適用」。ルール上ありえない盤面も読み込めます (検証用)。<b style="color:#fbbf24;">省略・型違いの項目は既定値で補って読み込まれる</b>ので、誤って消した場合は「戻る」で取り消してください。
+  </div>
+  <textarea id="board-edit-text" spellcheck="false" style="width:100%; height:62vh; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:6px; font-family:Consolas, 'Courier New', monospace; font-size:12px; line-height:1.4; padding:8px; resize:vertical; white-space:pre; tab-size:2;"></textarea>
+  <div id="board-edit-status" style="font-size:12px; margin-top:6px; min-height:18px;"></div>
+</dialog>
+
 <!-- Settings Dialog (Same functionality as Playmat 1) -->
 <dialog id="settings-dialog" class="modal-dialog">
   <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
@@ -2443,6 +2741,32 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// AI: シンボル画像 (色ごとのインライン SVG)。軽減シンボル・シンボルは漢字 ("緑緑緑") ではなくこの画像を並べて表示する
+const BS_SYMBOL_COLORS = {
+  "赤": { fill: "#dc2626", ring: "#fecaca" },
+  "紫": { fill: "#9333ea", ring: "#e9d5ff" },
+  "緑": { fill: "#16a34a", ring: "#bbf7d0" },
+  "白": { fill: "#f1f5f9", ring: "#64748b" },
+  "黄": { fill: "#eab308", ring: "#fef08a" },
+  "青": { fill: "#2563eb", ring: "#bfdbfe" },
+  "無": { fill: "#6b7280", ring: "#e5e7eb" }
+};
+function bsSymbolSvg(colorName, size = 12) {
+  const c = BS_SYMBOL_COLORS[colorName];
+  if (!c) return "";
+  const mark = colorName === "白" ? "#334155" : "#ffffff";
+  return `<svg class="bs-sym" viewBox="0 0 12 12" width="${size}" height="${size}" style="display:inline-block; vertical-align:middle; flex-shrink:0;" role="img" aria-label="${colorName}"><title>${colorName}</title>` +
+    `<circle cx="6" cy="6" r="5.4" fill="${c.fill}" stroke="${c.ring}" stroke-width="0.9"/>` +
+    `<circle cx="6" cy="6" r="3.3" fill="none" stroke="${mark}" stroke-opacity="0.55" stroke-width="0.7"/>` +
+    `<path d="M6 2.4 L7.1 6 L6 9.6 L4.9 6 Z" fill="${mark}" fill-opacity="0.9"/></svg>`;
+}
+/** AI: "緑緑緑" のような色名の並びをシンボル画像の並びに変換 (空なら fallback) */
+function bsSymbolsHtml(str, size = 12, fallback = "-") {
+  const chars = Array.from(String(str || "")).filter(ch => BS_SYMBOL_COLORS[ch]);
+  if (!chars.length) return fallback;
+  return `<span class="bs-sym-list" title="${chars.join("")}" style="display:inline-flex; align-items:center; gap:1px; vertical-align:middle;">${chars.map(ch => bsSymbolSvg(ch, size)).join("")}</span>`;
+}
+
 
 // Battle Spirits 3D Luminous Crystal Glass Hexagonal Core SVGs (強い光の反射ハイライト仕様)
 const HEX_CORE_BLUE_SVG = `<svg class="hex-icon blue" viewBox="0 0 12 14" width="11" height="13" style="display:inline-block; vertical-align:middle; margin:0 1px; flex-shrink:0; filter:drop-shadow(0 0 2px rgba(56,189,248,0.85));"><polygon points="6,0.5 11.5,3.5 11.5,10.5 6,13.5 0.5,10.5 0.5,3.5" fill="#0284c7" stroke="#38bdf8" stroke-width="0.75"/><polygon points="6,0.5 0.5,3.5 6,7" fill="#ffffff" opacity="0.95"/><polygon points="6,0.5 11.5,3.5 6,7" fill="#bae6fd" opacity="0.88"/><polygon points="0.5,3.5 0.5,10.5 6,7" fill="#0284c7" opacity="0.85"/><polygon points="11.5,3.5 11.5,10.5 6,7" fill="#0369a1" opacity="0.85"/><polygon points="0.5,10.5 6,13.5 6,7" fill="#075985" opacity="0.9"/><polygon points="11.5,10.5 6,13.5 6,7" fill="#0c4a6e" opacity="0.92"/><polygon points="6,0.8 2,2.8 6,5 10,2.8" fill="#ffffff" opacity="0.6"/></svg>`;
@@ -2481,7 +2805,8 @@ function selectCard(cardInfo) {
     const el = document.querySelector(`.mat-card[data-id="${cardInfo.id}"]`);
     if (el) el.classList.add("card-selected");
   } else if (cardInfo.type === "hand") {
-    const el = Array.from(document.querySelectorAll(".mat-card-hand")).find(e => e._card && e._card.card_no === cardInfo.card_no);
+    // AI: 手札の個別 ID で一致させる (同名カードの別の1枚を強調しない)
+    const el = Array.from(document.querySelectorAll(".mat-card-hand")).find(e => e._card && (cardInfo.id ? e._card.id === cardInfo.id : e._card.card_no === cardInfo.card_no));
     if (el) el.classList.add("card-selected");
   }
 
@@ -2505,6 +2830,9 @@ function clearCardSelection() {
 function clearActionFilter() {
   clearCardSelection();
 }
+
+/** AI: カード別選択肢セクションの開閉状態 (キー: "hand:<cardNo>" / "field:<instanceId>")。未登録は閉じた状態 */
+const actionSectionOpen = new Map();
 
 function renderActionList(data, filter = currentActionFilter) {
   const actionList = $("action-list");
@@ -2542,7 +2870,8 @@ function renderActionList(data, filter = currentActionFilter) {
 
   // Filter Bar if card is selected
   if (filter && (filter.cardName || filter.cardNo)) {
-    const cardName = filter.cardName || filter.cardNo;
+    // AI: 絞り込み条件にカード名が無いとき (仮召喚・手札効果の一覧など) はカード番号から名前を引き、番号では表示しない
+    const cardName = filter.cardName || cardNameOfNo(filter.cardNo) || filter.cardNo;
     const filterBar = document.createElement("div");
     filterBar.className = "action-filter-bar";
     filterBar.innerHTML = `
@@ -2569,9 +2898,51 @@ function renderActionList(data, filter = currentActionFilter) {
   // Group action groups by the Card / Spirit possessing the effect
   const cardSections = groupActionGroupsByCard(data.groups, data);
 
+  // AI: ステップ終了系 (ステップ終了・フラッシュパス・ブロックしない 等 = 共通セクション) は、カードで絞り込み中でも
+  // AI: 一覧の先頭に1行ずつ表示する。同じ手 (n_index) が行にあれば上部の専用ボタンは隠す (同じ操作を2か所に置かない)
+  const quickOpts = [];
+  for (const sec of cardSections.filter(s => s.type === "global")) {
+    for (const g of sec.groups) {
+      for (const o of (g.options || [])) if (!o.forbidden) quickOpts.push({ g, o });
+    }
+  }
+  if (quickOpts.length) {
+    const quickDiv = document.createElement("div");
+    quickDiv.className = "quick-action-list";
+    for (const { g, o } of quickOpts) {
+      const btn = document.createElement("button");
+      const isStepEnd = data.n_index != null && o.index === data.n_index;
+      btn.className = "quick-action-btn" + (isStepEnd ? " step-end" : "");
+      const icon = ((g.category || "").match(/^\S+/) || ["⏩"])[0];
+      const label = (o.detail || g.category || "").replace(/\s+/g, " ").trim();
+      const pct = o.eval != null ? `${((o.eval + 1) / 2 * 100).toFixed(0)}%` : "";
+      btn.title = `${g.category || ""} — ${o.detail || ""}`;
+      btn.innerHTML = `<span class="qa-label">${icon} ${esc(label)}${isStepEnd ? " <span class=\"qa-key\">(Space)</span>" : ""}</span><span class="qa-eval">${pct}</span>`;
+      btn.addEventListener("mouseenter", () => showActionBoardPreview(o));
+      btn.addEventListener("mouseleave", clearActionBoardPreview);
+      btn.onclick = () => { clearActionBoardPreview(); doAct(o.index); };
+      quickDiv.appendChild(btn);
+    }
+    actionList.prepend(quickDiv);
+    if (quickOpts.some(({ o }) => data.n_index != null && o.index === data.n_index)) stepEndBtn.style.display = "none";
+  }
+
+  // AI: 選択したカード自身のセクション (手札: カード番号 / フィールド: instanceId が一致) か。
+  // AI: 選択中はこのセクションだけを開いて先頭に置く。関連するセクション (例: そのカードのコアで支払える召喚) は閉じたまま表示する
+  const isSelectedSection = (cardSec) => {
+    if (!filter) return false;
+    if (filter.type === "field") return !!cardSec.id && cardSec.id === filter.cardId;
+    if (cardSec.type !== "hand") return false;
+    if (filter.cardNo) return cardSec.cardNo === filter.cardNo;
+    return !!filter.cardName && cardSec.title.includes(filter.cardName);
+  };
+  if (filter) cardSections.sort((a, b) => (isSelectedSection(b) ? 1 : 0) - (isSelectedSection(a) ? 1 : 0));
+
   let matchedAny = false;
 
   for (const cardSec of cardSections) {
+    // AI: ステップ終了系は先頭の1行表示 (quick-action-list) に出したのでセクションとしては描画しない
+    if (cardSec.type === "global") continue;
     // If filtering by card, check match
     if (filter) {
       let isCardMatch = false;
@@ -2609,12 +2980,31 @@ function renderActionList(data, filter = currentActionFilter) {
     const cardHeader = document.createElement("div");
     cardHeader.className = "card-action-header";
     const typeLabel = cardSec.type === "field" ? "フィールド" : (cardSec.type === "hand" ? "手札" : "共通");
+    // AI: 手札・フィールドのカード別セクションは初期状態で詳細を閉じる (見出しクリックで開閉、状態は再描画後も保持)。
+    // AI: カードを選択しているときは、そのカード自身のセクションを開く (関連セクションは保存済みの開閉状態)。共通 (ステップ終了・パス) は常に表示
+    const collapsible = cardSec.type === "hand" || cardSec.type === "field";
+    const sectionKey = `${cardSec.type}:${cardSec.id || cardSec.cardNo || cardSec.title}`;
+    const optionCount = validGroups.reduce((n, g) => n + g.options.filter(o => !o.forbidden).length, 0);
+    const selectedHere = isSelectedSection(cardSec);
+    const isOpen = !collapsible || selectedHere || actionSectionOpen.get(sectionKey) === true;
+    if (!isOpen) cardSectionDiv.classList.add("collapsed");
+    if (selectedHere) cardSectionDiv.classList.add("selected-card-section");
     cardHeader.innerHTML = `
       <div class="card-action-title-left">
+        ${collapsible ? `<span class="card-action-chevron">▶</span>` : ""}
         <span class="card-badge-type ${cardSec.type}">${typeLabel}</span>
         <span>${formatActionText(cardSec.title)}</span>
       </div>
+      ${collapsible ? `<span class="card-action-count">${optionCount}件</span>` : ""}
     `;
+    if (collapsible) {
+      cardHeader.classList.add("collapsible");
+      cardHeader.title = "クリックで選択肢の詳細を開閉";
+      cardHeader.onclick = () => {
+        const open = cardSectionDiv.classList.toggle("collapsed") === false;
+        actionSectionOpen.set(sectionKey, open);
+      };
+    }
     cardSectionDiv.appendChild(cardHeader);
 
     // Render each action group under this card
@@ -2681,7 +3071,11 @@ function renderActionList(data, filter = currentActionFilter) {
   }
 
   if (filter && !matchedAny) {
-    actionList.innerHTML += `<div style="color:#94a3b8; font-size:12px; text-align:center; padding:12px;">このカードで選択可能なアクションはありません</div>`;
+    // AI: innerHTML += は既存のボタン (ステップ終了系の行) のイベントを消すので appendChild で追加する
+    const none = document.createElement("div");
+    none.style.cssText = "color:#94a3b8; font-size:12px; text-align:center; padding:12px;";
+    none.textContent = "このカードで選択可能なアクションはありません";
+    actionList.appendChild(none);
   }
 }
 
@@ -2706,6 +3100,26 @@ function createActionOptionButton(opt, category, isPlacementSubgroup) {
   return item;
 }
 
+/**
+ * AI: 選択肢グループをまとめるフィールドのカードの instanceId。
+ * AI: target_instance_id がフィールドのカードならそれ、そうでなければ (例: 移動先がリザーブ) コアの移動元・移動先にある
+ * AI: フィールドのカード。どちらも無ければ null (手札・共通として扱う)
+ */
+function resolveFieldSectionId(g, data) {
+  const onField = (id) => !!id && id !== "Reserve" &&
+    (((data.player && data.player.field) || []).some(c => c.id === id) ||
+     ((data.opponent && data.opponent.field) || []).some(c => c.id === id));
+  if (onField(g.target_instance_id)) return g.target_instance_id;
+  // AI: 付け替えるのは移動先がリザーブのコア移動だけ (召喚などの支払い元にフィールドのカードがあっても手札のセクションのまま)
+  if (g.target_instance_id !== "Reserve") return g.target_instance_id || null;
+  for (const o of (g.options || [])) {
+    for (const e of (o.core_effects || [])) {
+      if (onField(e.source_id)) return e.source_id;
+    }
+  }
+  return (g.target_instance_id && g.target_instance_id !== "Reserve") ? g.target_instance_id : null;
+}
+
 function groupActionGroupsByCard(groups, data) {
   const cardMap = new Map();
   const globalGroups = [];
@@ -2721,8 +3135,10 @@ function groupActionGroupsByCard(groups, data) {
     }
 
     // 1. If target_instance_id is set (Field Spirit / Nexus)
-    if (g.target_instance_id) {
-      const targetId = g.target_instance_id;
+    // AI: カード→リザーブのコア移動は target_instance_id が "Reserve" になるため、関係するフィールドのカード (移動元) の
+    // AI: セクションへまとめる (同じカードのセクションが2つに分かれないようにする)
+    const targetId = resolveFieldSectionId(g, data);
+    if (targetId) {
       if (!cardMap.has(targetId)) {
         const fCard = (data.player && data.player.field ? data.player.field.find(c => c.id === targetId) : null)
                    || (data.opponent && data.opponent.field ? data.opponent.field.find(c => c.id === targetId) : null);
@@ -2754,7 +3170,8 @@ function groupActionGroupsByCard(groups, data) {
     if (cardNo || cardName) {
       const handKey = cardNo || `hand_${cardName}`;
       if (!cardMap.has(handKey)) {
-        const hCard = data.player && data.player.hand ? data.player.hand.find(c => c.card_no === cardNo || c.name === cardName) : null;
+        // AI: 神視点で相手が選ぶ局面もあるので、両プレイヤーの手札から探す (見つからないとカード番号が見出しになる)
+        const hCard = [...((data.player && data.player.hand) || []), ...((data.opponent && data.opponent.hand) || [])].find(c => c.card_no === cardNo || (cardName && c.name === cardName)) || null;
         const name = cardName || hCard?.name || cardNo;
         const costStr = hCard?.cost != null ? ` (コスト${hCard.cost})` : "";
         const icon = g.category.includes("【召喚】") ? "🎴" : (g.category.includes("【配置】") ? "🌐" : "✨");
@@ -2880,7 +3297,7 @@ function formatActionOptionContent(opt, groupCategory = "", isPlacementSubgroup 
   const vanishMatch = detail.match(/([⚠️▲].*?消滅)/u);
   const vanishHtml = vanishMatch ? `<span class="badge-vanish">${esc(vanishMatch[1])}</span>` : "";
 
-  // 3. Extract the parenthesized source/target info: e.g. (支払:#1 パッファー: 🔷, 配置:なし)
+  // 3. Extract the parenthesized source/target info: e.g. (支払:#<通し番号> <カード名>: 🔷, 配置:なし)
   const parenMatch = detail.match(/\(([^)]+)\)$/);
   if (parenMatch) {
     const inner = parenMatch[1];
@@ -2967,7 +3384,7 @@ function findBoardElement(sourceId, label = "") {
     const el = document.querySelector(`.mat-card[data-id="${CSS.escape(sourceId)}"]`);
     if (el) return el;
   }
-  // Try by label (e.g. "#1 パッファー" or "#1")
+  // Try by label (e.g. "#<通し番号> <カード名>" or "#<通し番号>")
   const seqMatch = (label || sourceId || "").match(/#(\d+)/);
   if (seqMatch) {
     const seq = seqMatch[1];
@@ -3017,9 +3434,20 @@ function clearActionFilter() {
   if (current) renderActionList(current, null);
 }
 
+/** AI: カード番号からカード名を引く (自分の手札 → 場 → 相手の場 → 公開カード)。見つからなければ null */
+function cardNameOfNo(cardNo) {
+  if (!cardNo || !current) return null;
+  const pools = [current.player?.hand, current.player?.field, current.opponent?.field, current.opened_cards];
+  for (const pool of pools) {
+    const c = (pool || []).find(x => x.card_no === cardNo && x.name);
+    if (c) return c.name;
+  }
+  return null;
+}
+
 function filterSummonActions(cardNo) {
   closeHandPopover();
-  currentActionFilter = { cardNo, filterKind: "SUMMON_DEPLOY" };
+  currentActionFilter = { cardNo, cardName: cardNameOfNo(cardNo), type: "hand", filterKind: "SUMMON_DEPLOY" };
   if (current) renderActionList(current, currentActionFilter);
 }
 
@@ -3211,7 +3639,7 @@ function startPendingSummon(card) {
 
   syncPendingSummonWithAllocatedPayment();
 
-  currentActionFilter = { cardNo: card.card_no, filterKind: "SUMMON_DEPLOY" };
+  currentActionFilter = { cardNo: card.card_no, cardName: card.name || cardNameOfNo(card.card_no), type: "hand", filterKind: "SUMMON_DEPLOY" };
   render(current);
 
   const pendingCardEl = document.querySelector("#p1-field-grid .pending-card");
@@ -4016,7 +4444,7 @@ function renderPendingSummonHUD() {
         </div>
       </div>
       <div class="pending-hud-actions" style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-        <button class="btn-pending-cancel" id="btn-pending-cancel">✖ 手札に戻す (Esc)</button>
+        <button class="btn-pending-cancel" id="btn-pending-cancel" title="マジックの使用をやめて手札に戻す">✖ 使用キャンセル (Esc)</button>
         ${magicConfirmBtnHtml}
       </div>
     `;
@@ -4073,7 +4501,7 @@ function renderPendingSummonHUD() {
         </div>
       </div>
       <div class="pending-hud-actions" style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-        <button class="btn-pending-cancel" id="btn-pending-cancel">✖ 手札に戻す (Esc)</button>
+        <button class="btn-pending-cancel" id="btn-pending-cancel" title="${isDeploy ? '配置' : '召喚'}をやめて手札に戻す">✖ ${isDeploy ? '配置' : '召喚'}キャンセル (Esc)</button>
         ${!isBothComplete && isStep1Complete ? step1NextBtnHtml : ''}
         ${step1ConfirmBtnHtml}
       </div>
@@ -4138,6 +4566,7 @@ function renderPendingSummonHUD() {
         </div>
       </div>
       <div class="pending-hud-actions" style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0;">
+        <button class="btn-pending-cancel" id="btn-pending-cancel" title="${isDeploy ? '配置' : '召喚'}をやめて手札に戻す">✖ ${isDeploy ? '配置' : '召喚'}キャンセル (Esc)</button>
         <button class="btn-pending-cancel" id="btn-wizard-back" onclick="event.stopPropagation(); setPendingStep(1);">◀ 支払に戻る</button>
         ${confirmBtnHtml}
       </div>
@@ -4378,21 +4807,30 @@ function triggerCoreMoveAnimation(fromElement, toElement, isSoul = false) {
   setTimeout(() => flyer.remove(), 460);
 }
 
-function renderOpenedCards(openedCards) {
+// AI: オープン (公開) の通知は、公開した手の直後に一度だけ数秒表示する。閉じた・表示済みの公開は再描画で出し直さない
+const shownOpenedKeys = new Set();
+let openedBannerTimer = null;
+
+function renderOpenedCards(openedCards, data) {
   let existing = $("opened-cards-banner");
   if (!openedCards || openedCards.length === 0) {
     if (existing) existing.remove();
     return;
   }
+  const key = `${data?.turn ?? ""}:${(data?.replay_steps || []).length}:${openedCards.map(c => c.card_no || c.name).join(",")}`;
+  if (shownOpenedKeys.has(key)) return;
+  shownOpenedKeys.add(key);
   if (!existing) {
     existing = document.createElement("div");
     existing.id = "opened-cards-banner";
     existing.className = "opened-cards-banner";
     document.body.appendChild(existing);
   }
+  if (openedBannerTimer) clearTimeout(openedBannerTimer);
+  openedBannerTimer = setTimeout(() => { const b = $("opened-cards-banner"); if (b) b.remove(); }, 4000);
   existing.innerHTML = `
     <div class="opened-cards-title">
-      <span>👁️ オープンされたカード (相手にも公開中)</span>
+      <span>👁️ 効果でオープン (公開) したカード</span>
       <button class="secondary" style="padding:2px 8px; font-size:11px;" onclick="$('opened-cards-banner').remove()">✕ 閉じる</button>
     </div>
     <div class="opened-cards-list">
@@ -4400,7 +4838,7 @@ function renderOpenedCards(openedCards) {
         <div class="opened-card-item">
           <div class="mat-card" style="background-image:url('${c.image_url}')"></div>
           <div style="font-weight:700; font-size:12px; color:#38bdf8;">${esc(c.name)}</div>
-          <div style="font-size:11px; color:#94a3b8;">コスト:${c.cost} / 軽減:${esc(c.reduction || '-')}</div>
+          <div style="font-size:11px; color:#94a3b8;">コスト:${c.cost} / 軽減:${bsSymbolsHtml(c.reduction, 12)}</div>
         </div>
       `).join("")}
     </div>
@@ -4497,7 +4935,8 @@ function updateInspector(card) {
     artEl.style.backgroundImage = `url('${CARD_BACK_URL}')`;
   }
   nameEl.textContent = card.name || "カード名未設定";
-  statsEl.textContent = `No: ${card.card_no || '-'} | コスト: ${card.cost ?? '-'} | 軽減: ${card.reduction || '-'} | シンボル: ${card.symbols || '-'}`;
+  // AI: 軽減シンボル・シンボルは漢字ではなく画像で並べる
+  statsEl.innerHTML = `No: ${esc(card.card_no || '-')} | コスト: ${card.cost ?? '-'} | 軽減: ${bsSymbolsHtml(card.reduction, 12)} | シンボル: ${bsSymbolsHtml(card.symbols, 12)}`;
   const coreDesc = card.cores != null ? ` | 配置コア: ${card.cores}個 (Lv${card.lv || 1})` : '';
   textEl.textContent = `カテゴリ: ${card.category || 'SPIRIT'} ${card.bp ? '| BP: ' + card.bp : ''}${coreDesc}\n維持コア: ${card.lv_costs ? card.lv_costs.join(' / ') : '-'}`;
 }
@@ -4607,6 +5046,12 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
 
   // Unified Card Click Handler: Core Move or Card Selection & Action Filtering
   cardDiv.onclick = (e) => {
+    // AI: 解決しなければならない選択 (召喚時効果の対象指定など) の対象カードなら、その選択肢を実行する
+    if (cardDiv._mandatoryChoices && cardDiv._mandatoryChoices.length) {
+      e.stopPropagation();
+      chooseMandatoryOnCard(cardDiv._mandatoryChoices, e);
+      return;
+    }
     // 0. If currently in pending summon mode:
     if (pendingSummon) {
       e.stopPropagation();
@@ -4631,8 +5076,13 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
     e.stopPropagation();
     if (selectedCard && selectedCard.type === "field" && selectedCard.id === c.id) {
       clearCardSelection();
+      closeCardEffectPopover();
     } else {
       selectCard({ ...c, type: "field" });
+      // AI: 選択するプレイヤーのフィールドのカードなら、発揮する効果を選ぶダイアログをマウス位置に表示
+      // AI: (p1 側の場 = プレイヤー1、p2 側 = プレイヤー2。神視点で相手がフラッシュ手番のときも選べる)
+      const ownerId = isMyField ? 1 : 2;
+      if (current && current.can_act !== false && current.choosing_player === ownerId) showCardEffectPopover(e, c, "field");
     }
   };
 
@@ -4640,55 +5090,159 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
   return cardDiv;
 }
 
+// ================================================================
+// AI: コア移動パネル (2026-11-28)
+// AI: 移動元をクリック → パネルで「移動 / 交換」と個数 (通常コア数・ソウルコアの有無) を先に決める →
+// AI: 移動先 (盤面のカード・リザーブ、またはパネルのボタン) をクリックして確定する。
+// AI: 選べるのはサーバーが列挙した選択肢と完全に一致する手だけ (近い手への置き換えはしない)。
+// ================================================================
+
+/** AI: 単純移動 (1か所→1か所) と交換の選択肢を索引化する */
+function coreMoveIndex() {
+  const moves = [];
+  const swaps = [];
+  for (const g of (current?.groups || [])) {
+    const isSwap = (g.category || "").includes("コア交換");
+    for (const o of (g.options || [])) {
+      if (o.forbidden) continue;
+      const eff = o.core_effects || [];
+      if (!eff.length || (o.core_target && o.core_target.length)) continue;
+      if (isSwap) {
+        const soulFrom = eff.find(e => e.direction === "from" && (e.soul || 0) > 0);
+        const soulTo = eff.find(e => e.direction === "to" && (e.soul || 0) > 0);
+        if (soulFrom && soulTo) swaps.push({ from: soulFrom.source_id, to: soulTo.source_id, opt: o });
+        continue;
+      }
+      const froms = eff.filter(e => e.direction === "from");
+      const tos = eff.filter(e => e.direction === "to");
+      if (froms.length !== 1 || tos.length !== 1) continue;
+      moves.push({ from: froms[0].source_id, to: tos[0].source_id, n: tos[0].normal || 0, s: tos[0].soul || 0, opt: o });
+    }
+  }
+  return { moves, swaps };
+}
+
+/** AI: 自分の場所 (リザーブ / フィールドのカード) の情報 */
+function corePlaceInfo(id) {
+  const me = (current?.player?.player_id === 1) ? current.player : current?.opponent;
+  if (id === "Reserve") {
+    const r = parseCoreString(me?.reserve);
+    return { id, name: "リザーブ", short: "R", normal: r.normal, soul: r.soul, card: null };
+  }
+  const c = (me?.field || []).find(f => f.id === id);
+  if (!c) return null;
+  const ci = parseCoreString(c.cores);
+  return { id, name: `「${c.name}」`, short: c.seq ? `#${c.seq} ${c.name}` : c.name, normal: ci.normal, soul: ci.soul, card: c };
+}
+
+/** AI: コア数から Lv を求める (engine Model.kt levelFor と同じ規則。《真界放》はソウルコアで Lv2) */
+function coreLevelOf(card, normal, soul) {
+  const costs = card?.lv_costs || [];
+  const total = normal + soul;
+  let lv = 0;
+  costs.forEach((req, i) => {
+    const ok = req > 0 ? total >= req : (i === 0 ? true : soul > 0);
+    if (ok) lv = i + 1;
+  });
+  if (card?.shinkai && soul > 0 && lv >= 1 && costs.length >= 2) lv = Math.max(lv, 2);
+  return lv;
+}
+
+function coreIconsHtml(n, s) {
+  let h = "";
+  for (let i = 0; i < s; i++) h += HEX_CORE_RED_SVG;
+  for (let i = 0; i < n; i++) h += HEX_CORE_BLUE_SVG;
+  return h || "-";
+}
+
+/** AI: 移動・交換の結果の Lv 変化の表記 (カードのみ) */
+function coreLvChange(info, dn, ds) {
+  if (!info || !info.card) return "";
+  const before = coreLevelOf(info.card, info.normal, info.soul);
+  const after = coreLevelOf(info.card, info.normal + dn, info.soul + ds);
+  if (before === after) return `Lv${before}`;
+  return after === 0 ? `Lv${before}→消滅` : `Lv${before}→${after}`;
+}
+
+/** AI: 現在の個数・モードで選べる移動先 (選択肢付き) */
+function coreMoveDestinations(sel, idx) {
+  if (sel.mode === "swap") return idx.swaps.filter(w => w.from === sel.sourceId);
+  return idx.moves.filter(m => m.from === sel.sourceId && m.n === sel.normalCount && m.s === sel.soulCount);
+}
+
+/** AI: 指定の個数に移動先が無ければ、移動先がある最も近い個数へ寄せる */
+function snapCoreMoveCount(sel, idx) {
+  const mine = idx.moves.filter(m => m.from === sel.sourceId);
+  if (sel.mode !== "move" || !mine.length) return;
+  if (mine.some(m => m.n === sel.normalCount && m.s === sel.soulCount)) return;
+  const sameSoul = mine.filter(m => m.s === sel.soulCount);
+  const pool = sameSoul.length ? sameSoul : mine;
+  pool.sort((a, b) => Math.abs(a.n - sel.normalCount) - Math.abs(b.n - sel.normalCount) || b.n - a.n);
+  sel.normalCount = pool[0].n;
+  sel.soulCount = pool[0].s;
+}
+
 function selectOrAddCoreMove(sourceId, coreType) {
-  let maxNormal = 0;
-  let maxSoul = 0;
-  let srcName = "リザーブ";
-
-  const p1 = (current?.player?.player_id === 1) ? current.player : current?.opponent;
-  if (sourceId === "Reserve") {
-    const res = parseCoreString(p1?.reserve);
-    maxNormal = res.normal;
-    maxSoul = res.soul;
-    srcName = "リザーブ";
-  } else {
-    const cardObj = (p1?.field || []).find(f => f.id === sourceId);
-    if (cardObj) {
-      const cInfo = parseCoreString(cardObj.cores);
-      maxNormal = cInfo.normal;
-      maxSoul = cInfo.soul;
-      srcName = `「${cardObj.name}」`;
-    }
-  }
-
+  const info = corePlaceInfo(sourceId);
+  if (!info) return;
   if (selectedCoreMoveSource && selectedCoreMoveSource.sourceId === sourceId) {
-    // Increment on the same source
-    if (coreType === "soul") {
-      if (maxSoul > 0) {
-        selectedCoreMoveSource.soulCount = (selectedCoreMoveSource.soulCount > 0) ? 0 : 1;
-      }
+    // 同じ移動元のコアをもう一度クリック: ソウルコアなら有無を切り替え、通常コアなら個数を1つ増やす (上限で1へ戻る)
+    if (coreType === "soul" && info.soul > 0) {
+      setCoreMoveSoul(selectedCoreMoveSource.soulCount > 0 ? 0 : 1);
     } else {
-      if (selectedCoreMoveSource.normalCount < maxNormal) {
-        selectedCoreMoveSource.normalCount += 1;
-      } else {
-        // Wrap around to 1 (or 0 if soul is selected)
-        selectedCoreMoveSource.normalCount = (selectedCoreMoveSource.soulCount > 0) ? 0 : 1;
-      }
+      const next = selectedCoreMoveSource.normalCount < info.normal ? selectedCoreMoveSource.normalCount + 1 : (selectedCoreMoveSource.soulCount > 0 ? 0 : 1);
+      setCoreMoveCount(next);
     }
-  } else {
-    // New source selection
-    const initSoul = (coreType === "soul" && maxSoul > 0) ? 1 : 0;
-    const initNormal = (coreType === "soul" && maxNormal === 0) ? 0 : (coreType === "normal" ? 1 : (maxNormal > 0 ? 1 : 0));
-    selectedCoreMoveSource = {
-      sourceId,
-      srcName,
-      normalCount: initNormal,
-      soulCount: initSoul,
-      maxNormal,
-      maxSoul
-    };
+    return;
   }
+  const idx = coreMoveIndex();
+  // AI: この移動元からの移動・交換が1つも無い局面 (メインステップ以外など) ではパネルを開かない
+  if (!idx.moves.some(m => m.from === sourceId) && !idx.swaps.some(w => w.from === sourceId)) {
+    $("hand-instruction").innerHTML = `<span style="color:#94a3b8;">ℹ️ ${esc(info.name)} から動かせるコアの選択肢はありません</span>`;
+    return;
+  }
+  const sel = {
+    sourceId,
+    srcName: info.name,
+    maxNormal: info.normal,
+    maxSoul: info.soul,
+    normalCount: coreType === "soul" ? 0 : Math.min(1, info.normal),
+    soulCount: coreType === "soul" && info.soul > 0 ? 1 : 0,
+    mode: "move",
+    message: ""
+  };
+  if (!idx.moves.some(m => m.from === sourceId) && idx.swaps.some(w => w.from === sourceId)) sel.mode = "swap";
+  snapCoreMoveCount(sel, idx);
+  selectedCoreMoveSource = sel;
+  updateCoreMoveUI();
+}
 
+function setCoreMoveCount(n) {
+  const sel = selectedCoreMoveSource;
+  if (!sel) return;
+  sel.mode = "move";
+  sel.normalCount = Math.max(0, Math.min(sel.maxNormal, n));
+  sel.message = "";
+  if (sel.normalCount === 0 && sel.soulCount === 0) sel.soulCount = sel.maxSoul > 0 ? 1 : 0;
+  updateCoreMoveUI();
+}
+
+function setCoreMoveSoul(s) {
+  const sel = selectedCoreMoveSource;
+  if (!sel) return;
+  sel.mode = "move";
+  sel.soulCount = sel.maxSoul > 0 ? s : 0;
+  sel.message = "";
+  if (sel.normalCount === 0 && sel.soulCount === 0) sel.normalCount = Math.min(1, sel.maxNormal);
+  updateCoreMoveUI();
+}
+
+function setCoreMoveMode(mode) {
+  const sel = selectedCoreMoveSource;
+  if (!sel) return;
+  sel.mode = mode;
+  sel.message = "";
+  if (mode === "move") snapCoreMoveCount(sel, coreMoveIndex());
   updateCoreMoveUI();
 }
 
@@ -4697,175 +5251,165 @@ function updateCoreMoveUI() {
     clearCoreMoveSelection();
     return;
   }
+  const sel = selectedCoreMoveSource;
+  const info = corePlaceInfo(sel.sourceId);
+  if (!info) { clearCoreMoveSelection(); return; }
+  sel.maxNormal = info.normal;
+  sel.maxSoul = info.soul;
+  const idx = coreMoveIndex();
+  const dests = coreMoveDestinations(sel, idx);
+  const isSwap = sel.mode === "swap";
+  const shownNormal = isSwap ? 0 : sel.normalCount;
+  const shownSoul = isSwap ? 1 : sel.soulCount;
 
-  const { sourceId, srcName, normalCount, soulCount } = selectedCoreMoveSource;
-
+  // --- 盤面: 移動元・選んだコア・移動先の強調 ---
   document.querySelectorAll(".mat-card, .core-tray").forEach(el => {
     el.classList.remove("core-source-active", "core-target-candidate");
+    el.removeAttribute("data-move-preview");
   });
   document.querySelectorAll(".core-gem.selected").forEach(el => el.classList.remove("selected"));
   document.querySelectorAll(".has-selection").forEach(el => el.classList.remove("has-selection"));
 
-  const srcEl = document.querySelector(`[data-id="${sourceId}"]`) || (sourceId === "Reserve" ? $("p1-reserve-tray") : null);
+  const srcEl = sel.sourceId === "Reserve" ? $("p1-reserve-tray") : document.querySelector(`#p1-field-grid [data-id="${sel.sourceId}"]`);
   if (srcEl) srcEl.classList.add("core-source-active");
-
-  // Mark selected individual gems in the source container
-  const gemContainer = (sourceId === "Reserve")
-    ? $("p1-reserve-gems")
-    : document.querySelector(`[data-id="${sourceId}"] .card-cores-overlay`);
-
+  const gemContainer = sel.sourceId === "Reserve" ? $("p1-reserve-gems") : document.querySelector(`[data-id="${sel.sourceId}"] .card-cores-overlay`);
   if (gemContainer) {
     gemContainer.classList.add("has-selection");
     const soulGems = gemContainer.querySelectorAll(".core-gem.soul");
-    for (let i = 0; i < soulCount; i++) {
-      if (soulGems[i]) soulGems[i].classList.add("selected");
-    }
+    for (let i = 0; i < shownSoul; i++) if (soulGems[i]) soulGems[i].classList.add("selected");
     const normalGems = gemContainer.querySelectorAll(".core-gem.normal");
-    for (let i = 0; i < normalCount; i++) {
-      if (normalGems[i]) normalGems[i].classList.add("selected");
-    }
+    for (let i = 0; i < shownNormal; i++) if (normalGems[i]) normalGems[i].classList.add("selected");
   }
 
-  // Highlight all valid candidate targets
-  const allOptions = (current?.groups || []).flatMap(g => g.options || []);
-  const validToIds = new Set(allOptions.filter(a => {
-    return (a.core_effects || []).some(e => e.direction === "from" && e.source_id === sourceId);
-  }).flatMap(a => (a.core_effects || []).filter(e => e.direction === "to").map(e => e.source_id)));
-
-  document.querySelectorAll("#p1-field-grid .mat-card").forEach(el => {
-    const cardId = el.getAttribute("data-id");
-    if (cardId !== sourceId && validToIds.has(cardId)) {
-      el.classList.add("core-target-candidate");
-    }
+  const destRows = dests.map(d => {
+    const to = corePlaceInfo(d.to);
+    const toChange = isSwap ? coreLvChange(to, -1, 1) : coreLvChange(to, d.n, d.s);
+    const fromChange = isSwap ? coreLvChange(info, 1, -1) : coreLvChange(info, -d.n, -d.s);
+    const vanish = (d.opt.vanishing_card_ids || []).length > 0;
+    return { d, to, toChange, fromChange, vanish };
   });
-  if (sourceId !== "Reserve" && validToIds.has("Reserve")) {
-    $("p1-reserve-tray").classList.add("core-target-candidate");
+
+  for (const r of destRows) {
+    const el = r.d.to === "Reserve" ? $("p1-reserve-tray") : document.querySelector(`#p1-field-grid [data-id="${r.d.to}"]`);
+    if (!el) continue;
+    el.classList.add("core-target-candidate");
+    el.setAttribute("data-move-preview", (isSwap ? "⇄" : "+") + (r.toChange ? " " + r.toChange : "") + (r.vanish ? " ⚠️" : ""));
   }
 
-  // Purely graphical indicator without verbose text
-  let gemsHtml = "";
-  for (let i = 0; i < soulCount; i++) gemsHtml += HEX_CORE_RED_SVG;
-  for (let i = 0; i < normalCount; i++) gemsHtml += HEX_CORE_BLUE_SVG;
+  // --- パネル ---
+  let panel = $("core-move-panel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "core-move-panel";
+    document.body.appendChild(panel);
+  }
+  const movesFromSrc = idx.moves.filter(m => m.from === sel.sourceId);
+  const hasSwap = idx.swaps.some(w => w.from === sel.sourceId);
+  const countOk = (n, s) => movesFromSrc.some(m => m.n === n && m.s === s);
+  const soulAvailable = movesFromSrc.some(m => m.s === 1);
 
-  $("hand-instruction").innerHTML = `
-    <div style="display:inline-flex; align-items:center; gap:8px;">
-      <span style="display:inline-flex; align-items:center; gap:2px; padding:3px 8px; background:rgba(15,23,42,0.85); border:1px solid #facc15; border-radius:12px; box-shadow:0 0 10px rgba(250,204,21,0.5);">
-        ${gemsHtml}
-      </span>
-      <span style="color:#38bdf8; font-size:14px; font-weight:bold;">➔</span>
-      <span style="font-size:16px;">🎯</span>
-      <button class="secondary" style="padding:1px 6px; font-size:11px; margin-left:6px; background:#0f172a; border-color:#64748b; border-radius:4px; cursor:pointer;" onclick="clearCoreMoveSelection()">✕</button>
+  let countsHtml = "";
+  if (!isSwap) {
+    const chips = [];
+    for (let n = 0; n <= sel.maxNormal; n++) {
+      const ok = countOk(n, sel.soulCount);
+      chips.push(`<button class="cm-chip${n === sel.normalCount ? " active" : ""}" ${ok ? "" : "disabled"} onclick="setCoreMoveCount(${n})" title="通常コア ${n} 個 (キー ${n})">${n}</button>`);
+    }
+    countsHtml = `
+      <div class="cm-row"><span class="cm-label">${HEX_CORE_BLUE_SVG} 通常コア</span><div class="cm-chips">${chips.join("")}</div></div>
+      ${sel.maxSoul > 0 ? `
+      <div class="cm-row"><span class="cm-label">${HEX_CORE_RED_SVG} ソウルコア</span><div class="cm-chips">
+        <button class="cm-chip${sel.soulCount === 0 ? " active" : ""}" ${countOk(sel.normalCount, 0) || movesFromSrc.some(m => m.s === 0) ? "" : "disabled"} onclick="setCoreMoveSoul(0)">含めない</button>
+        <button class="cm-chip${sel.soulCount === 1 ? " active" : ""}" ${soulAvailable ? "" : "disabled"} onclick="setCoreMoveSoul(1)" title="キー S">含める</button>
+      </div></div>` : ""}`;
+  }
+
+  const destHtml = destRows.length
+    ? destRows.map(r => `
+        <button class="cm-dest${r.vanish ? " vanish" : ""}" onclick="executeDirectCoreMove('${r.d.from}', '${r.d.to}')">
+          <span>${isSwap ? "⇄" : "➔"} ${esc(r.to ? r.to.short : r.d.to)}</span>
+          <span class="cm-dest-meta">${r.toChange ? esc(r.toChange) : ""}${r.fromChange ? ` / 移動元 ${esc(r.fromChange)}` : ""}${r.vanish ? " ⚠️消滅あり" : ""}</span>
+        </button>`).join("")
+    : `<div class="cm-empty">この個数で動かせる移動先はありません</div>`;
+
+  panel.innerHTML = `
+    <div class="cm-head">
+      <span>🔷 コア${isSwap ? "交換" : "移動"}: <b>${esc(info.name)}</b> <span class="cm-have">${coreIconsHtml(info.normal, info.soul)}</span></span>
+      <button class="cm-close" onclick="clearCoreMoveSelection()" title="取消 (Esc)">✕</button>
     </div>
+    <div class="cm-tabs">
+      <button class="cm-tab${!isSwap ? " active" : ""}" ${movesFromSrc.length ? "" : "disabled"} onclick="setCoreMoveMode('move')">➔ 移動</button>
+      <button class="cm-tab${isSwap ? " active" : ""}" ${hasSwap ? "" : "disabled"} onclick="setCoreMoveMode('swap')" title="ソウルコアと通常コアを1個ずつ入れ替える (キー X)">⇄ 交換 (${HEX_CORE_RED_SVG}⇄${HEX_CORE_BLUE_SVG})</button>
+    </div>
+    ${countsHtml}
+    <div class="cm-row cm-sel"><span class="cm-label">${isSwap ? "渡す" : "動かす"}</span><span>${coreIconsHtml(shownNormal, shownSoul)}</span><span class="cm-arrow">➔ 移動先を選択</span></div>
+    <div class="cm-dests">${destHtml}</div>
+    ${sel.message ? `<div class="cm-msg">${esc(sel.message)}</div>` : ""}
+    <div class="cm-hint">数字キー: 個数 / S: ソウルコア / X: 交換 / Enter: 移動先が1つなら確定 / Esc: 取消</div>
   `;
+  if (!pendingSummon) $("hand-instruction").innerHTML = "";
 }
 
 function clearCoreMoveSelection() {
   selectedCoreMoveSource = null;
   document.querySelectorAll(".mat-card, .core-tray").forEach(el => {
     el.classList.remove("core-source-active", "core-target-candidate");
+    el.removeAttribute("data-move-preview");
   });
   document.querySelectorAll(".core-gem.selected").forEach(el => el.classList.remove("selected"));
   document.querySelectorAll(".has-selection").forEach(el => el.classList.remove("has-selection"));
-  $("hand-instruction").innerHTML = "";
+  const panel = $("core-move-panel");
+  if (panel) panel.remove();
+  // AI: #hand-instruction は仮召喚 HUD の描画先でもあるので、仮召喚中は消さない
+  if (!pendingSummon) $("hand-instruction").innerHTML = "";
 }
 
-function executeDirectCoreMove(fromId, toId, normalCount = 1, soulCount = 0) {
-  if (!current || !current.groups) return;
-
-  const allOptions = [];
-  for (const g of current.groups) {
-    if (!g.options) continue;
-    for (const opt of g.options) {
-      allOptions.push({ ...opt, category: g.category });
-    }
+/** AI: 移動先を確定する。現在のモード・個数と完全に一致する選択肢だけを実行する */
+function executeDirectCoreMove(fromId, toId) {
+  const sel = selectedCoreMoveSource;
+  if (!current || !current.groups || !sel || sel.sourceId !== fromId) return;
+  const dest = coreMoveDestinations(sel, coreMoveIndex()).find(d => d.to === toId);
+  if (!dest) {
+    const to = corePlaceInfo(toId);
+    sel.message = `${to ? to.short : toId} へは、この個数${sel.mode === "swap" ? "で交換" : "で移動"}できません`;
+    updateCoreMoveUI();
+    return;
   }
-
-  // 1. Direct core movement: fromId -> toId
-  const acts = allOptions.filter(a => {
-    if (!a.core_effects || !a.core_effects.length) return false;
-    const fromEff = a.core_effects.find(e => e.direction === "from" && e.source_id === fromId);
-    const toEff = a.core_effects.find(e => e.direction === "to" && e.source_id === toId);
-    return !!(fromEff && toEff);
-  });
-
-  if (acts.length > 0) {
-    // 0. Safety priority: Prefer non-vanishing moves over accidental vanishing moves!
-    const nonVanishingActs = acts.filter(a => !a.vanishing_card_ids || a.vanishing_card_ids.length === 0);
-    let pool = nonVanishingActs.length > 0 ? nonVanishingActs : acts;
-
-    // If soul core was specifically targeted, prefer Core Swap (🔄【コア交換】) if available
-    if (soulCount > 0) {
-      const swapActs = pool.filter(a => (a.category && a.category.includes("コア交換")) || (a.description && a.description.includes("コア交換")));
-      if (swapActs.length > 0) pool = swapActs;
-    }
-
-    // 1. Exact match for requested normalCount and soulCount
-    let chosen = pool.find(a => !a.forbidden && a.core_effects.some(e =>
-      e.direction === "to" && e.source_id === toId &&
-      (e.normal || 0) === normalCount && (e.soul || 0) === soulCount
-    ));
-
-    // 2. Match requested soul requirement, closest normal count
-    if (!chosen) {
-      const soulMatches = pool.filter(a => !a.forbidden && a.core_effects.some(e =>
-        e.direction === "to" && e.source_id === toId && (soulCount > 0 ? (e.soul > 0) : (e.soul === 0))
-      ));
-      if (soulMatches.length > 0) {
-        soulMatches.sort((a, b) => {
-          const aEff = a.core_effects.find(e => e.direction === "to" && e.source_id === toId);
-          const bEff = b.core_effects.find(e => e.direction === "to" && e.source_id === toId);
-          return Math.abs((aEff.normal || 0) - normalCount) - Math.abs((bEff.normal || 0) - normalCount);
-        });
-        chosen = soulMatches[0];
-      }
-    }
-
-    if (!chosen) {
-      chosen = pool.find(a => !a.forbidden) || pool[0];
-    }
-
-    if (chosen) {
-      clearCoreMoveSelection();
-      doAct(chosen.index);
-      return;
-    }
-  }
-
-  // 2. Fallback: Core swap (R ⇄ Card or Card ⇄ Card)
-  const swapActs = allOptions.filter(a => {
-    if (!a.core_effects || !a.core_effects.length) return false;
-    const hasFrom = a.core_effects.some(e => e.source_id === fromId);
-    const hasTo = a.core_effects.some(e => e.source_id === toId);
-    return hasFrom && hasTo;
-  });
-
-  if (swapActs.length > 0) {
-    const chosen = swapActs.find(a => !a.forbidden) || swapActs[0];
-    if (chosen) {
-      clearCoreMoveSelection();
-      doAct(chosen.index);
-      return;
-    }
-  }
-
-  // 3. Fallback: Level change / core rearrangement
-  const rearrActs = allOptions.filter(a => {
-    if (!a.core_target || !a.core_target.length) return false;
-    return a.core_target.some(t => t.source_id === toId);
-  });
-  if (rearrActs.length > 0) {
-    const chosen = rearrActs.find(a => !a.forbidden) || rearrActs[0];
-    if (chosen) {
-      clearCoreMoveSelection();
-      doAct(chosen.index);
-      return;
-    }
-  }
-
-  // If no action matched
-  $("hand-instruction").innerHTML = `⚠️ この2箇所の間で直接移動できるルール上の手がありません。右側の選択肢一覧を確認してください。<button style="padding:2px 8px; font-size:10px; margin-left:8px; background:#334155; border:1px solid #64748b; color:#fff; border-radius:4px; cursor:pointer;" onclick="clearCoreMoveSelection()">閉じる</button>`;
   clearCoreMoveSelection();
+  doAct(dest.opt.index);
 }
+
+/** AI: コア移動パネルのキーボード操作 */
+document.addEventListener("keydown", (e) => {
+  if (!selectedCoreMoveSource || pendingSummon) return;
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  const sel = selectedCoreMoveSource;
+  if (/^[0-9]$/.test(e.key)) {
+    e.preventDefault();
+    setCoreMoveCount(parseInt(e.key, 10));
+  } else if (e.key === "s" || e.key === "S") {
+    e.preventDefault();
+    setCoreMoveSoul(sel.soulCount > 0 ? 0 : 1);
+  } else if (e.key === "x" || e.key === "X") {
+    e.preventDefault();
+    setCoreMoveMode(sel.mode === "swap" ? "move" : "swap");
+  } else if (e.key === "Enter") {
+    const dests = coreMoveDestinations(sel, coreMoveIndex());
+    if (dests.length !== 1) return;
+    e.preventDefault();
+    executeDirectCoreMove(sel.sourceId, dests[0].to);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    clearCoreMoveSelection();
+  } else if (e.code === "Space") {
+    // パネル表示中は Space (ステップ終了) を無効化して誤操作を防ぐ
+    e.preventDefault();
+  } else {
+    return;
+  }
+  e.stopPropagation();
+}, true);
+
 
 function renderHand(container, hand, groups, isPlayer) {
   container.innerHTML = "";
@@ -4883,7 +5427,7 @@ function renderHand(container, hand, groups, isPlayer) {
       // Cost badge
       const costBadge = document.createElement("div");
       costBadge.className = "hand-badge-cost";
-      costBadge.textContent = `${c.cost} (${c.reduction || '-'})`;
+      costBadge.innerHTML = `${c.cost} ${bsSymbolsHtml(c.reduction, 11, "")}`; // AI: 軽減シンボルは画像で並べる
       cardEl.appendChild(costBadge);
 
       // Playable check
@@ -4919,25 +5463,35 @@ function renderHand(container, hand, groups, isPlayer) {
       });
 
       cardEl._card = c;
-      if (pendingSummon && pendingSummon.card.card_no === c.card_no) {
+      // AI: 手札は同名カードが複数あり得るので、カード番号ではなく手札の個別 ID で判定する
+      // AI: (以前は同名カードすべてがグレー・クリック不可になっていた)
+      const sameHandCard = (x) => !!x && (x.id && c.id ? x.id === c.id : x.card_no === c.card_no);
+      if (pendingSummon && sameHandCard(pendingSummon.card)) {
         cardEl.classList.add("pending-origin");
       }
-      if (selectedCard && selectedCard.type === "hand" && selectedCard.card_no === c.card_no) {
+      if (selectedCard && selectedCard.type === "hand" && sameHandCard(selectedCard)) {
         cardEl.classList.add("card-selected");
       }
 
-      // 手札クリック: カード選択 ＆ マジックカード・フラッシュ召喚の場合は即座に仮使用/仮召喚(コスト支払い・配置・発揮フロー)を開始
+      // 手札クリック: カード選択 ＆ マジックカード・手札から使える効果の場合は即座に仮使用/仮召喚(コスト支払い・配置・発揮フロー)を開始
       cardEl.onclick = (e) => {
         e.stopPropagation();
         closeHandPopover();
         const isMagicCard = (c.category === "MAGIC") || (c.category === "マジック");
-        const hasFlashSummon = (current?.groups || []).some(g => (g.card_no === c.card_no || (c.name && (g.category || "").includes(c.name))) && (g.category || "").includes("フラッシュ召喚") && !g.all_forbidden);
-        if (selectedCard && selectedCard.type === "hand" && selectedCard.card_no === c.card_no && !pendingSummon) {
+        // AI: 手札から使えるフラッシュの召喚があるか (分類名の文言ではなく選択肢の種類 action_type で判定)
+        const hasFlashSummon = (current?.groups || []).some(g => g.card_no === c.card_no && !g.all_forbidden && (g.options || []).some(o => !o.forbidden && o.action_type === "FLASH_SUMMON"));
+        // AI: 仮召喚中に別の手札 (同名の別の1枚を含む) を選んだら、今の仮召喚を取り消してそのカードの選択へ切り替える
+        if (pendingSummon && !sameHandCard(pendingSummon.card)) cancelPendingSummon();
+        if (selectedCard && selectedCard.type === "hand" && sameHandCard(selectedCard) && !pendingSummon) {
           clearCardSelection();
+          closeCardEffectPopover();
         } else {
           selectCard({ ...c, type: "hand" });
           if (isMagicCard || hasFlashSummon) {
             startPendingSummon(c);
+          } else {
+            // AI: カードが発揮する効果を選ぶダイアログをマウス位置に表示
+            showCardEffectPopover(e, c, "hand");
           }
         }
       };
@@ -4962,7 +5516,7 @@ function toggleHandPopover(cardEl, card, groups) {
   popover.className = "hand-action-popover";
   popover.id = "active-hand-popover";
 
-  // 手札から直接使用できる効果 (マジック使用、フラッシュ召喚、手札誘発効果) を抽出
+  // 手札から直接使用できる効果 (マジック使用・手札から使えるカード効果) を抽出
   const handEffectGroups = (groups || []).filter(g =>
     (g.category || "").includes("マジック使用") ||
     (g.category || "").includes("フラッシュ召喚") ||
@@ -4994,7 +5548,7 @@ function toggleHandPopover(cardEl, card, groups) {
     }
 
     // 選択肢フィールドも手札効果でフィルタ
-    currentActionFilter = { cardNo: card.card_no, filterKind: "HAND_EFFECTS" };
+    currentActionFilter = { cardNo: card.card_no, cardName: card.name || cardNameOfNo(card.card_no), type: "hand", filterKind: "HAND_EFFECTS" };
     if (current) renderActionList(current, currentActionFilter);
   } else {
     // 手札効果がない場合 (通常召喚・配置カード)
@@ -5022,9 +5576,252 @@ function closeHandPopover() {
   activeHandPopoverCardNo = null;
 }
 
-document.addEventListener("click", () => {
+// ================================================================
+// AI: カード効果選択ダイアログ (2026-11-28 ユーザー指示)
+// AI: 手札のカード・フィールドのスピリット等を選択したとき、そのカードが発揮できる効果をマウス位置のダイアログで選ばせる。
+// AI: 召喚・配置・マジック使用は「仮召喚ダイアログを開く」1行、コア移動は「コア移動パネルを開く」行、それ以外は選択肢を直接並べる。
+// ================================================================
+// ================================================================
+// AI: 必須選択 (未解決効果・ステップ開始時効果) の選択肢を盤面にも出す (2026-11-28 ユーザー指示)
+// AI: 対象カード (effect_target_id、ステップ開始時効果は発揮元) を強調し、クリックで選ぶ。
+// AI: 対象の無い選択肢 (「指定しない」など) は盤面上部の案内パネルにボタンで出す。
+// ================================================================
+function mandatoryChoiceLabel(detail) {
+  const d = String(detail || "");
+  if (/回復/.test(d)) return "回復";
+  if (/コア/.test(d) && /置く/.test(d)) return "＋コア";
+  if (/重疲労/.test(d)) return "重疲労";
+  if (/疲労/.test(d)) return "疲労";
+  if (/破壊/.test(d)) return "破壊";
+  return "選択";
+}
+
+function renderMandatorySelectionOnField(data) {
+  document.querySelectorAll(".effect-choice-target").forEach(el => {
+    el.classList.remove("effect-choice-target");
+    el.removeAttribute("data-choice-label");
+    el._mandatoryChoices = null;
+  });
+  const prompt = $("mandatory-choice-prompt");
+  if (!data || !data.mandatory_selection || data.can_act === false || data.winner != null) {
+    if (prompt) prompt.remove();
+    return;
+  }
+  const entries = [];
+  for (const g of (data.groups || [])) {
+    for (const o of (g.options || [])) {
+      if (o.forbidden) continue;
+      const targetId = o.effect_target_id || (o.action_type === "STEP_START_EFFECT" ? g.target_instance_id : null);
+      entries.push({ g, o, targetId });
+    }
+  }
+  const untargeted = [];
+  for (const en of entries) {
+    const el = en.targetId ? document.querySelector(`#p1-field-grid [data-id="${en.targetId}"], #p2-field-grid [data-id="${en.targetId}"]`) : null;
+    if (!el) { untargeted.push(en); continue; }
+    el.classList.add("effect-choice-target");
+    el._mandatoryChoices = (el._mandatoryChoices || []).concat([en]);
+    el.setAttribute("data-choice-label", mandatoryChoiceLabel(en.o.detail));
+    el.title = `🎯 クリックで選択: ${en.o.detail}`;
+  }
+  const title = (data.pending_effect && data.pending_effect.description) || (entries[0] && entries[0].g.category) || "効果の選択";
+  let box = prompt;
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "mandatory-choice-prompt";
+    document.body.appendChild(box);
+  }
+  const head = entries[0] ? formatActionText(entries[0].g.category || "") : "";
+  box.innerHTML = `<div class="mcp-title">🎯 ${esc(title)}</div>
+    <div class="mcp-sub">${head}${entries.length > untargeted.length ? " — 光っているカードをクリックして選択" : ""}</div>
+    <div class="mcp-buttons"></div>`;
+  const btns = box.querySelector(".mcp-buttons");
+  for (const en of untargeted) {
+    const b = document.createElement("button");
+    b.className = "mcp-btn";
+    b.innerHTML = formatActionText(en.o.detail || "選択");
+    b.onclick = (ev) => { ev.stopPropagation(); doAct(en.o.index); };
+    btns.appendChild(b);
+  }
+}
+
+function chooseMandatoryOnCard(list, ev) {
+  if (list.length === 1) { doAct(list[0].o.index); return; }
+  // 同じカードに複数の選択肢があるときはマウス位置で選ばせる
+  closeCardEffectPopover();
+  const pop = document.createElement("div");
+  pop.id = "card-effect-popover";
+  pop.className = "card-effect-popover";
+  pop.innerHTML = `<div class="cep-head"><span>🎯 選択</span><button class="cep-close">✕</button></div>`;
+  pop.querySelector(".cep-close").onclick = (e) => { e.stopPropagation(); closeCardEffectPopover(); };
+  for (const en of list) {
+    const b = document.createElement("button");
+    b.className = "cep-btn";
+    b.innerHTML = `<span class="cep-label">${formatActionText(en.o.detail || "")}</span>`;
+    b.onclick = (e) => { e.stopPropagation(); closeCardEffectPopover(); doAct(en.o.index); };
+    pop.appendChild(b);
+  }
+  document.body.appendChild(pop);
+  const r = pop.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, Math.min(ev.clientX + 8, window.innerWidth - r.width - 8))}px`;
+  pop.style.top = `${Math.max(8, Math.min(ev.clientY + 8, window.innerHeight - r.height - 8))}px`;
+}
+
+// ================================================================
+// AI: フラッシュタイミングの ⚡ 選択肢マーク (2026-11-28 ユーザー指示)
+// AI: 選択肢のあるカード (フィールド: instanceId、手札: カード番号) に ⚡ と件数を重ねて表示する。クリックは通常のカード操作
+// AI: (手札のフラッシュマジック・フラッシュ召喚 → 仮使用/仮召喚、フィールド → 効果選択ダイアログ)
+// ================================================================
+function renderFlashChoiceMarks(data) {
+  document.querySelectorAll(".flash-choice").forEach(el => el.classList.remove("flash-choice", "block-choice"));
+  document.querySelectorAll(".flash-choice-badge, .flash-pass-btn").forEach(el => el.remove());
+  if (!data || data.winner != null || data.can_act === false || pendingSummon) return;
+  const phase = data.phase || "";
+  // AI: フラッシュタイミングとブロック宣言は同じスタイル (選択肢のあるカードにマーク + 選択しない手を見出しのボタン)
+  const isBlock = phase.includes("ブロック宣言");
+  if (!phase.includes("フラッシュ") && !isBlock) return;
+  const passType = isBlock ? "PASS_BLOCK" : "PASS_FLASH";
+
+  // AI: フラッシュしない / ブロックしない (ライフで受ける) は、選ぶプレイヤーのフィールドの見出し行にボタンで出す
+  const passOpt = (data.groups || []).flatMap(g => g.options || []).find(o => !o.forbidden && o.action_type === passType);
+  const chooserGrid = $(data.choosing_player === 2 ? "p2-field-grid" : "p1-field-grid");
+  const header = chooserGrid && chooserGrid.previousElementSibling;
+  if (passOpt && header) {
+    const btn = document.createElement("button");
+    btn.className = "flash-pass-btn" + (isBlock ? " block-pass" : "");
+    btn.innerHTML = isBlock
+      ? `💔 ブロックしない <span style="opacity:0.8; font-weight:500;">(${formatActionText(passOpt.detail || "ライフで受ける")})</span>`
+      : `⚡ フラッシュしない <span style="opacity:0.8; font-weight:500;">(${esc(passOpt.detail || "パス")})</span>`;
+    btn.title = isBlock ? "ブロックせずライフでアタックを受ける" : "フラッシュを使わずに相手へ優先権を渡す / 次へ進む";
+    btn.onclick = (e) => { e.stopPropagation(); doAct(passOpt.index); };
+    header.appendChild(btn);
+  }
+  const secs = groupActionGroupsByCard(data.groups || [], data).filter(sec => sec.type === "field" || sec.type === "hand");
+  const mark = (el, n) => {
+    el.classList.add("flash-choice");
+    if (isBlock) el.classList.add("block-choice");
+    const b = document.createElement("div");
+    b.className = "flash-choice-badge" + (isBlock ? " block" : "");
+    b.textContent = isBlock ? "🛡 ブロック" : `⚡ ${n}`;
+    b.title = isBlock ? "クリックしてこのスピリットでブロック" : `フラッシュの選択肢 ${n} 件 (クリックで選択)`;
+    el.appendChild(b);
+  };
+  for (const sec of secs) {
+    const n = sec.groups.reduce((k, g) => k + (g.options || []).filter(o => !o.forbidden).length, 0);
+    if (!n) continue;
+    if (sec.type === "field") {
+      const el = document.querySelector(`#p1-field-grid [data-id="${sec.id}"], #p2-field-grid [data-id="${sec.id}"]`);
+      if (el) mark(el, n);
+    } else {
+      document.querySelectorAll("#p1-hand-row .mat-card-hand, #p2-hand-row .mat-card-hand").forEach(el => {
+        if (el._card && el._card.card_no === sec.cardNo) mark(el, n);
+      });
+    }
+  }
+}
+
+function closeCardEffectPopover() {
+  const el = $("card-effect-popover");
+  if (el) el.remove();
+}
+
+/** AI: そのカードのアクション一覧のセクション (手札: カード番号 / フィールド: instanceId) */
+function cardEffectSection(card, type) {
+  if (!current || !current.groups) return null;
+  const secs = groupActionGroupsByCard(current.groups, current);
+  if (type === "field") return secs.find(sec => sec.type === "field" && sec.id === card.id) || null;
+  return secs.find(sec => sec.type === "hand" && (sec.cardNo === card.card_no || (!sec.cardNo && card.name && sec.title.includes(card.name)))) || null;
+}
+
+function showCardEffectPopover(ev, card, type) {
+  closeCardEffectPopover();
+  if (pendingSummon || !current || current.winner != null) return;
+  const sec = cardEffectSection(card, type);
+  const groups = (sec ? sec.groups : []).filter(g => !g.all_forbidden && (g.options || []).some(o => !o.forbidden));
+
+  const pop = document.createElement("div");
+  pop.id = "card-effect-popover";
+  pop.className = "card-effect-popover";
+  const typeLabel = type === "field" ? "フィールド" : "手札";
+  const lvStr = type === "field" && card.lv != null ? ` Lv${card.lv}` : "";
+  pop.innerHTML = `<div class="cep-head"><span><span class="card-badge-type ${type}">${typeLabel}</span> ${esc(card.name || card.card_no || "")}${lvStr}</span><button class="cep-close" title="閉じる (Esc)">✕</button></div>`;
+  pop.querySelector(".cep-close").onclick = (e) => { e.stopPropagation(); closeCardEffectPopover(); };
+
+  const addRow = (label, sub, onClick, extraClass = "") => {
+    const btn = document.createElement("button");
+    btn.className = "cep-btn" + (extraClass ? " " + extraClass : "");
+    btn.innerHTML = `<span class="cep-label">${label}</span>${sub ? `<span class="cep-sub">${sub}</span>` : ""}`;
+    btn.onclick = (e) => { e.stopPropagation(); closeCardEffectPopover(); onClick(); };
+    pop.appendChild(btn);
+  };
+
+  const isPlayGroup = (g) => /【[^】]*(召喚|配置|マジック使用|フラッシュ使用)】/u.test(g.category || "");
+  const isCoreGroup = (g) => /【(コア移動|コア交換)】/u.test(g.category || "");
+  const countOf = (gs) => gs.reduce((n, g) => n + g.options.filter(o => !o.forbidden).length, 0);
+
+  const playGroups = groups.filter(isPlayGroup);
+  if (playGroups.length) {
+    const isMagic = playGroups.some(g => /マジック使用|フラッシュ使用/.test(g.category || ""));
+    const isDeploy = playGroups.some(g => /【[^】]*配置】/.test(g.category || ""));
+    const verb = isMagic ? "使用" : (isDeploy ? "配置" : "召喚");
+    const icon = isMagic ? "✨" : (isDeploy ? "🌐" : "🎴");
+    addRow(`${icon} ${verb}する…`, `${countOf(playGroups)}通り / コストと配置コアを選ぶ`, () => startPendingSummon(card), "cep-primary");
+  }
+
+  const coreGroups = groups.filter(isCoreGroup);
+  if (coreGroups.length) {
+    const fromThis = coreGroups.some(g => (g.options || []).some(o => (o.core_effects || []).some(e2 => e2.direction === "from" && e2.source_id === card.id)));
+    const toThis = coreGroups.some(g => (g.options || []).some(o => (o.core_effects || []).some(e2 => e2.direction === "to" && e2.source_id === card.id)));
+    if (fromThis) addRow("🔷 このカードからコアを動かす…", "個数を選んで移動先を指定", () => selectOrAddCoreMove(card.id, "normal"));
+    if (toThis) addRow("🔷 リザーブからこのカードへ…", "個数を選んで移動先を指定", () => selectOrAddCoreMove("Reserve", "normal"));
+  }
+
+  for (const g of groups.filter(g => !isPlayGroup(g) && !isCoreGroup(g))) {
+    const head = document.createElement("div");
+    head.className = "cep-group";
+    head.innerHTML = formatActionText(g.category || "");
+    pop.appendChild(head);
+    for (const o of g.options.filter(o => !o.forbidden)) {
+      const pct = o.eval != null ? `${((o.eval + 1) / 2 * 100).toFixed(0)}%` : "";
+      addRow(formatActionText(o.detail || ""), pct, () => doAct(o.index));
+    }
+  }
+
+  if (!groups.length) {
+    const none = document.createElement("div");
+    none.className = "cep-empty";
+    none.textContent = "このカードで選べる効果はありません";
+    pop.appendChild(none);
+  }
+
+  document.body.appendChild(pop);
+  // マウス位置に表示 (画面からはみ出す場合は内側へ寄せる)
+  const mx = ev && ev.clientX != null ? ev.clientX : window.innerWidth / 2;
+  const my = ev && ev.clientY != null ? ev.clientY : window.innerHeight / 2;
+  const r = pop.getBoundingClientRect();
+  const left = Math.max(8, Math.min(mx + 8, window.innerWidth - r.width - 8));
+  const top = Math.max(8, Math.min(my + 8, window.innerHeight - r.height - 8));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("card-effect-popover")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeCardEffectPopover();
+  }
+}, true);
+
+document.addEventListener("click", (e) => {
   closeHandPopover();
-  clearCoreMoveSelection();
+  // AI: 効果選択ダイアログの外をクリックしたら閉じる
+  if (e.target && e.target.isConnected && !(e.target.closest && e.target.closest("#card-effect-popover"))) closeCardEffectPopover();
+  // AI: コア移動パネル内の操作 (個数チップ・タブ・移動先ボタン) ではパネルを閉じない
+  // AI: パネルは操作のたびに描き直すため、クリックされた要素が既に DOM から外れている場合もパネル内の操作とみなす
+  if (!e.target || !e.target.isConnected || (e.target.closest && e.target.closest("#core-move-panel"))) return;
+  // AI: コア移動中でなければ何もしない (#hand-instruction の仮召喚 HUD などを消さない)
+  if (selectedCoreMoveSource) clearCoreMoveSelection();
 });
 
 function openTrashModal(playerTitle, trashCards) {
@@ -5262,6 +6059,12 @@ function render(data) {
   // Render Action List in Sidebar with current filter
   renderActionList(data, currentActionFilter);
 
+  // AI: 解決しなければならない選択があれば、盤面の対象カードにも選択肢を出す
+  renderMandatorySelectionOnField(data);
+
+  // AI: フラッシュタイミングでは、フラッシュ手番のフィールド・手札のカードに ⚡ 選択肢マークを重ねる
+  renderFlashChoiceMarks(data);
+
   // Undo / Redo buttons
   $("btn-undo").disabled = !data.can_undo;
   $("btn-redo").disabled = !data.can_redo;
@@ -5316,7 +6119,7 @@ function render(data) {
   }
 
   // Render Opened Cards Banner if any
-  renderOpenedCards(data.opened_cards);
+  renderOpenedCards(data.opened_cards, data);
 
   // Handle Winner Banner
   const winnerBanner = $("winner-banner");
@@ -5482,6 +6285,7 @@ $("btn-undo").addEventListener("click", async () => {
   autoPlayPaused = true;
   if ($("auto-p1")) $("auto-p1").checked = false;
   if ($("auto-p2")) $("auto-p2").checked = false;
+  saveAutoFlags();
   if (autoPlayTimer) {
     clearTimeout(autoPlayTimer);
     autoPlayTimer = null;
@@ -5495,10 +6299,32 @@ $("btn-redo").addEventListener("click", async () => {
   if (data) render(data);
 });
 
+// AI: P1自動/P2自動 の状態をブラウザ (localStorage) に保存し、ページ再読み込み・サーバー再起動後も保持する (両 Playmat 共通のキー)
+const AUTO_FLAG_KEYS = { "auto-p1": "bs_auto_p1", "auto-p2": "bs_auto_p2" };
+function saveAutoFlags() {
+  for (const [id, key] of Object.entries(AUTO_FLAG_KEYS)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    try { localStorage.setItem(key, el.checked ? "1" : "0"); } catch (e) { /* 保存できない環境では保持しない */ }
+  }
+}
+function restoreAutoFlags() {
+  for (const [id, key] of Object.entries(AUTO_FLAG_KEYS)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    try {
+      const v = localStorage.getItem(key);
+      if (v != null) el.checked = v === "1";
+    } catch (e) { /* 読めない環境では既定 (オフ) */ }
+  }
+}
+restoreAutoFlags();
+
 for (const id of ["auto-p1", "auto-p2"]) {
   const el = $(id);
   if (el) {
     el.addEventListener("change", () => {
+      saveAutoFlags();
       autoPlayPaused = false;
       if (current) maybeAutoPlay(current);
     });
@@ -5506,6 +6332,60 @@ for (const id of ["auto-p1", "auto-p2"]) {
 }
 
 $("btn-settings").addEventListener("click", () => $("settings-dialog").showModal());
+
+// ================================================================
+// AI: 盤面 JSON 編集 (2026-11-28 ユーザー指示 案b)。/api/state-json で現在の盤面を取得し、編集後 /api/load で読み込む
+// ================================================================
+function boardEditStatus(msg, ok) {
+  const el = $("board-edit-status");
+  if (el) { el.textContent = msg || ""; el.style.color = ok ? "#4ade80" : "#f87171"; }
+}
+
+async function loadBoardEditText() {
+  boardEditStatus("読み込み中...", true);
+  try {
+    const res = await fetch(`/api/state-json?room=${TAB_ROOM}&session=${TAB_SESSION}`);
+    const json = await res.json();
+    $("board-edit-text").value = JSON.stringify(json, null, 2);
+    boardEditStatus(`現在の盤面 (ターン${json.state?.turn ?? "?"} / ${json.state?.step ?? "?"})`, true);
+  } catch (e) {
+    boardEditStatus("盤面の取得に失敗しました: " + e.message, false);
+  }
+}
+
+$("btn-board-edit").addEventListener("click", async () => {
+  $("board-edit-dialog").showModal();
+  await loadBoardEditText();
+});
+$("btn-board-edit-reload").addEventListener("click", loadBoardEditText);
+$("btn-board-edit-format").addEventListener("click", () => {
+  try {
+    $("board-edit-text").value = JSON.stringify(JSON.parse($("board-edit-text").value), null, 2);
+    boardEditStatus("整形しました", true);
+  } catch (e) {
+    boardEditStatus("JSON の書式エラー: " + e.message, false);
+  }
+});
+$("btn-board-edit-apply").addEventListener("click", async () => {
+  const text = $("board-edit-text").value;
+  try { JSON.parse(text); } catch (e) { boardEditStatus("JSON の書式エラー: " + e.message, false); return; }
+  if (pendingSummon) cancelPendingSummon();
+  clearCoreMoveSelection();
+  closeCardEffectPopover();
+  try {
+    const res = await fetch(`/api/load?room=${TAB_ROOM}&session=${TAB_SESSION}&viewer=${currentViewer()}`, { method: "POST", body: text });
+    const data = await res.json();
+    if (!res.ok || data.status === "error") {
+      boardEditStatus("読み込みに失敗しました: " + (data.message || res.status), false);
+      return;
+    }
+    render(data);
+    boardEditStatus("✅ 盤面を読み込みました (「戻る」で取り消せます)", true);
+    $("board-edit-dialog").close();
+  } catch (e) {
+    boardEditStatus("読み込みに失敗しました: " + e.message, false);
+  }
+});
 
 // SSE subscription
 function setupSubscription() {
@@ -5635,14 +6515,17 @@ document.addEventListener("keydown", (e) => {
 // 何もないところをクリックしたら選択は解除してすべての選択肢をlist
 document.addEventListener("click", (e) => {
   if (!e.target || !e.target.isConnected) return;
-  if (e.target.closest(".mat-card, .mat-card-hand, .action-item-btn, .action-filter-bar, dialog, .btn-history, button, label, input, select, .core-gem, .core-gem-wrapper, .core-tray, .card-cores-overlay, .pending-summon-hud")) {
+  // AI: 仮召喚のダイアログ (HUD) と、仮召喚の操作に使う場所 (カード・コア・リザーブ・トラッシュの支払枠・ボタン類) は除外
+  if (e.target.closest(".mat-card, .mat-card-hand, .action-item-btn, .action-filter-bar, dialog, .btn-history, button, label, input, select, .core-gem, .core-gem-wrapper, .core-tray, .card-cores-overlay, .pending-summon-hud, .trash-pending-pay-enclosure, .card-pending-place-enclosure, #card-effect-popover")) {
+    return;
+  }
+  // AI: 仮召喚中にダイアログ以外 (盤面・右パネルの空白、セクション見出し等) をクリックしたら仮召喚を取り消す (ユーザー指示 2026-11-28)
+  if (pendingSummon) {
+    cancelPendingSummon();
     return;
   }
   clearCardSelection();
   clearCoreMoveSelection();
-  if (pendingSummon) {
-    cancelPendingSummon();
-  }
 });
 
 init();

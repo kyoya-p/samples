@@ -105,6 +105,13 @@
   const STROKE_WIDTHS = [2, 4, 8, 14];
   const FONT_SIZES = [18, 24, 32, 48];
 
+  // 🤖[AI 生成 (Claude)] ChromeDoodle 自身の window リスナー。起動中のページロック時は setupPageLock から直接呼ぶ
+  const ownWindowHandlers = {};
+  function ownOn(type, fn) {
+    (ownWindowHandlers[type] = ownWindowHandlers[type] || []).push(fn);
+    window.addEventListener(type, fn);
+  }
+
   // --- Initialize UI & Canvas in Shadow DOM ---
   function init() {
     hostEl = document.createElement('div');
@@ -169,6 +176,7 @@
     setupPasteHandler();
     setupResizeHandler();
     setupHtmlEditHighlightEvents();
+    setupPageLock();
 
     applyPageZoom(currentPageZoom);
     syncPageZoom();
@@ -1273,11 +1281,41 @@
     }, true);
   }
 
+  // 🤖[AI 生成 (Claude)] 起動中は元の Web ページをロックする（HTML 編集モードを除く）。
+  // ページ側の要素・document・window のリスナーへイベントを渡さない。ChromeDoodle 自身の window リスナー（ownOn）は直接呼ぶ。
+  // 制限: ページが content script より先に window のキャプチャ段階へ登録したリスナーは先に動く
+  function setupPageLock() {
+    const LOCK_TYPES = ['keydown', 'keyup', 'keypress', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick',
+      'contextmenu', 'pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'wheel', 'touchstart', 'touchmove', 'touchend',
+      'paste', 'copy', 'cut'];
+    const isLocked = () => isActive && currentTool !== 'edit';
+    const runOwn = e => { for (const fn of ownWindowHandlers[e.type] || []) fn(e); };
+    // 既定動作（スクロール・文字入力）を止めるキー: 修飾キーなし、ファンクションキー以外（ブラウザのショートカットは残す）
+    const isPlainKey = e => e.type.startsWith('key') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^F\d+$/.test(e.key);
+    for (const type of LOCK_TYPES) {
+      // ページ宛て: ChromeDoodle の処理だけ行い、ページへは渡さない
+      window.addEventListener(type, e => {
+        if (!isLocked() || e.composedPath().includes(hostEl)) return; // ChromeDoodle の UI 宛ては hostEl で止める
+        runOwn(e);
+        e.stopImmediatePropagation();
+        if (type === 'wheel' || type === 'touchmove' || isPlainKey(e)) e.preventDefault();
+      }, { capture: true, passive: false });
+      // ChromeDoodle の UI 宛て: UI 側の処理後、ページの document / window へ伝えない
+      hostEl.addEventListener(type, e => {
+        if (!isLocked()) return;
+        runOwn(e);
+        e.stopPropagation();
+        const t = e.composedPath()[0];
+        if (type === 'wheel' && (t === canvas || t === canvasWrapEl)) e.preventDefault(); // 描画面上のホイールでページをスクロールさせない
+      }, { passive: false });
+    }
+  }
+
   // --- Canvas Mouse / Touch Events ---
   function setupCanvasEvents() {
     canvas.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    ownOn('mousemove', onMouseMove);
+    ownOn('mouseup', onMouseUp);
     canvas.addEventListener('dblclick', onDoubleClick);
   }
 
@@ -2802,7 +2840,7 @@
 
   // --- Clipboard Integration: Paste Image Overlay ---
   function setupPasteHandler() {
-    window.addEventListener('paste', async (e) => {
+    ownOn('paste', async (e) => {
       if (!isActive) return;
       // If typing inside an input or textarea that is not our canvas
       if (e.target.tagName === 'INPUT' || (e.target.tagName === 'TEXTAREA' && e.target !== textEditorEl)) {
@@ -3049,12 +3087,12 @@
         render();
       }
     };
-    window.addEventListener('keyup', (e) => {
+    ownOn('keyup', (e) => {
       if (e.key === 'Control' || e.key === 'Meta') setFramingMode(false);
     });
     window.addEventListener('blur', () => setFramingMode(false));
 
-    window.addEventListener('keydown', (e) => {
+    ownOn('keydown', (e) => {
       if (!isActive) return;
       if (e.key === 'Control' || e.key === 'Meta') setFramingMode(true);
 
@@ -3414,7 +3452,7 @@
       e.preventDefault();
     });
 
-    window.addEventListener('mousemove', (e) => {
+    ownOn('mousemove', (e) => {
       if (!isDragPending && !isDraggingToolbar) return;
       const dx = e.clientX - tbStartX;
       const dy = e.clientY - tbStartY;
@@ -3437,7 +3475,7 @@
       toolbarEl.style.top = `${newY}px`;
     });
 
-    window.addEventListener('mouseup', () => {
+    ownOn('mouseup', () => {
       if (!isDragPending && !isDraggingToolbar) return;
       isDragPending = false;
       if (isDraggingToolbar) {

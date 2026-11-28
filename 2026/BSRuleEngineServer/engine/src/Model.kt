@@ -130,8 +130,34 @@ data class CardData(
     /** Lvごとの基本BP (lvCosts と同じ並び) */
     val lvBps: List<Int> = emptyList(),
     /** 《真界放》: Lv2 に必要な数のコアを置くか、ソウルコアが置かれていれば Lv2 になる (総合ルール 3-2-5-5 / 3-3-3-4) */
-    val shinkai: Boolean = false
+    val shinkai: Boolean = false,
+    /**
+     * AI: 効果の使用タイミング (構造化データ)。マジックの [メイン] / [フラッシュ] 効果の有無を表す。
+     * AI: 既定は効果テキスト行頭のタイミング記号から1度だけ導出する ([parseEffectTimings])。
+     * AI: ルール判定は本文の部分一致 (`effect.contains("フラッシュ")`) ではなく、この値を参照する。
+     */
+    val timings: Set<EffectTiming> = parseEffectTimings(effect)
 )
+
+/** AI: 効果の使用タイミング。マジックはメインステップで [MAIN]・[FLASH] の両方、フラッシュタイミングでは [FLASH] のみ使用できる */
+@Serializable
+enum class EffectTiming { MAIN, FLASH }
+
+/**
+ * AI: 効果テキストの各行の行頭にあるタイミング記号 ([メイン] / [フラッシュ]。全角括弧・【】表記も可) を構造化データへ変換する。
+ * AI: 本文中に「フラッシュ」という語が現れるだけの行 (例: 「フラッシュタイミングで…」) はタイミングとみなさない。
+ */
+fun parseEffectTimings(effect: String): Set<EffectTiming> {
+    val result = mutableSetOf<EffectTiming>()
+    for (raw in effect.split('\n')) {
+        val line = raw.trim()
+        for ((open, close) in listOf("[" to "]", "［" to "］", "【" to "】")) {
+            if (line.startsWith("${open}フラッシュ$close")) result.add(EffectTiming.FLASH)
+            if (line.startsWith("${open}メイン$close")) result.add(EffectTiming.MAIN)
+        }
+    }
+    return result
+}
 
 /**
  * Lvコストを満たしている中で最大のLvを返す (総合ルール 2-8-3)。

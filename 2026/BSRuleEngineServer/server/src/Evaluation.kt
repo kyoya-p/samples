@@ -103,7 +103,8 @@ object PlaymatEval {
 
     /** ステップ終了のアクション表現 (999) を生成する */
     fun stepEndAction(state: GameState, eval: Double? = null): GameAction? {
-        if (state.winner != null || state.step == Step.BLOCK_DECLARATION || state.step == Step.FLASH_TIMING) return null
+        // AI: 未解決効果・ステップ開始時効果が残っている間も選べない (canSelectStepEnd)
+        if (!canSelectStepEnd(state)) return null
         val label = when (state.step) {
             Step.MAIN -> "メインステップ終了"
             Step.ATTACK_DECLARATION -> "アタックステップ終了"
@@ -122,7 +123,19 @@ object PlaymatEval {
 
     private fun keyOf(state: GameState): String =
         "$configVersion:${positionHash(state)}:${state.turn}:${state.step}:${state.choosingPlayerId}:${state.coreWindow.sorted()}:" +
-            "${state.visitedPositions.size}:${state.visitedPositions.fold(0L) { a, b -> a xor b }}"
+            "${state.visitedPositions.size}:${state.visitedPositions.fold(0L) { a, b -> a xor b }}:${identityOf(state)}"
+
+    /**
+     * AI: カード個体と手札の並びの識別子。positionHash は場・手札をカード番号の集合として扱うため、同名カード間でコアが
+     * AI: 入れ替わった局面 (例: 最奥：緑淵深 #4 と #5 のソウルコア) や手札の並び替えを同じ局面とみなす。選択肢は instanceId・
+     * AI: 手札位置を含むので、キャッシュのキーには個体ごとの状態を入れる (古い局面の選択肢を返して確定できなくなる不具合の修正)
+     */
+    private fun identityOf(state: GameState): String =
+        listOf(state.player1, state.player2).joinToString("/") { p ->
+            p.hand.joinToString(",") { it.cardNo } + "|" + p.field.joinToString(",") {
+                "${it.instanceId}=${it.cores.normal}.${it.cores.soul}.${if (it.isHeavyExhausted) 2 else if (it.isExhausted) 1 else 0}"
+            }
+        } + "|${state.attackingCardId}|${state.blockingCardId}|${state.mustBlockInstanceId}|${state.pendingEffect?.cardInstanceId}:${state.pendingEffect?.effectType}"
 
     /**
      * 現局面の選択肢をすべて評価する (同一局面に戻る手を除く全選択肢 + ステップ終了)。
@@ -133,7 +146,7 @@ object PlaymatEval {
         cache[key]?.let { return it }
         val acts = rawActions(state)
         val net = netFor(state.choosingPlayerId)
-        val canEnd = state.winner == null && state.step != Step.BLOCK_DECLARATION && state.step != Step.FLASH_TIMING
+        val canEnd = canSelectStepEnd(state)
         if (net == null || state.winner != null) {
             val endAct = if (canEnd) stepEndAction(state, null) else null
             val allActs = if (endAct != null) acts + endAct else acts

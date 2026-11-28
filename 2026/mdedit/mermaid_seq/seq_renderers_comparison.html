@@ -124,7 +124,7 @@
 </head>
 <body>
 <h1>
-  <span>シーケンス図レンダラ8種 表現要素・矢印構文・ラベル表現（SVG描画）網羅比較</span>
+  <span>シーケンス図レンダラ9種 表現要素・矢印構文・ラベル表現（SVG描画）網羅比較</span>
   <span style="font-size:12px;font-weight:400;color:var(--muted)">● 対応 / ▲ 一部制限 / － 非対応</span>
 </h1>
 
@@ -138,6 +138,7 @@
         <th style="text-align:left">矢印の種類</th>
         <th>SVG表現</th>
         <th>mermaid.js (公式)</th>
+        <th>Obsidian (Mermaid)</th>
         <th class="hl" style="color:var(--accent)">seqedit.html</th>
         <th>PlantUML</th>
         <th>SequenceDiagram.org</th>
@@ -161,6 +162,7 @@
         <th style="text-align:left">ラベル表現</th>
         <th>SVG表現</th>
         <th>mermaid.js (公式)</th>
+        <th>Obsidian (Mermaid)</th>
         <th class="hl" style="color:var(--accent)">seqedit.html</th>
         <th>PlantUML</th>
         <th>SequenceDiagram.org</th>
@@ -184,6 +186,7 @@
         <th style="text-align:left">表現要素</th>
         <th>SVG表現</th>
         <th>mermaid.js (公式)</th>
+        <th>Obsidian (Mermaid)</th>
         <th class="hl" style="color:var(--accent)">seqedit.html</th>
         <th>PlantUML</th>
         <th>SequenceDiagram.org</th>
@@ -272,26 +275,27 @@ function makeArrowSvg(type) {
 }
 
 const arrowRows = [
-  { name: "実線・矢じり無し", svg: "solid-line", cells: [`● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `－`, `－`, `－`, `● <code class="syn">--</code>`, `－`, `－`] },
-  { name: "破線・矢じり無し", svg: "dash-line", cells: [`● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `－`, `－`, `－`, `▲ <code class="syn">--</code><span class="sub-note">stroke-dash指定</span>`, `－`, `－`] },
-  { name: "実線・塗り矢じり (同期)", svg: "solid-filled", cells: [`● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`] },
-  { name: "破線・塗り矢じり (応答)", svg: "dash-filled", cells: [`● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `▲ <code class="syn">-&gt;</code><span class="sub-note">stroke-dash指定</span>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`] },
-  { name: "実線・開矢じり (非同期)", svg: "solid-open", cells: [`● <code class="syn">-)</code>`, `● <code class="syn">-)</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `▲ <span class="sub-note">target-arrowhead</span>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`] },
-  { name: "破線・開矢じり (非同期応答)", svg: "dash-open", cells: [`● <code class="syn">--)</code>`, `● <code class="syn">--)</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `▲ <span class="sub-note">dash + arrowhead</span>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`] },
-  { name: "実線・上半分矢じり", svg: "solid-half-top", cells: [`－`, `－`, `● <code class="syn">-\\</code>`, `● <code class="syn">-\\</code>`, `● <code class="syn">-\\</code>`, `－`, `－`, `－`] },
-  { name: "破線・上半分矢じり", svg: "dash-half-top", cells: [`－`, `－`, `● <code class="syn">--\\</code>`, `● <code class="syn">--\\</code>`, `● <code class="syn">--\\</code>`, `－`, `－`, `－`] },
-  { name: "実線・下半分矢じり", svg: "solid-half-bot", cells: [`－`, `－`, `● <code class="syn">-/</code>`, `● <code class="syn">-/</code>`, `● <code class="syn">-/</code>`, `－`, `－`, `－`] },
-  { name: "破線・下半分矢じり", svg: "dash-half-bot", cells: [`－`, `－`, `● <code class="syn">--/</code>`, `● <code class="syn">--/</code>`, `● <code class="syn">--/</code>`, `－`, `－`, `－`] },
-  { name: "実線・✕終端 (ロスト)", svg: "solid-cross", cells: [`● <code class="syn">-x</code>`, `● <code class="syn">-x</code>`, `● <code class="syn">-&gt;x</code>`, `● <code class="syn">-&gt;x</code>`, `● <code class="syn">-&gt;x</code>`, `▲ <span class="sub-note">shape: cf-many等</span>`, `● <code class="syn">-x</code>`, `－`] },
-  { name: "破線・✕終端 (破線ロスト)", svg: "dash-cross", cells: [`● <code class="syn">--x</code>`, `● <code class="syn">--x</code>`, `● <code class="syn">--&gt;x</code>`, `● <code class="syn">--&gt;x</code>`, `● <code class="syn">--&gt;x</code>`, `－`, `● <code class="syn">--x</code>`, `－`] },
-  { name: "●終端 (Found / 着弾)", svg: "solid-circle", cells: [`－`, `－`, `● <code class="syn">-&gt;o</code> <code class="syn">--&gt;o</code>`, `● <code class="syn">-&gt;o</code>`, `－`, `▲ <span class="sub-note">shape: circle</span>`, `－`, `－`] },
-  { name: "実線・双方向矢印", svg: "solid-bidir", cells: [`● <code class="syn">&lt;&lt;-&gt;&gt;</code>`, `● <code class="syn">&lt;&lt;-&gt;&gt;</code>`, `● <code class="syn">&lt;-&gt;</code>`, `▲ <code class="syn">&lt;-&gt;</code>`, `－`, `● <code class="syn">&lt;-&gt;</code>`, `－`, `－`] },
-  { name: "破線・双方向矢印", svg: "dash-bidir", cells: [`● <code class="syn">&lt;&lt;--&gt;&gt;</code>`, `● <code class="syn">&lt;&lt;--&gt;&gt;</code>`, `● <code class="syn">&lt;--&gt;</code>`, `▲ <code class="syn">&lt;--&gt;</code>`, `－`, `▲ <code class="syn">&lt;-&gt;</code><span class="sub-note">stroke-dash指定</span>`, `－`, `－`] },
-  { name: "自己呼び出し (右折返し)", svg: "self-call", cells: [`● <code class="syn">A-&gt;&gt;A</code>`, `● <code class="syn">A-&gt;&gt;A</code>`, `● <code class="syn">A-&gt;A</code>`, `● <code class="syn">A-&gt;A</code>`, `● <code class="syn">A-&gt;A</code>`, `● <code class="syn">A -&gt; A</code>`, `● <code class="syn">A -&gt; A</code>`, `● <code class="syn">A-&gt;A</code>`] },
-  { name: "自己呼び出し (逆/左折返し)", svg: "self-call-left", cells: [`－`, `● <code class="syn">A&lt;-A</code><span class="sub-note">左側にループ描画</span>`, `● <code class="syn">A&lt;-A</code><span class="sub-note">左側にループ描画</span>`, `● <code class="syn">A&lt;-A</code><span class="sub-note">左側にループ描画</span>`, `－ <span class="sub-note">右折返しに正規化</span>`, `－`, `－ <span class="sub-note">右折返しに正規化</span>`, `－`] },
-  { name: "外部ゲート入出力", svg: "gate-in", cells: [`－`, `－`, `● <code class="syn">[-&gt;A</code> <code class="syn">A-&gt;]</code>`, `● <code class="syn">[-&gt;A</code> <code class="syn">A-&gt;]</code>`, `▲ <code class="syn">[-&gt;A</code>`, `－`, `－`, `－`] }
+  { name: "実線・矢じり無し", svg: "solid-line", cells: [`● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `－`, `－`, `－`, `● <code class="syn">--</code>`, `－`, `－`] },
+  { name: "破線・矢じり無し", svg: "dash-line", cells: [`● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `－`, `－`, `－`, `▲ <code class="syn">--</code><span class="sub-note">stroke-dash指定</span>`, `－`, `－`] },
+  { name: "実線・塗り矢じり (同期)", svg: "solid-filled", cells: [`● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`, `● <code class="syn">-&gt;</code>`] },
+  { name: "破線・塗り矢じり (応答)", svg: "dash-filled", cells: [`● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`, `▲ <code class="syn">-&gt;</code><span class="sub-note">stroke-dash指定</span>`, `● <code class="syn">--&gt;</code>`, `● <code class="syn">--&gt;</code>`] },
+  { name: "実線・開矢じり (非同期)", svg: "solid-open", cells: [`● <code class="syn">-)</code>`, `● <code class="syn">-)</code>`, `● <code class="syn">-)</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`, `▲ <span class="sub-note">target-arrowhead</span>`, `● <code class="syn">-&gt;&gt;</code>`, `● <code class="syn">-&gt;&gt;</code>`] },
+  { name: "破線・開矢じり (非同期応答)", svg: "dash-open", cells: [`● <code class="syn">--)</code>`, `● <code class="syn">--)</code>`, `● <code class="syn">--)</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`, `▲ <span class="sub-note">dash + arrowhead</span>`, `● <code class="syn">--&gt;&gt;</code>`, `● <code class="syn">--&gt;&gt;</code>`] },
+  { name: "実線・上半分矢じり", svg: "solid-half-top", cells: [`－`, `－`, `－`, `● <code class="syn">-\\</code>`, `● <code class="syn">-\\</code>`, `● <code class="syn">-\\</code>`, `－`, `－`, `－`] },
+  { name: "破線・上半分矢じり", svg: "dash-half-top", cells: [`－`, `－`, `－`, `● <code class="syn">--\\</code>`, `● <code class="syn">--\\</code>`, `● <code class="syn">--\\</code>`, `－`, `－`, `－`] },
+  { name: "実線・下半分矢じり", svg: "solid-half-bot", cells: [`－`, `－`, `－`, `● <code class="syn">-/</code>`, `● <code class="syn">-/</code>`, `● <code class="syn">-/</code>`, `－`, `－`, `－`] },
+  { name: "破線・下半分矢じり", svg: "dash-half-bot", cells: [`－`, `－`, `－`, `● <code class="syn">--/</code>`, `● <code class="syn">--/</code>`, `● <code class="syn">--/</code>`, `－`, `－`, `－`] },
+  { name: "実線・✕終端 (ロスト)", svg: "solid-cross", cells: [`● <code class="syn">-x</code>`, `● <code class="syn">-x</code>`, `● <code class="syn">-x</code>`, `● <code class="syn">-&gt;x</code>`, `● <code class="syn">-&gt;x</code>`, `● <code class="syn">-&gt;x</code>`, `▲ <span class="sub-note">shape: cf-many等</span>`, `● <code class="syn">-x</code>`, `－`] },
+  { name: "破線・✕終端 (破線ロスト)", svg: "dash-cross", cells: [`● <code class="syn">--x</code>`, `● <code class="syn">--x</code>`, `● <code class="syn">--x</code>`, `● <code class="syn">--&gt;x</code>`, `● <code class="syn">--&gt;x</code>`, `● <code class="syn">--&gt;x</code>`, `－`, `● <code class="syn">--x</code>`, `－`] },
+  { name: "●終端 (Found / 着弾)", svg: "solid-circle", cells: [`－`, `－`, `－`, `● <code class="syn">-&gt;o</code> <code class="syn">--&gt;o</code>`, `● <code class="syn">-&gt;o</code>`, `－`, `▲ <span class="sub-note">shape: circle</span>`, `－`, `－`] },
+  { name: "実線・双方向矢印", svg: "solid-bidir", cells: [`● <code class="syn">&lt;&lt;-&gt;&gt;</code>`, `● <code class="syn">&lt;&lt;-&gt;&gt;</code>`, `● <code class="syn">&lt;&lt;-&gt;&gt;</code>`, `● <code class="syn">&lt;-&gt;</code>`, `▲ <code class="syn">&lt;-&gt;</code>`, `－`, `● <code class="syn">&lt;-&gt;</code>`, `－`, `－`] },
+  { name: "破線・双方向矢印", svg: "dash-bidir", cells: [`● <code class="syn">&lt;&lt;--&gt;&gt;</code>`, `● <code class="syn">&lt;&lt;--&gt;&gt;</code>`, `● <code class="syn">&lt;&lt;--&gt;&gt;</code>`, `● <code class="syn">&lt;--&gt;</code>`, `▲ <code class="syn">&lt;--&gt;</code>`, `－`, `▲ <code class="syn">&lt;-&gt;</code><span class="sub-note">stroke-dash指定</span>`, `－`, `－`] },
+  { name: "自己呼び出し (右折返し)", svg: "self-call", cells: [`● <code class="syn">A-&gt;&gt;A</code>`, `● <code class="syn">A-&gt;&gt;A</code>`, `● <code class="syn">A-&gt;&gt;A</code>`, `● <code class="syn">A-&gt;A</code>`, `● <code class="syn">A-&gt;A</code>`, `● <code class="syn">A-&gt;A</code>`, `● <code class="syn">A -&gt; A</code>`, `● <code class="syn">A -&gt; A</code>`, `● <code class="syn">A-&gt;A</code>`] },
+  { name: "自己呼び出し (逆/左折返し)", svg: "self-call-left", cells: [`－`, `－`, `● <code class="syn">A&lt;-A</code><span class="sub-note">左側にループ描画</span>`, `● <code class="syn">A&lt;-A</code><span class="sub-note">左側にループ描画</span>`, `● <code class="syn">A&lt;-A</code><span class="sub-note">左側にループ描画</span>`, `－ <span class="sub-note">右折返しに正規化</span>`, `－`, `－ <span class="sub-note">右折返しに正規化</span>`, `－`] },
+  { name: "外部ゲート入出力", svg: "gate-in", cells: [`－`, `－`, `－`, `● <code class="syn">[-&gt;A</code> <code class="syn">A-&gt;]</code>`, `● <code class="syn">[-&gt;A</code> <code class="syn">A-&gt;]</code>`, `▲ <code class="syn">[-&gt;A</code>`, `－`, `－`, `－`] }
 ];
 
+const HL_IDX = 2; // seqedit.html column index
 function styleCell(html, isHl) {
   let cls = isHl ? ' class="hl"' : '';
   let formatted = html
@@ -306,7 +310,7 @@ arrowRows.forEach(r => {
   const tr = document.createElement("tr");
   let rowHtml = `<td class="name-cell">${r.name}</td>`;
   rowHtml += `<td class="svg-cell">${makeArrowSvg(r.svg)}</td>`;
-  r.cells.forEach((c, idx) => { rowHtml += styleCell(c, idx === 1); });
+  r.cells.forEach((c, idx) => { rowHtml += styleCell(c, idx === HL_IDX); });
   tr.innerHTML = rowHtml;
   arrowTbody.appendChild(tr);
 });
@@ -363,6 +367,7 @@ const labelRows = [
     svg: "lbl-basic",
     cells: [
       `● <code class="syn">: 文言</code><span class="sub-note">空ラベル可</span>`,
+      `● <code class="syn">: 文言</code><span class="sub-note">空ラベル可</span>`,
       `● <code class="syn">: 文言</code><span class="sub-note">省略可</span>`,
       `● <code class="syn">: 文言</code><span class="sub-note">省略可</span>`,
       `● <code class="syn">: 文言</code><span class="sub-note">省略可</span>`,
@@ -376,6 +381,7 @@ const labelRows = [
     name: "複数行・改行",
     svg: "lbl-br",
     cells: [
+      `● <code class="syn">&lt;br/&gt;</code>`,
       `● <code class="syn">&lt;br/&gt;</code>`,
       `● <code class="syn">&lt;br/&gt;</code><span class="sub-note">Shift+Enter</span>`,
       `● <code class="syn">\\n</code>`,
@@ -391,6 +397,7 @@ const labelRows = [
     svg: "lbl-fmt",
     cells: [
       `▲ <code class="syn">&lt;b&gt;</code> <code class="syn">&lt;i&gt;</code><span class="sub-note">securityLevel次第</span>`,
+      `▲ <code class="syn">&lt;b&gt;</code> <code class="syn">&lt;i&gt;</code><span class="sub-note">基本HTMLタグ可</span>`,
       `－ <span class="sub-note">プレーン文字列</span>`,
       `● <code class="syn">**B**</code> <code class="syn">//I//</code> <code class="syn">""M""</code><span class="sub-note">Creole / HTML</span>`,
       `● <code class="syn">**B**</code> <code class="syn">//I//</code> <code class="syn">__U__</code>`,
@@ -406,6 +413,7 @@ const labelRows = [
     cells: [
       `－`,
       `－`,
+      `－`,
       `● <code class="syn">&lt;color:red&gt;</code><span class="sub-note">-[#red]&gt;</span>`,
       `● <code class="syn">&lt;color:#f00&gt;</code><span class="sub-note">-[#f00]&gt;</span>`,
       `－`,
@@ -419,6 +427,7 @@ const labelRows = [
     svg: "lbl-link",
     cells: [
       `▲ <span class="sub-note">HTMLリンク/KaTeX</span>`,
+      `▲ <code class="syn">link A: ...</code><span class="sub-note">obsidian:// URI可</span>`,
       `－`,
       `● <code class="syn">[[url 表示]]</code><span class="sub-note">&lt;&amp;icon&gt; / &lt;math&gt;</span>`,
       `▲ <code class="syn">[[url]]</code>`,
@@ -433,6 +442,7 @@ const labelRows = [
     svg: "lbl-align",
     cells: [
       `▲ <span class="sub-note">中央 (自己呼出は左)</span>`,
+      `▲ <span class="sub-note">中央 (自己呼出は左)</span>`,
       `▲ <span class="sub-note">中央 / 複数行左揃</span>`,
       `● <span class="sub-note">skinparam sequenceMessageAlign</span>`,
       `▲ <span class="sub-note">中央固定</span>`,
@@ -446,6 +456,7 @@ const labelRows = [
     name: "番号書式 (Autonumber連携)",
     svg: "lbl-num",
     cells: [
+      `● <code class="syn">autonumber 1 1</code>`,
       `● <code class="syn">autonumber 1 1</code>`,
       `▲ <code class="syn">1. 文言</code><span class="sub-note">1始まり固定</span>`,
       `● <code class="syn">"&lt;b&gt;[00]"</code><span class="sub-note">書式・中断・再開</span>`,
@@ -463,7 +474,7 @@ labelRows.forEach(r => {
   const tr = document.createElement("tr");
   let rowHtml = `<td class="name-cell">${r.name}</td>`;
   rowHtml += `<td class="svg-cell">${makeLabelSvg(r.svg)}</td>`;
-  r.cells.forEach((c, idx) => { rowHtml += styleCell(c, idx === 1); });
+  r.cells.forEach((c, idx) => { rowHtml += styleCell(c, idx === HL_IDX); });
   tr.innerHTML = rowHtml;
   labelTbody.appendChild(tr);
 });
@@ -534,17 +545,17 @@ function makeMiniSvg(kind) {
 }
 
 const otherRows = [
-  { name: "矩形 / 人型 / 別名", svg: "part", cells: [`● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">shape: person</code>`, `● <code class="syn">actor: A</code>`, `▲ <code class="syn">participant</code>`] },
-  { name: "特殊形状 (DB/Queue)", svg: "db", cells: [`● <code class="syn">A@{type:database}</code>`, `－`, `● <code class="syn">database</code> <code class="syn">queue</code>`, `● <code class="syn">database</code> <code class="syn">entity</code>`, `▲ <span class="sub-note">スタイル依存</span>`, `● <code class="syn">shape: cylinder</code>`, `▲ <span class="sub-note">icon指定</span>`, `－`] },
-  { name: "グループ囲み (Box)", svg: "box", cells: [`● <code class="syn">box ... end</code>`, `● <code class="syn">box ... end</code>`, `● <code class="syn">box ... end box</code>`, `● <code class="syn">group ... end</code>`, `● <code class="syn">box ... end box</code>`, `● <span class="sub-note">親コンテナ</span>`, `－`, `－`] },
-  { name: "途中生成・消滅 (✕)", svg: "destroy", cells: [`● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">*-&gt;B</code> <code class="syn">destroy</code>`, `－`, `－`, `－`] },
-  { name: "活性バー & ネスト段差", svg: "act", cells: [`● <code class="syn">activate</code> <code class="syn">-&gt;&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">++</code> <code class="syn">--</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;+</code> <code class="syn">-</code>`, `▲ <code class="syn">A.span</code>`, `▲ <span class="sub-note">自動/単層</span>`, `－`] },
-  { name: "時間遅延・間隔", svg: "delay", cells: [`－`, `－`, `● <code class="syn">...</code> <code class="syn">|||</code>`, `● <code class="syn">space</code> <code class="syn">delay</code>`, `● <code class="syn">...</code>`, `－`, `▲ <code class="syn">...</code>`, `－`] },
-  { name: "分岐・反復・並列・中断", svg: "frag", cells: [`● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop/par</code>`, `▲ <span class="sub-note">グループ表現</span>`, `▲ <code class="syn">if/else/loop</code>`, `－`] },
-  { name: "背景ハイライト (Rect)", svg: "rect", cells: [`● <code class="syn">rect rgba(...)</code><span class="sub-note">rgbは不透明 / rgbaで透過</span>`, `● <code class="syn">rect rgb/rgba/色名</code><span class="sub-note">不透明色も自動半透明(0.35)</span>`, `▲ <code class="syn">group #RRGGBBaa</code><span class="sub-note">#transparent / 8桁Hexで透過</span>`, `▲ <code class="syn">group #Col #Bg</code><span class="sub-note">名前・Hex指定 (透過は環境依存)</span>`, `－`, `▲ <code class="syn">style.fill</code><span class="sub-note">style.opacityで透過</span>`, `－`, `－`] },
-  { name: "ノート (Left/Right/Over)", svg: "note", cells: [`● <code class="syn">Note left/right/over</code>`, `● <code class="syn">Note left/right/over</code>`, `● <code class="syn">note left/right/over</code>`, `● <code class="syn">note left/right/over</code>`, `● <code class="syn">note left/right/over</code>`, `▲ <code class="syn">A."note"</code>`, `● <code class="syn">note: ...</code>`, `● <code class="syn">Note over</code>`] },
-  { name: "区切り線 / 参照 (Ref)", svg: "div", cells: [`－`, `－`, `● <code class="syn">== A ==</code> <code class="syn">ref over</code>`, `● <code class="syn">== A ==</code> <code class="syn">ref over</code>`, `● <code class="syn">ref over</code>`, `－`, `● <code class="syn">-- A --</code>`, `－`] },
-  { name: "自動採番 (Autonumber)", svg: "num", cells: [`● <code class="syn">autonumber [s i]</code>`, `▲ <code class="syn">autonumber</code><span class="sub-note">ONのみ</span>`, `● <code class="syn">autonumber [s i]</code>`, `● <code class="syn">autonumber [s]</code>`, `● <code class="syn">autonumber [s]</code>`, `▲ <code class="syn">autonumber:true</code>`, `● <code class="syn">autonumber</code>`, `－`] }
+  { name: "矩形 / 人型 / 別名", svg: "part", cells: [`● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">participant</code> <code class="syn">actor</code> <code class="syn">as</code>`, `● <code class="syn">shape: person</code>`, `● <code class="syn">actor: A</code>`, `▲ <code class="syn">participant</code>`] },
+  { name: "特殊形状 (DB/Queue)", svg: "db", cells: [`● <code class="syn">A@{type:database}</code>`, `▲ <code class="syn">A@{type:database}</code><span class="sub-note">v1.8+(Mermaid 11.10+)</span>`, `－`, `● <code class="syn">database</code> <code class="syn">queue</code>`, `● <code class="syn">database</code> <code class="syn">entity</code>`, `▲ <span class="sub-note">スタイル依存</span>`, `● <code class="syn">shape: cylinder</code>`, `▲ <span class="sub-note">icon指定</span>`, `－`] },
+  { name: "グループ囲み (Box) と色指定", svg: "box", cells: [`● <code class="syn">box [色] [名] ... end</code><span class="sub-note">rgb/rgba/hsl/CSS色名/transparent (#hex不可)</span>`, `● <code class="syn">box [色] [名] ... end</code><span class="sub-note">rgb/rgba/hsl/CSS色名/transparent (#hex不可)</span>`, `● <code class="syn">box [色] [名] ... end</code><span class="sub-note">rgb/rgba/hsl/CSS色名/transparent (#hex不可)</span>`, `● <code class="syn">box "名" #色 ... end box</code><span class="sub-note">#色名 / #Hex / #RRGGBBaa</span>`, `● <code class="syn">group #枠色 名 #背景色 ... end</code><span class="sub-note">#色名 / #Hex</span>`, `● <code class="syn">box "名" ... end box</code><span class="sub-note">色指定はスタイル依存</span>`, `● <code class="syn">style.fill</code><span class="sub-note">親コンテナにCSS色名/#Hex</span>`, `－`, `－`] },
+  { name: "途中生成・消滅 (✕)", svg: "destroy", cells: [`● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">create</code> <code class="syn">destroy</code>`, `● <code class="syn">*-&gt;B</code> <code class="syn">destroy</code>`, `－`, `－`, `－`] },
+  { name: "活性バー & ネスト段差", svg: "act", cells: [`● <code class="syn">activate</code> <code class="syn">-&gt;&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">++</code> <code class="syn">--</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;+</code> <code class="syn">-</code>`, `● <code class="syn">activate</code> <code class="syn">-&gt;+</code> <code class="syn">-</code>`, `▲ <code class="syn">A.span</code>`, `▲ <span class="sub-note">自動/単層</span>`, `－`] },
+  { name: "時間遅延・間隔", svg: "delay", cells: [`－`, `－`, `－`, `● <code class="syn">...</code> <code class="syn">|||</code>`, `● <code class="syn">space</code> <code class="syn">delay</code>`, `● <code class="syn">...</code>`, `－`, `▲ <code class="syn">...</code>`, `－`] },
+  { name: "分岐・反復・並列・中断", svg: "frag", cells: [`● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop</code> <code class="syn">par/critical/break</code>`, `● <code class="syn">alt/opt/loop/par</code>`, `▲ <span class="sub-note">グループ表現</span>`, `▲ <code class="syn">if/else/loop</code>`, `－`] },
+  { name: "背景ハイライト (Rect)", svg: "rect", cells: [`● <code class="syn">rect rgba(...)</code><span class="sub-note">rgbは不透明 / rgbaで透過</span>`, `● <code class="syn">rect rgba(...)</code><span class="sub-note">rgbは不透明 / rgbaで透過</span>`, `● <code class="syn">rect rgb/rgba/色名</code><span class="sub-note">不透明色も自動半透明(0.35)</span>`, `▲ <code class="syn">group #RRGGBBaa</code><span class="sub-note">#transparent / 8桁Hexで透過</span>`, `▲ <code class="syn">group #Col #Bg</code><span class="sub-note">名前・Hex指定 (透過は環境依存)</span>`, `－`, `▲ <code class="syn">style.fill</code><span class="sub-note">style.opacityで透過</span>`, `－`, `－`] },
+  { name: "ノート (Left/Right/Over)", svg: "note", cells: [`● <code class="syn">Note left/right/over</code>`, `● <code class="syn">Note left/right/over</code>`, `● <code class="syn">Note left/right/over</code>`, `● <code class="syn">note left/right/over</code>`, `● <code class="syn">note left/right/over</code>`, `● <code class="syn">note left/right/over</code>`, `▲ <code class="syn">A."note"</code>`, `● <code class="syn">note: ...</code>`, `● <code class="syn">Note over</code>`] },
+  { name: "区切り線 / 参照 (Ref)", svg: "div", cells: [`－`, `－`, `－`, `● <code class="syn">== A ==</code> <code class="syn">ref over</code>`, `● <code class="syn">== A ==</code> <code class="syn">ref over</code>`, `● <code class="syn">ref over</code>`, `－`, `● <code class="syn">-- A --</code>`, `－`] },
+  { name: "自動採番 (Autonumber)", svg: "num", cells: [`● <code class="syn">autonumber [s i]</code>`, `● <code class="syn">autonumber [s i]</code>`, `▲ <code class="syn">autonumber</code><span class="sub-note">ONのみ</span>`, `● <code class="syn">autonumber [s i]</code>`, `● <code class="syn">autonumber [s]</code>`, `● <code class="syn">autonumber [s]</code>`, `▲ <code class="syn">autonumber:true</code>`, `● <code class="syn">autonumber</code>`, `－`] }
 ];
 
 const otherTbody = document.getElementById("other-tbody");
@@ -552,7 +563,7 @@ otherRows.forEach(r => {
   const tr = document.createElement("tr");
   let rowHtml = `<td class="name-cell">${r.name}</td>`;
   rowHtml += `<td class="svg-cell">${makeMiniSvg(r.svg)}</td>`;
-  r.cells.forEach((c, idx) => { rowHtml += styleCell(c, idx === 1); });
+  r.cells.forEach((c, idx) => { rowHtml += styleCell(c, idx === HL_IDX); });
   tr.innerHTML = rowHtml;
   otherTbody.appendChild(tr);
 });
@@ -561,14 +572,28 @@ const colorSamples = [
   {
     name: "mermaid.js (公式)",
     hl: false,
-    note: "rect は rgb()/rgba() のみ対応で色名・#hex は非対応（rgbは不透明、rgbaで透過）。box は色名（Aqua 等）・transparent・rgb()/rgba() に対応。",
-    code: `box Aqua API層                 %% box は色名・transparent 可
+    note: "box は CSS色名（Aqua 等）・transparent・rgb()・rgba()・hsl()・hsla() に対応（#hex は不可）。rect は rgb()/rgba() のみ対応（rgbは不透明、rgbaで透過）。",
+    code: `box Aqua API層                 %% box: CSS色名・transparent・rgb/rgba/hsl/hsla 可 (#hex不可)
   participant A
 end
-rect rgb(230, 240, 255)        %% rect は色名不可 (rgb/rgbaのみ)
+rect rgb(230, 240, 255)        %% rect: rgb/rgba のみ (色名・#hex不可)
   rect rgba(245, 158, 11, .2)  %% 半透明 (重ね塗り可)
     A->>A: 処理
   end
+end`
+  },
+  {
+    name: "Obsidian (内蔵 Mermaid)",
+    hl: false,
+    note: "box は rgb()・rgba()・hsl()・hsla()・CSS色名（LightBlue 等）・transparent に対応（#hex は # がコメント解釈されるため不可）。ダーク/ライト両テーマで文字が潰れない rgba() 半透明指定が推奨。",
+    code: `box rgba(59, 130, 246, 0.16) フロント層  %% ダークモードでも見やすい rgba 半透明
+  participant W as Web
+end
+box DarkSeaGreen データ層               %% CSS色名 (不透明)
+  participant D as DB
+end
+box transparent Aqua Team              %% タイトルが色名で始まる場合は transparent を前置
+  participant O as Ops
 end`
   },
   {
@@ -590,8 +615,8 @@ end`
   {
     name: "PlantUML",
     hl: false,
-    note: "色名指定には先頭の # が必須（#LightBlue, #Gold, #transparent 等）。既定では不透明で背後の box 色を上書きするため、透過は 8桁Hex (#RRGGBBaa) や #transparent を使う。",
-    code: `box "Internal" #LightBlue
+    note: "box / group とも色名・Hex の先頭に # が必須（#LightBlue, #FF9900, #transparent 等）。既定では不透明で背後の box 色を上書きするため、透過は 8桁Hex (#RRGGBBaa) や #transparent を使う。",
+    code: `box "Internal" #LightBlue      %% box "タイトル" #色名 または #RRGGBB
   participant A
 end box
 group #FF990033 半透明オレンジ (α=0x33)

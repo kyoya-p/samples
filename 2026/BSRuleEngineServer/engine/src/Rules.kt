@@ -536,6 +536,29 @@ fun enumerateStepStartEffects(
     return acts
 }
 
+/**
+ * AI: 解決しなければならない効果 (未解決の対象選択・ステップ開始時効果) が残っているか。
+ * AI: 残っている間は「ステップ終了」を選べない (強制効果を飛ばしてしまうため)。
+ */
+fun hasMandatoryPendingEffects(state: GameState): Boolean {
+    if (state.winner != null) return false
+    if (state.pendingEffect != null) return true
+    if (state.step == Step.MAIN || state.step == Step.MAIN_2) {
+        return enumerateStepStartEffects(state, state.choosingPlayer, state.step) { 0 }.isNotEmpty()
+    }
+    return false
+}
+
+/**
+ * AI: 「ステップ終了」を選べるか。ブロック宣言 (BLOCK / PASS_BLOCK で進む)・フラッシュタイミング (PASS_FLASH で進む)・
+ * AI: 決着後・解決すべき効果が残っている間は選べない。
+ */
+fun canSelectStepEnd(state: GameState): Boolean =
+    state.winner == null &&
+        state.step != Step.BLOCK_DECLARATION &&
+        state.step != Step.FLASH_TIMING &&
+        !hasMandatoryPendingEffects(state)
+
 fun enumerateAllActions(state: GameState): List<GameAction> {
     if (state.pendingEffect != null) {
         return markRepetitions(state, enumerateRawActions(state))
@@ -711,7 +734,8 @@ internal fun enumerateRawActions(state: GameState): List<GameAction> {
 
         for (fc in p.field) {
             if (fc.isExhausted || fc.level <= 0 || fc.category != CardCategory.SPIRIT) continue
-            val symbolCount = maxOf(1, fc.symbols.size)
+            // AI: 減るライフはシンボル数そのもの (シンボル0なら0。最低1にはしない / 公式ルールマニュアル「バトル解決」)
+            val symbolCount = fc.symbols.size
 
             // カード固有アタック効果 (例: ガリザロトの疲労ブロック強制指定など) の列挙
             val script = CardScriptRegistry.get(fc.cardNo)
@@ -733,16 +757,17 @@ internal fun enumerateRawActions(state: GameState): List<GameAction> {
         }
     }
 
-    // フラッシュタイミングおよびブロック宣言ステップにおけるフラッシュ効果・マジックの列挙
-    if (state.step == Step.FLASH_TIMING || state.step == Step.BLOCK_DECLARATION) {
+    // AI: フラッシュ効果・マジックの列挙はフラッシュタイミングのみ。
+    // AI: ブロック宣言そのものにフラッシュは無い (公式ルールマニュアル: フラッシュはメインステップと2回のフラッシュタイミングのみ)
+    if (state.step == Step.FLASH_TIMING) {
         val opp = state.notChoosingPlayer
 
-        // 1. 手札のフラッシュマジック (CardCategory.MAGIC かつ effect に「フラッシュ」を含む)
+        // AI: 1. 手札のフラッシュマジック (CardCategory.MAGIC かつ構造化タイミング [CardData.timings] に FLASH を持つ)
         val distinctHand = p.hand.indices.distinctBy { p.hand[it].cardNo }
         val sources = coreSources(p)
         for (handIdx in distinctHand) {
             val card = p.hand[handIdx]
-            if (card.category == CardCategory.MAGIC && card.effect.contains("フラッシュ")) {
+            if (card.category == CardCategory.MAGIC && EffectTiming.FLASH in card.timings) {
                 val cost = summonCost(card, p)
                 val totalAvail = sources.sumOf { it.availNormal + it.availSoul }
                 if (totalAvail >= cost) {
@@ -794,7 +819,8 @@ internal fun enumerateRawActions(state: GameState): List<GameAction> {
         val attacker = state.notChoosingPlayer.field.find { it.instanceId == state.attackingCardId }
         val attackerBp = attacker?.effectiveBp(state) ?: 0
         val attackerName = attacker?.displayName ?: "相手"
-        val lifeLoss = maxOf(1, attacker?.symbols?.size ?: 1)
+        // AI: シンボル数そのもの (アタッカーが場を離れていればライフは減らない)
+        val lifeLoss = attacker?.symbols?.size ?: 0
 
         val mustBlockId = state.mustBlockInstanceId
         val forcedBlocker = p.field.find { it.instanceId == mustBlockId && it.level > 0 && it.category == CardCategory.SPIRIT }
@@ -905,37 +931,68 @@ fun refreshStep(state: GameState, messages: MutableList<String>) {
 }
 
 /**
- * ブロック後フラッシュタイミング終了後のバトル解決 (総合ルール 8-1-5 / 8-1-6)。
- * スピリット同士のBPを比較し、低い方を破壊する (同値は相打ち)。
+ * AI: バトル解決 (公式ルールマニュアル「バトルの手順」: バトル解決 → スピリットの破壊 → バトル終了)。
+ * AI: ブロックの有無にかかわらずこのステップを経由する。
+ * AI: - ブロックなし: アタックしているスピリットのシンボル数だけ防御側のライフを減らし、そのコアをリザーブへ。
+ * AI:   アタッカーが場を離れていればライフは減らない。
+ * AI: - ブロックあり: BPを比較し、低い方を破壊する (同値は相打ち)。ブロッカーが場を離れてもブロック成立扱いでライフは減らない。
+ * AI: - バトル終了時: アタッカー・ブロッカー双方の『バトル終了時』効果を発揮する。
  */
 fun resolveBattle(state: GameState, messages: MutableList<String>) {
+    state.step = Step.BATTLE_RESOLUTION
     val attackerOwner = state.activePlayer
     val blockerOwner = state.opponentPlayer
     val attacker = attackerOwner.field.find { it.instanceId == state.attackingCardId }
     val blocker = blockerOwner.field.find { it.instanceId == state.blockingCardId }
 
-    if (attacker != null && blocker != null) {
+    if (state.blockingCardId == null) {
+        // AI: ブロックされなかった場合、減るライフはアタックしているスピリットのシンボル数 (公式ルールマニュアル: 最低1の規定は無い)。
+        // 減ったライフのコアは防御側のリザーブへ移る (公式ルールマニュアル page08)
+        if (attacker != null) {
+            val lost = minOf(attacker.symbols.size, blockerOwner.life)
+            blockerOwner.life -= lost
+            blockerOwner.reserve.add(lost)
+            messages.add("💔 ブロックせず: プレイヤー${blockerOwner.playerId} のライフ-${lost} (コアはリザーブへ)")
+            if (blockerOwner.life <= 0) {
+                state.winner = attackerOwner.playerId
+                messages.add("🏁 プレイヤー${blockerOwner.playerId} のライフが0になりました")
+            }
+        } else {
+            messages.add("ℹ️ アタッカーがフィールドを離れたためライフは減らない")
+        }
+    } else if (attacker != null && blocker != null) {
         val attackerBp = attacker.effectiveBp(state)
         val blockerBp = blocker.effectiveBp(state)
         messages.add("⚔️ バトル解決 (BP勝負): 「${attacker.name}」(BP$attackerBp) vs 「${blocker.name}」(BP$blockerBp)")
+        // AI: 破壊されるスピリットの『破壊時』効果はターンプレイヤー側から順に解決し、その後まとめてトラッシュへ置く
         when {
-            attackerBp > blockerBp -> destroySpirit(blockerOwner, blocker, messages)
-            attackerBp < blockerBp -> destroySpirit(attackerOwner, attacker, messages)
-            else -> {
-                destroySpirit(blockerOwner, blocker, messages)
-                destroySpirit(attackerOwner, attacker, messages)
-            }
+            attackerBp > blockerBp -> destroySpirits(state, listOf(blockerOwner to blocker), messages)
+            attackerBp < blockerBp -> destroySpirits(state, listOf(attackerOwner to attacker), messages)
+            else -> destroySpirits(state, listOf(attackerOwner to attacker, blockerOwner to blocker), messages)
         }
     } else if (attacker != null && blocker == null) {
-        messages.add("ℹ️ ブロッカーがフィールドを離れたためBP比べをスキップ")
+        messages.add("ℹ️ ブロッカーがフィールドを離れたためBP比べをスキップ (ブロック成立のためライフは減らない)")
     } else if (attacker == null && blocker != null) {
         messages.add("ℹ️ アタッカーがフィールドを離れたためBP比べをスキップ")
     }
 
-    // バトル終了時効果の解決 (総合ルール 8-1-7: バトル終了時)
+    endBattle(state, messages)
+}
+
+/**
+ * AI: バトル終了 (公式ルールマニュアル「バトル終了」)。
+ * AI: 場に残っているアタッカー・ブロッカー双方の『バトル終了時』効果を発揮し、バトル情報を消してアタック宣言へ戻る。
+ */
+fun endBattle(state: GameState, messages: MutableList<String>) {
+    val attackerOwner = state.activePlayer
+    val blockerOwner = state.opponentPlayer
     val survivingAttacker = attackerOwner.field.find { it.instanceId == state.attackingCardId }
     if (survivingAttacker != null) {
         CardScriptRegistry.get(survivingAttacker.cardNo)?.onBattleEnd(state, survivingAttacker, attackerOwner, messages)
+    }
+    val survivingBlocker = state.blockingCardId?.let { id -> blockerOwner.field.find { it.instanceId == id } }
+    if (survivingBlocker != null) {
+        CardScriptRegistry.get(survivingBlocker.cardNo)?.onBattleEnd(state, survivingBlocker, blockerOwner, messages)
     }
 
     state.attackingCardId = null
@@ -946,9 +1003,33 @@ fun resolveBattle(state: GameState, messages: MutableList<String>) {
     state.step = Step.ATTACK_DECLARATION
 }
 
+/**
+ * AI: フラッシュタイミングで両者が連続してパスしたときの処理。
+ * AI: - ブロック後 (第2フラッシュ): バトル解決へ。
+ * AI: - アタック後 (第1フラッシュ): アタッカーが場を離れていればバトル終了 (ライフは減らない)、いればブロック宣言へ。
+ */
+private fun finishFlashTiming(state: GameState, messages: MutableList<String>) {
+    if (state.blockingCardId != null) {
+        messages.add("⏩ 両者がブロック後フラッシュをパス ➔ バトル解決へ")
+        resolveBattle(state, messages)
+        return
+    }
+    val attackerOnField = state.activePlayer.field.any { it.instanceId == state.attackingCardId }
+    if (!attackerOnField) {
+        messages.add("⏩ 両者がフラッシュをパス ➔ アタッカーがフィールドを離れたためバトル終了 (ライフは減らない)")
+        endBattle(state, messages)
+        return
+    }
+    state.step = Step.BLOCK_DECLARATION
+    state.flashPriorityPlayerId = null
+    state.flashPassCount = 0
+    messages.add("⏩ 両者がフラッシュをパス ➔ ブロック宣言へ")
+}
+
 /** ステップ進行 (総合ルール 7-1-1: スタンダードは8ステップ制) */
 fun advanceStep(state: GameState, messages: MutableList<String>) {
     state.coreWindow.clear()
+    state.openedCards.clear() // AI: 公開の記録はステップ進行で消す
     when (state.step) {
         // 先攻1ターン目はアタックステップが存在しないため直接エンドへ
         // (スタンダードでは第2メインステップも同様に存在しない)
@@ -958,15 +1039,7 @@ fun advanceStep(state: GameState, messages: MutableList<String>) {
         Step.FLASH_TIMING -> {
             state.flashPassCount++
             if (state.flashPassCount >= 2) {
-                if (state.blockingCardId != null) {
-                    messages.add("⏩ 両者がブロック後フラッシュをパス ➔ バトル解決へ")
-                    resolveBattle(state, messages)
-                } else {
-                    state.step = Step.BLOCK_DECLARATION
-                    state.flashPriorityPlayerId = null
-                    state.flashPassCount = 0
-                    messages.add("⏩ 両者がフラッシュをパス ➔ ブロック宣言へ")
-                }
+                finishFlashTiming(state, messages)
             } else {
                 val currentChooser = state.choosingPlayerId
                 val nextPlayerId = if (currentChooser == 1) 2 else 1
@@ -1046,20 +1119,36 @@ fun applyActionAndRecord(state: GameState, action: GameAction, messages: Mutable
  * スピリットを破壊してトラッシュへ送る。
  * 上に置かれていたコアは持ち主のリザーブへ移る
  * (「リザーブではなくトラッシュに置かれる」という例外効果があることから、既定の行き先はリザーブ)。
+ * AI: 『破壊時』効果 ([CardScript.onDestroy]) はトラッシュへ置く前に解決する (公式ルールマニュアル「スピリットの破壊」)。
  */
-fun destroySpirit(owner: PlayerState, fc: FieldCard, messages: MutableList<String>) {
-    if (fc.cores.total > 0) {
-        owner.reserve.add(fc.cores.normal, fc.cores.soul)
-        fc.cores = Cores(0, 0)
+fun destroySpirit(state: GameState, owner: PlayerState, fc: FieldCard, messages: MutableList<String>) {
+    destroySpirits(state, listOf(owner to fc), messages)
+}
+
+/**
+ * AI: 複数スピリットの同時破壊。[targets] の並び (ターンプレイヤー側を先に渡す) の順で『破壊時』効果を解決し、
+ * AI: その後すべてをまとめてトラッシュへ置く。消滅 ([resolveVanish]) は破壊ではないため、ここを通らない。
+ */
+fun destroySpirits(state: GameState, targets: List<Pair<PlayerState, FieldCard>>, messages: MutableList<String>) {
+    for ((owner, fc) in targets) {
+        CardScriptRegistry.get(fc.cardNo)?.onDestroy(state, fc, owner, false, messages)
     }
-    owner.field.remove(fc)
-    owner.trashCards.add(CardData(fc.cardNo, fc.name, 0, fc.colors, category = fc.category))
-    messages.add("💥 「${fc.name}」が破壊された (コアはリザーブへ)")
+    for ((owner, fc) in targets) {
+        if (fc.cores.total > 0) {
+            owner.reserve.add(fc.cores.normal, fc.cores.soul)
+            fc.cores = Cores(0, 0)
+        }
+        owner.field.remove(fc)
+        owner.trashCards.add(CardData(fc.cardNo, fc.name, 0, fc.colors, category = fc.category))
+        messages.add("💥 「${fc.name}」が破壊された (コアはリザーブへ)")
+    }
 }
 
 /** 選択されたアクションを局面に適用する */
 fun applyAction(state: GameState, action: GameAction, messages: MutableList<String>) {
     val p = state.choosingPlayer
+    // AI: オープン (公開) されたカードの記録は、それを公開した手の直後だけ有効。次の手では消す (公開後はデッキ下などへ移っている)
+    state.openedCards.clear()
     // コアの再配置は対象のキーを記録する (同じ対象の再配置を続けて列挙しないため)。ほかの手を指したら空に戻す
     val key = action.rearrangeKey
     if (key != null) state.coreWindow.add(key) else state.coreWindow.clear()
@@ -1193,15 +1282,7 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
         "PASS_FLASH" -> {
             state.flashPassCount++
             if (state.flashPassCount >= 2) {
-                if (state.blockingCardId != null) {
-                    messages.add("⏩ 両者がブロック後フラッシュをパス ➔ バトル解決へ")
-                    resolveBattle(state, messages)
-                } else {
-                    state.step = Step.BLOCK_DECLARATION
-                    state.flashPriorityPlayerId = null
-                    state.flashPassCount = 0
-                    messages.add("⏩ 両者がフラッシュをパス ➔ ブロック宣言へ")
-                }
+                finishFlashTiming(state, messages)
             } else {
                 val nextPlayerId = if (p.playerId == 1) 2 else 1
                 state.flashPriorityPlayerId = nextPlayerId
@@ -1260,32 +1341,10 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
         }
 
         "PASS_BLOCK" -> {
-            // ブロックされなかった場合、減るライフはアタックしているスピリットのシンボル数 (総合ルール 8-1-5-1)。
-            // 減ったライフのコアは防御側のリザーブへ移る (公式ルールマニュアル page08)
-            val attackerOwner = state.notChoosingPlayer
-            val attacker = attackerOwner.field.find { it.instanceId == state.attackingCardId }
-            val symbolCount = maxOf(1, attacker?.symbols?.size ?: 1)
-            val lost = minOf(symbolCount, p.life)
-            p.life -= lost
-            p.reserve.add(lost)
-            messages.add("💔 ブロックせず: プレイヤー${p.playerId} のライフ-${lost} (コアはリザーブへ)")
-
-            if (p.life <= 0) {
-                state.winner = attackerOwner.playerId
-                messages.add("🏁 プレイヤー${p.playerId} のライフが0になりました")
-            }
-
-            // バトル終了時効果の解決 (総合ルール 8-1-7: バトル終了時)
-            val survivingAttacker = attackerOwner.field.find { it.instanceId == state.attackingCardId }
-            if (survivingAttacker != null) {
-                CardScriptRegistry.get(survivingAttacker.cardNo)?.onBattleEnd(state, survivingAttacker, attackerOwner, messages)
-            }
-
-            state.attackingCardId = null
-            state.mustBlockInstanceId = null
-            state.flashPriorityPlayerId = null
-            state.flashPassCount = 0
-            state.step = Step.ATTACK_DECLARATION
+            // AI: ブロックしない場合は第2フラッシュを飛ばしてバトル解決へ進み、そこでライフを減らす
+            // AI: (公式ルールマニュアル「バトルの手順」。『バトル解決時』の効果はライフ減少より先に扱われる)
+            state.blockingCardId = null
+            resolveBattle(state, messages)
         }
 
     }

@@ -22,7 +22,9 @@ data class WebCardDto(
     val is_attacking: Boolean = false,
     val seq: Int? = null,
     val category: String = "SPIRIT",
-    val lv_costs: List<Int> = emptyList()
+    val lv_costs: List<Int> = emptyList(),
+    /** AI: 《真界放》(ソウルコアで Lv2)。UI のコア移動後の Lv 予告に使う */
+    val shinkai: Boolean = false
 )
 
 @Serializable
@@ -53,8 +55,16 @@ data class WebActionOptionDto(
     val core_effects: List<CoreEffectDto> = emptyList(),
     /** コアの一括再配置の最終配置 (場所ごと)。再配置以外の手は空 */
     val core_target: List<CoreTargetDto> = emptyList(),
-    val vanishing_card_ids: List<String> = emptyList()
+    val vanishing_card_ids: List<String> = emptyList(),
+    /** AI: 選択肢の種類 (GameAction.type。例: RESOLVE_PENDING_EFFECT / STEP_START_EFFECT) */
+    val action_type: String = "",
+    /** AI: 効果の対象カード (GameAction.effectTargetId)。盤面のカードをクリックして選ぶために使う */
+    val effect_target_id: String? = null
 )
+
+/** AI: 未解決効果 (召喚時効果の対象選択など) の情報 */
+@Serializable
+data class PendingEffectDto(val card_id: String, val effect_type: String, val description: String)
 
 @Serializable
 data class CoreTargetDto(val source_id: String, val label: String, val normal: Int, val soul: Int)
@@ -102,7 +112,10 @@ data class WebGameStateDto(
     val evaluated_count: Long = 0L,
     val visited_count: Int = 0,
     val replay_steps: List<ReplayStepDto> = emptyList(),
-    val replay_file: String? = null
+    val replay_file: String? = null,
+    /** AI: 解決しなければならない選択 (未解決効果・ステップ開始時効果) が残っているか。盤面にも選択肢を出す */
+    val mandatory_selection: Boolean = false,
+    val pending_effect: PendingEffectDto? = null
 )
 
 /** 選択ログ1件 (画面の「選択ログ (JSON)」タブ、ゲーム終了時の保存ファイル) */
@@ -207,7 +220,7 @@ private fun fieldDto(f: FieldCard, state: GameState) = WebCardDto(
     id = f.instanceId, card_no = f.cardNo, name = f.name, cost = f.cost,
     symbols = f.symbols.joinToString("") { it.displayName }, cores = f.cores.format(), lv = f.level, bp = f.effectiveBp(state),
     exhausted = f.isExhausted, heavy_exhausted = f.isHeavyExhausted, image_url = imageUrl(f.cardNo), is_attacking = f.instanceId == state.attackingCardId, seq = f.seq,
-    category = f.category.name, lv_costs = f.lvCosts
+    category = f.category.name, lv_costs = f.lvCosts, shinkai = f.shinkai
 )
 
 fun buildWebGameStateDto(
@@ -247,7 +260,9 @@ fun buildWebGameStateDto(
                         forbidden_reason = it.forbiddenReason, repeats_position = it.repeatsPosition,
                         core_effects = coreEffectsOf(it),
                         core_target = it.targetConfig.map { c -> CoreTargetDto(c.sourceId, c.label, c.normal, c.soul) },
-                        vanishing_card_ids = vanishingCardIdsOf(chooser.field, it)
+                        vanishing_card_ids = vanishingCardIdsOf(chooser.field, it),
+                        action_type = it.type,
+                        effect_target_id = it.effectTargetId
                     )
                 },
                 card_no = actions.firstNotNullOfOrNull { a ->
@@ -302,10 +317,10 @@ fun buildWebGameStateDto(
         view_mode = if (isGod) "god" else "play",
         viewer = viewer,
         can_act = canAct,
-        n_index = if (!canAct || state.step == Step.BLOCK_DECLARATION || state.step == Step.FLASH_TIMING || state.pendingEffect != null) null else 999,
+        n_index = if (!canAct || !canSelectStepEnd(state)) null else 999,
         eval_option_count = PlaymatEval.evaluatedOptionCount(state),
         n_label = nLabel,
-        n_eval = if (state.winner != null || state.step == Step.BLOCK_DECLARATION || state.step == Step.FLASH_TIMING || state.pendingEffect != null) null else PlaymatEval.stepEndValue(state),
+        n_eval = if (!canSelectStepEnd(state)) null else PlaymatEval.stepEndValue(state),
         can_undo = canUndo,
         can_redo = canRedo,
         winner = state.winner,
@@ -319,7 +334,9 @@ fun buildWebGameStateDto(
         evaluated_count = state.evaluatedCount,
         visited_count = state.visitedPositions.size,
         replay_steps = replaySteps,
-        replay_file = replayFile
+        replay_file = replayFile,
+        mandatory_selection = hasMandatoryPendingEffects(state),
+        pending_effect = state.pendingEffect?.let { PendingEffectDto(it.cardInstanceId, it.effectType, it.description) }
     )
 }
 

@@ -1,0 +1,46 @@
+[tools]
+kotlin = "2.4"
+# AI: --actions tla (TLA+ 選択肢列挙) と照合テストで TLC を使うため java と tla2tools.jar を導入
+java = "latest"
+"http:tla2tools" = { version = "1.7.4", url = "https://github.com/tlaplus/tlaplus/releases/download/v{{ version }}/tla2tools.jar" }
+
+# ビルド実行ファイルは build/ (Debug) または build-release/ (Release) 配下に出力
+[tasks.build]
+description = "Build all modules (engine, rl, tlaengine, server) in debug mode"
+run = '.\kotlin.bat build'
+
+[tasks.test]
+description = "Run rule verification tests (tlaengine: TLC と Kotlin 列挙の照合を含む)"
+run = '.\kotlin.bat test'
+
+[tasks."test-tla"]
+description = "AI: TLA+ 列挙と Kotlin 列挙の照合テスト・UI モデル検査を実行"
+run = '.\kotlin.bat test -m tlaengine'
+
+[tasks."test-ui-tla"]
+description = "AI: playmat2 UI 状態機械 (tlaengine/spec/BSPlaymatUI.tla) を TLC でモデル検査"
+run = 'powershell -NoProfile -Command "& { $jar = Join-Path (mise where http:tla2tools) \"tla2tools.jar\"; Push-Location tlaengine/spec; java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -cp $jar tlc2.TLC -nowarning -workers 1 -cleanup -metadir (Join-Path $env:TEMP \"bs_ui_tla\") BSPlaymatUI.tla; $ec=$LASTEXITCODE; Pop-Location; exit $ec }"'
+
+[tasks."build-server"]
+description = "Build BS Rule Engine Server (release)"
+usage = '''
+flag "--dir <dir>" default="build-release" help="Output directory"
+'''
+run = '.\kotlin.bat build -m server -v release --build-dir {{usage.dir}}'
+
+[tasks.server]
+description = "Start BS Rule Engine Server (default port: 8090, 選択肢は TLA+ で列挙)"
+usage = '''
+flag "--port <n>" default="8090" help="Port number"
+flag "--weights <file>" help="Weights file for both players"
+flag "--depth <n>" default="1" help="Minimax search depth (1..4)"
+flag "--width <k>" default="1" help="Minimax search width (1=best move only, 0=unlimited)"
+flag "--actions <type>" default="tla" help="Action enumeration strategy: tla (default, TLA+/TLC), level, compact, all"
+arg "[rest]..." var=#true help="Extra CLI arguments"
+'''
+# AI: mise は Windows で run を cmd で実行し複数行を & で連結するため、PowerShell の複数行スクリプトは構文エラーになる。cmd の1行で記述
+run = '''if exist build-release\tasks\_server_linkMingwX64Release\server.exe (build-release\tasks\_server_linkMingwX64Release\server.exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %}) else (build\tasks\_server_linkMingwX64Debug\server.exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %})'''
+
+[tasks."server-dev"]
+description = "Build and run server directly in debug mode"
+run = '.\kotlin.bat run -m server'

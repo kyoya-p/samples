@@ -1,0 +1,15 @@
+/build/
+/build-release/
+/build-tools/
+/.idea/
+/.kotlin/
+/weights/
+temp/
+*.log
+/test-results/
+
+# AI: E2E (tests/e2e) はテストコードを追跡し、生成物だけ除外する (以前は /tests/ を丸ごと除外していた)
+/tests/e2e/node_modules/
+/tests/e2e/test-results/
+/tests/e2e/playwright-report/
+/tests/e2e/.pwtmp/

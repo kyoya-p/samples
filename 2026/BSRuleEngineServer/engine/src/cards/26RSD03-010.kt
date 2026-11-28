@@ -48,8 +48,9 @@ object Card26RSD03_010 : CardDefinition {
         player: PlayerState,
         nextIndex: () -> Int
     ): List<GameAction> {
-        // [Lv1-2]《真界放》【起動：メイン】〔ターン1回〕(第1メインで使用したら第2メインでは使用不可)
-        if (card.level < 1) return emptyList()
+        // [Lv2]《真界放》【起動：メイン】〔ターン1回〕(第1メインで使用したら第2メインでは使用不可)
+        // AI: 効果テキストどおり Lv2 以上でのみ発揮 (《真界放》なのでソウルコアがあれば Lv2)。以前は Lv1 で選択肢に出ていた
+        if (card.level < 2) return emptyList()
         if (state.step != Step.MAIN && state.step != Step.MAIN_2) return emptyList()
         if (state.activePlayerId != player.playerId) return emptyList()
         val effectKey = "${card.instanceId}:MAIN_ACTIVATE"

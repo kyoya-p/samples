@@ -1,5 +1,6 @@
 [tools]
 java = "latest"
+python = "3.12"
 "http:tla2tools" = { version = "1.7.4", url = "https://github.com/tlaplus/tlaplus/releases/download/v{{ version }}/tla2tools.jar" }
 
 [tasks.default]
@@ -29,3 +30,20 @@ echo "=== 局面別選択肢数サマリー ==="
 grep -E '^<<\"[A-Z_0-9]+\", [0-9]+>>' out.txt
 echo "=== 出力行数: $(wc -l < out.txt) 行 (out.txt に保存完了) ==="
 '''
+
+[tasks.nl]
+description = "BSChoices.tla 仕様全体を日本語の自然言語仕様に変換"
+run = "python ../tla2nl.py BSChoices.tla"
+
+[tasks.nl-inv]
+description = "不変条件と前提 (ASSUME) のみを日本語で抽出"
+run = "python ../tla2nl.py --section invariant,assume BSChoices.tla"
+
+[tasks.nl-review]
+description = "不変条件・状態遷移を TLA+ 原文と日本語訳の対照形式で出力"
+run = "python ../tla2nl.py --mode side-by-side --section invariant,transition BSChoices.tla"
+
+[tasks.nl-web]
+description = "ブラウザ版 TLA+ 日本語マッピングフィルタ (tla2nl.html) を開く"
+run = "pwsh -NoProfile -Command \"Start-Process '../tla2nl.html'\""
+

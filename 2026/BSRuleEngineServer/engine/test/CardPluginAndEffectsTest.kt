@@ -146,9 +146,11 @@ class CardPluginAndEffectsTest {
 
     @Test
     fun testFlattyFlashSummonDuringOpponentAttackStep() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 4, p1ReserveSoul = 1, step = Step.BLOCK_DECLARATION)
+        // AI: フラッシュはブロック宣言ではなくアタック後のフラッシュタイミング (防御側から優先権) で使う (公式ルールマニュアル)
+        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 4, p1ReserveSoul = 1, step = Step.FLASH_TIMING)
         // Opponent (Player 2) is active attacker
         state.activePlayerId = 2
+        state.flashPriorityPlayerId = 1
         val p2 = state.player2
         val attacker = TestFixtures.createSpirit("fc_opp_attacker", cardNo = "26RSD03-004", normalCores = 2)
         p2.field.add(attacker)
@@ -186,6 +188,12 @@ class CardPluginAndEffectsTest {
         // Trash: 2 paid cost
         assertEquals(2, p1.trash.normal)
 
+        // AI: 優先権は攻撃側 (P2) へ移る。両者パスでブロック宣言へ
+        assertEquals(2, state.choosingPlayerId)
+        applyAction(state, enumerateActions(state).first { it.type == "PASS_FLASH" }, messages)
+        applyAction(state, enumerateActions(state).first { it.type == "PASS_FLASH" }, messages)
+        assertEquals(Step.BLOCK_DECLARATION, state.step)
+
         // Now re-enumerate actions: Flatty can now block!
         val nextActions = enumerateActions(state)
         val blockActions = nextActions.filter { it.type == "BLOCK" }
@@ -194,9 +202,10 @@ class CardPluginAndEffectsTest {
 
     @Test
     fun testFlattyFlashSummonNotAvailableInOwnTurn() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 4, p1ReserveSoul = 0, step = Step.BLOCK_DECLARATION)
+        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 4, p1ReserveSoul = 0, step = Step.FLASH_TIMING)
         // Player 1 is active player (own turn)
         state.activePlayerId = 1
+        state.flashPriorityPlayerId = 1
         p1.hand.add(OFFICIAL_CARDS["26RSD03-001"]!!)
 
         val actions = enumerateActions(state)
@@ -696,7 +705,7 @@ class CardPluginAndEffectsTest {
 
     /**
      * 総合ルール 8-1-4-1: ブロックしない (PASS_BLOCK) 場合は第2フラッシュは発生せず、
-     * 直接ライフダメージ処理を行ってアタック宣言ステップへ戻る。
+     * AI: バトル解決でライフダメージ処理を行ってアタック宣言ステップへ戻る。
      */
     @Test
     fun testPassBlockSkipsSecondFlashTiming() {
@@ -1016,6 +1025,13 @@ class CardPluginAndEffectsTest {
         val passBlock = enumerateActions(state).first { it.type == "PASS_BLOCK" }
         applyAction(state, passBlock, messages)
 
+        // AI: 「回復できる」は任意: バトル終了時に「回復する / 回復しない」の選択肢が出る (自動では回復しない)
+        assertTrue(squeed.isExhausted, "選ぶまでは回復しない")
+        val choices = enumerateActions(state).filter { it.type == "RESOLVE_PENDING_EFFECT" }
+        assertEquals(2, choices.size, "回復する / 回復しない")
+        assertFalse(canSelectStepEnd(state), "選ぶまではステップ終了できない")
+        applyAction(state, choices.first { it.effectTargetId == squeed.instanceId }, messages)
+
         // バトル終了時効果でLv2スクィードが回復していること
         assertFalse(squeed.isExhausted, "Lv2効果によりバトル終了時に回復")
         assertTrue(messages.any { it.contains("【甲手スクィード】Lv2効果: バトル終了時、このスピリットを回復した！") })
@@ -1030,8 +1046,34 @@ class CardPluginAndEffectsTest {
         applyAction(state, enumerateActions(state).first { it.type == "PASS_FLASH" }, messages)
         applyAction(state, enumerateActions(state).first { it.type == "PASS_BLOCK" }, messages)
 
-        // 〔ターン1回〕のため、2回目のバトル終了時は回復しないこと
+        // 〔ターン1回〕のため、2回目のバトル終了時は回復の選択肢も出ず疲労状態のまま
+        assertNull(state.pendingEffect, "ターン1回効果使用済のため選択肢は出ない")
         assertTrue(squeed.isExhausted, "ターン1回効果使用済のため疲労状態のまま")
+    }
+
+    /** AI: 「回復できる」なので回復しない選択もできる。回復しなかった場合は〔ターン1回〕を使っていない */
+    @Test
+    fun testSqueedLv2BattleEndRefreshCanBeDeclined() {
+        val (state, p1) = TestFixtures.createTestState(step = Step.ATTACK_DECLARATION)
+        state.activePlayerId = p1.playerId
+        val squeed = TestFixtures.createSpirit("fc_squeed", cardNo = "26RSD03-X01", normalCores = 3)
+        p1.field.add(squeed)
+        val messages = mutableListOf<String>()
+
+        applyAction(state, enumerateActions(state).first { it.type == "ATTACK" && it.targetInstanceId == squeed.instanceId }, messages)
+        applyAction(state, enumerateActions(state).first { it.type == "PASS_FLASH" }, messages)
+        applyAction(state, enumerateActions(state).first { it.type == "PASS_FLASH" }, messages)
+        applyAction(state, enumerateActions(state).first { it.type == "PASS_BLOCK" }, messages)
+
+        val decline = enumerateActions(state).first { it.type == "RESOLVE_PENDING_EFFECT" && it.effectTargetId == null }
+        assertTrue(decline.detail.contains("回復しない"))
+        applyAction(state, decline, messages)
+
+        assertTrue(squeed.isExhausted, "回復しないを選んだので疲労のまま")
+        assertNull(state.pendingEffect)
+        assertFalse("fc_squeed:BATTLE_END_REFRESH" in state.usedOncePerTurnEffects, "回復しなかったのでターン1回は未使用")
+        assertEquals(Step.ATTACK_DECLARATION, state.step)
+        assertTrue(canSelectStepEnd(state), "選択後はアタックステップを終了できる")
     }
 
     /**

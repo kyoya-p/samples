@@ -56,6 +56,29 @@ object Card26RSD03_X01 : CardDefinition {
         pending: PendingEffect,
         nextIndex: () -> Int
     ): List<GameAction> {
+        // AI: バトル終了時の任意回復: 回復する / 回復しない
+        if (pending.effectType == BATTLE_END_REFRESH) {
+            if (!card.isExhausted) return emptyList()
+            val stateText = if (card.isHeavyExhausted) "重疲労 → 疲労" else "疲労 → 回復"
+            return listOf(
+                GameAction(
+                    index = nextIndex(),
+                    type = "RESOLVE_PENDING_EFFECT",
+                    category = "🌀【バトル終了時効果】 ${card.displayName}",
+                    detail = "このスピリットを回復する ($stateText、ターン1回)",
+                    targetInstanceId = card.instanceId,
+                    effectTargetId = card.instanceId
+                ),
+                GameAction(
+                    index = nextIndex(),
+                    type = "RESOLVE_PENDING_EFFECT",
+                    category = "🌀【バトル終了時効果】 ${card.displayName}",
+                    detail = "回復しない",
+                    targetInstanceId = card.instanceId,
+                    effectTargetId = null
+                )
+            )
+        }
         if (pending.effectType != "ON_SUMMON") return emptyList()
         val opponent = if (player.playerId == state.player1.playerId) state.player2 else state.player1
         val exhaustedSpirits = opponent.field.filter { it.isExhausted && it.category == CardCategory.SPIRIT }
@@ -97,6 +120,19 @@ object Card26RSD03_X01 : CardDefinition {
         action: GameAction,
         messages: MutableList<String>
     ) {
+        // AI: バトル終了時の任意回復 (回復する = effectTargetId がこのスピリット自身 / 回復しない = null)
+        if (action.category.contains("バトル終了時")) {
+            if (action.effectTargetId == card.instanceId) {
+                state.usedOncePerTurnEffects.add("${card.instanceId}:BATTLE_END_REFRESH")
+                val wasHeavy = card.isHeavyExhausted
+                card.refresh()
+                messages.add(if (wasHeavy) "🌀 【甲手スクィード】Lv2効果: バトル終了時、重疲労から疲労状態へ回復！"
+                             else "🌀 【甲手スクィード】Lv2効果: バトル終了時、このスピリットを回復した！")
+            } else {
+                messages.add("🌀 【甲手スクィード】Lv2効果: バトル終了時、回復しなかった")
+            }
+            return
+        }
         val targetId = action.effectTargetId
         if (targetId == null) {
             messages.add("🌀 【甲手スクィード】召喚時効果: 対象を指定しませんでした")
@@ -117,18 +153,23 @@ object Card26RSD03_X01 : CardDefinition {
         messages: MutableList<String>
     ) {
         // [Lv2]『アタック中』〔ターン1回〕バトル終了時、このスピリットを回復できる。
-        if (attacker.level >= 2) {
+        // AI: バトル終了時効果はブロッカー側にも呼ばれるため、『アタック中』(このスピリットがアタッカー) のときだけ発揮する
+        if (state.attackingCardId != attacker.instanceId) return
+        // AI: 「回復できる」は任意効果なので自動では回復せず、未解決効果として「回復する / 回復しない」を選ばせる。
+        // AI: 疲労していなければ回復の意味が無いので選択肢を出さない。〔ターン1回〕は回復を選んだときに使用済みにする
+        if (attacker.level >= 2 && attacker.isExhausted) {
             val key = "${attacker.instanceId}:BATTLE_END_REFRESH"
             if (!state.usedOncePerTurnEffects.contains(key)) {
-                state.usedOncePerTurnEffects.add(key)
-                val wasHeavy = attacker.isHeavyExhausted
-                attacker.refresh()
-                if (wasHeavy) {
-                    messages.add("🌀 【甲手スクィード】Lv2効果: バトル終了時、重疲労から疲労状態へ回復！")
-                } else {
-                    messages.add("🌀 【甲手スクィード】Lv2効果: バトル終了時、このスピリットを回復した！")
-                }
+                state.pendingEffect = PendingEffect(
+                    cardInstanceId = attacker.instanceId,
+                    effectType = BATTLE_END_REFRESH,
+                    description = "バトル終了時: このスピリットを回復するか選択"
+                )
+                messages.add("🌀 【甲手スクィード】Lv2効果: バトル終了時、このスピリットを回復できます (回復する / しない を選択)")
             }
         }
     }
+
+    /** AI: バトル終了時の任意回復の未解決効果の種類 */
+    const val BATTLE_END_REFRESH = "BATTLE_END_REFRESH"
 }
