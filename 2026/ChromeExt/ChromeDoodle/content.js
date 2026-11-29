@@ -4,10 +4,51 @@
  */
 
 (function () {
-  // Prevent duplicate injection
-  if (window.__CHROME_DOODLE_INSTANCE__) {
-    return;
+  const DISPOSE_EVENT = '__chrome_doodle_dispose__';
+  const CONTEXT_INVALIDATED_MSG = '⚠️ 拡張機能が更新されました。Alt+Shift+D（またはアイコンクリック）で再起動してください';
+
+  const wasExtensionEnv = (() => {
+    try {
+      return typeof chrome !== 'undefined' && !!chrome.runtime?.id;
+    } catch (_) {
+      return false;
+    }
+  })();
+
+  function isRuntimeAvailable() {
+    try {
+      return typeof chrome !== 'undefined' && !!chrome.runtime?.id && typeof chrome.runtime.sendMessage === 'function';
+    } catch (_) {
+      return false;
+    }
   }
+
+  function isExtensionContextInvalidated() {
+    return wasExtensionEnv && !isRuntimeAvailable();
+  }
+
+  function isInvalidatedError(err) {
+    const msg = err?.message || String(err || '');
+    return msg === 'EXTENSION_CONTEXT_INVALIDATED' || /Extension context invalidated/i.test(msg);
+  }
+
+  // Prevent duplicate injection (allow replacing a stale invalidated instance)
+  if (window.__CHROME_DOODLE_INSTANCE__) {
+    if (typeof window.__CHROME_DOODLE_INSTANCE__.isValid === 'function' && !window.__CHROME_DOODLE_INSTANCE__.isValid()) {
+      try { window.__CHROME_DOODLE_INSTANCE__.dispose?.(); } catch (_) {}
+    } else {
+      return;
+    }
+  }
+
+  // Tell any stale isolated-world ChromeDoodle instance in this tab to tear down
+  try {
+    document.dispatchEvent(new CustomEvent(DISPOSE_EVENT));
+  } catch (_) {}
+
+  const lifecycleController = new AbortController();
+  const lifecycleSignal = lifecycleController.signal;
+  let isDisposed = false;
 
   // --- State & Variables ---
   let isActive = false;
@@ -109,7 +150,7 @@
   const ownWindowHandlers = {};
   function ownOn(type, fn) {
     (ownWindowHandlers[type] = ownWindowHandlers[type] || []).push(fn);
-    window.addEventListener(type, fn);
+    window.addEventListener(type, fn, { signal: lifecycleSignal });
   }
 
   // --- Initialize UI & Canvas in Shadow DOM ---
@@ -167,6 +208,7 @@
     toastEl.className = 'cd-toast';
     shadow.appendChild(toastEl);
 
+    document.querySelectorAll('#chrome-doodle-host').forEach(el => el.remove());
     document.documentElement.appendChild(hostEl);
 
     // Bind event handlers
@@ -200,10 +242,10 @@
   }
 
   function syncPageZoom() {
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    if (isRuntimeAvailable()) {
       try {
         chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_GET_ZOOM' }, (res) => {
-          if (chrome.runtime?.lastError) return;
+          if (!isRuntimeAvailable() || chrome.runtime?.lastError) return;
           if (res && typeof res.zoom === 'number') {
             applyPageZoom(res.zoom);
           }
@@ -254,7 +296,7 @@
           renderHtmlHoverHighlight();
         }
       }
-    });
+    }, { signal: lifecycleSignal });
   }
 
   // --- Activation / Toggle ---
@@ -287,14 +329,17 @@
       }
       document.body.classList.remove('cd-doodle-active-body');
       notifyState(false);
+      if (isExtensionContextInvalidated()) {
+        dispose();
+      }
     }
   }
 
   function notifyState(active) {
     try {
-      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-        chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_STATE_CHANGED', active });
-      }
+      if (!isRuntimeAvailable()) return;
+      const p = chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_STATE_CHANGED', active });
+      if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch (_) {}
   }
 
@@ -721,6 +766,11 @@
   }
 
   async function prepareEyedropperSnapshot() {
+    if (isExtensionContextInvalidated()) {
+      showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+      return;
+    }
+
     const dpr = window.devicePixelRatio || 1;
     const offscreen = document.createElement('canvas');
     offscreen.width = Math.round(window.innerWidth * dpr);
@@ -728,10 +778,11 @@
     const octx = offscreen.getContext('2d', { willReadFrequently: true });
     octx.scale(dpr, dpr);
 
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    if (isRuntimeAvailable()) {
       try {
         if (hostEl) hostEl.style.visibility = 'hidden';
         await new Promise(r => setTimeout(r, 40));
+        if (!isRuntimeAvailable()) throw new Error('EXTENSION_CONTEXT_INVALIDATED');
         const response = await chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_CAPTURE_TAB' });
         if (hostEl) hostEl.style.visibility = 'visible';
 
@@ -739,8 +790,12 @@
           const bgImg = await loadImage(response.dataUrl);
           octx.drawImage(bgImg, 0, 0, window.innerWidth, window.innerHeight);
         }
-      } catch (_) {
+      } catch (e) {
         if (hostEl) hostEl.style.visibility = 'visible';
+        if (isInvalidatedError(e)) {
+          showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+          return;
+        }
       }
     }
 
@@ -1262,10 +1317,10 @@
   function setupHtmlEditHighlightEvents() {
     document.addEventListener('mouseleave', () => {
       if (currentTool === 'edit') clearHtmlHoverHighlight();
-    });
+    }, { signal: lifecycleSignal });
     window.addEventListener('blur', () => {
       if (currentTool === 'edit') clearHtmlHoverHighlight();
-    });
+    }, { signal: lifecycleSignal });
     window.addEventListener('scroll', () => {
       if (!isActive || currentTool !== 'edit') return;
       if (lastHtmlMousePos) {
@@ -1273,12 +1328,12 @@
         hoveredHtmlEl = findHtmlBlockElement(el);
       }
       renderHtmlHoverHighlight();
-    }, true);
+    }, { capture: true, signal: lifecycleSignal });
     document.addEventListener('input', () => {
       if (isActive && currentTool === 'edit' && hoveredHtmlEl) {
         renderHtmlHoverHighlight();
       }
-    }, true);
+    }, { capture: true, signal: lifecycleSignal });
   }
 
   // 🤖[AI 生成 (Claude)] 起動中は元の Web ページをロックする（HTML 編集モードを除く）。
@@ -1299,7 +1354,7 @@
         runOwn(e);
         e.stopImmediatePropagation();
         if (type === 'wheel' || type === 'touchmove' || isPlainKey(e)) e.preventDefault();
-      }, { capture: true, passive: false });
+      }, { capture: true, passive: false, signal: lifecycleSignal });
       // ChromeDoodle の UI 宛て: UI 側の処理後、ページの document / window へ伝えない
       hostEl.addEventListener(type, e => {
         if (!isLocked()) return;
@@ -1307,7 +1362,7 @@
         e.stopPropagation();
         const t = e.composedPath()[0];
         if (type === 'wheel' && (t === canvas || t === canvasWrapEl)) e.preventDefault(); // 描画面上のホイールでページをスクロールさせない
-      }, { passive: false });
+      }, { passive: false, signal: lifecycleSignal });
     }
   }
 
@@ -2203,12 +2258,19 @@
     octx.scale(dpr, dpr);
 
     // 1. Try capturing background webpage via background service worker
+    if (isExtensionContextInvalidated()) {
+      throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+    }
+
     let bgCaptured = false;
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    if (isRuntimeAvailable()) {
       try {
         // Temporarily hide our entire UI/canvas so the crop border/toolbar are NEVER captured
         if (hostEl) hostEl.style.visibility = 'hidden';
         await new Promise(r => setTimeout(r, 40));
+        if (!isRuntimeAvailable()) {
+          throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+        }
 
         const response = await chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_CAPTURE_TAB' });
 
@@ -2230,6 +2292,9 @@
         }
       } catch (e) {
         if (hostEl) hostEl.style.visibility = 'visible';
+        if (isInvalidatedError(e)) {
+          throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+        }
         console.warn('[ChromeDoodle] Unable to capture visible tab background:', e);
       }
     }
@@ -2291,11 +2356,26 @@
       }
     }
 
+    if (isExtensionContextInvalidated()) {
+      throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+    }
+    if (!isRuntimeAvailable()) {
+      throw new Error('Clipboard write failed');
+    }
+
     const dataUrl = await readBlobAsDataURL(blob);
-    const res = await chrome.runtime.sendMessage({
-      type: 'CHROME_DOODLE_CLIPBOARD_WRITE_IMAGE',
-      dataUrl
-    });
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({
+        type: 'CHROME_DOODLE_CLIPBOARD_WRITE_IMAGE',
+        dataUrl
+      });
+    } catch (e) {
+      if (isInvalidatedError(e)) {
+        throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+      }
+      throw e;
+    }
     if (!res || !res.success) {
       throw new Error(res?.cancelled ? 'クリップボードコピーがキャンセルされました' : (res?.error || 'Clipboard write failed'));
     }
@@ -2315,6 +2395,10 @@
 
       await tryCopyBlobOrShowModal(blob, 'クロップ領域', cropRect.w, cropRect.h);
     } catch (err) {
+      if (isInvalidatedError(err)) {
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+        return;
+      }
       console.warn('[ChromeDoodle] Clipboard copy error:', err);
       showToast('❌ クリップボードへの書き込みに失敗しました', 'error');
     }
@@ -2328,6 +2412,10 @@
 
       await tryCopyBlobOrShowModal(blob, '画面全体', window.innerWidth, window.innerHeight);
     } catch (err) {
+      if (isInvalidatedError(err)) {
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+        return;
+      }
       console.warn('[ChromeDoodle] Clipboard copy error:', err);
       showToast('❌ コピーに失敗しました', 'error');
     }
@@ -2349,6 +2437,10 @@
       URL.revokeObjectURL(url);
       showToast('💾 画像を保存しました！', 'success');
     } catch (err) {
+      if (isInvalidatedError(err)) {
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+        return;
+      }
       console.error('[ChromeDoodle] Save error:', err);
       showToast('❌ 保存に失敗しました', 'error');
     }
@@ -2361,8 +2453,19 @@
     for (let attempt = 0; attempt < 4; attempt++) {
       const waitMs = Math.max(0, 560 - (Date.now() - lastTabCaptureTs));
       if (waitMs > 0) await cdSleep(waitMs);
+      if (isExtensionContextInvalidated() || !isRuntimeAvailable()) {
+        throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+      }
       lastTabCaptureTs = Date.now();
-      const response = await chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_CAPTURE_TAB' });
+      let response;
+      try {
+        response = await chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_CAPTURE_TAB' });
+      } catch (e) {
+        if (isInvalidatedError(e)) {
+          throw new Error('EXTENSION_CONTEXT_INVALIDATED');
+        }
+        throw e;
+      }
       if (response && response.success && response.dataUrl) {
         return response.dataUrl;
       }
@@ -2426,6 +2529,10 @@
         showToast('✅ クリップボードにコピーしました！', 'success');
         closeCaptureResultModal();
       } catch (err) {
+        if (isInvalidatedError(err)) {
+          showToast('⚠️ 拡張機能が更新されたため自動コピー補助が使えません。PNG保存をお試しください', 'warning');
+          return;
+        }
         console.warn('[ChromeDoodle] Modal copy error:', err);
         showToast('❌ コピーに失敗しました。PNG保存をお試しください', 'error');
       }
@@ -2460,13 +2567,18 @@
       await writeImageBlobToClipboard(blob);
       showToast(`✅ ${title} (${Math.round(width)}×${Math.round(height)}) をクリップボードにコピーしました！`, 'success');
     } catch (err) {
-      console.warn('[ChromeDoodle] Auto clipboard write failed, showing fallback modal:', err);
+      const invalidated = isInvalidatedError(err);
+      if (!invalidated) {
+        console.warn('[ChromeDoodle] Auto clipboard write failed, showing fallback modal:', err);
+      }
       showCaptureResultModal(
         blob,
         title,
         width,
         height,
-        'ブラウザの制限により自動コピーができなかったため、下のボタンからコピーまたはPNG保存ができます。'
+        invalidated
+          ? '拡張機能が更新されたため自動コピー補助は利用できません。下のボタンからPNG保存（またはコピー）をお試しください。'
+          : 'ブラウザの制限により自動コピーができなかったため、下のボタンからコピーまたはPNG保存ができます。'
       );
     }
   }
@@ -2487,6 +2599,10 @@
       const blob = await new Promise(resolve => off.toBlob(b => resolve(b), 'image/png'));
       await tryCopyBlobOrShowModal(blob, 'フレーム内の画像', w, h);
     } catch (err) {
+      if (isInvalidatedError(err)) {
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+        return;
+      }
       console.error('[ChromeDoodle] Copy framed image error:', err);
       showToast('❌ 画像のコピーに失敗しました', 'error');
     }
@@ -2572,7 +2688,11 @@
 
   async function copyFullPageScrollToClipboard(forceModal = false) {
     if (isScrollCapturing) return;
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+    if (isExtensionContextInvalidated()) {
+      showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+      return;
+    }
+    if (!isRuntimeAvailable()) {
       showToast('⚠️ 全範囲スクロール撮影は拡張機能として実行時に利用できます', 'warning');
       return;
     }
@@ -2722,8 +2842,12 @@
       const blob = await new Promise(resolve => offscreen.toBlob(b => resolve(b), 'image/png'));
       await tryCopyBlobOrShowModal(blob, 'ページ全範囲スクショ', viewW, totalH, forceModal);
     } catch (err) {
-      console.error('[ChromeDoodle] Scroll capture error:', err);
-      showToast(`❌ 全範囲撮影に失敗しました: ${err?.message || err}`, 'error');
+      if (isInvalidatedError(err)) {
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+      } else {
+        console.error('[ChromeDoodle] Scroll capture error:', err);
+        showToast(`❌ 全範囲撮影に失敗しました: ${err?.message || err}`, 'error');
+      }
     } finally {
       overrideStyle.remove();
       restoreFixed();
@@ -2800,7 +2924,7 @@
         }
         const elapsed = Date.now() - startedAt;
         // If rejected immediately (< 350ms), likely blocked by Permissions-Policy -> fallback to extension window
-        if (err.name === 'NotAllowedError' && elapsed < 350 && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        if (err.name === 'NotAllowedError' && elapsed < 350 && (isRuntimeAvailable() || isExtensionContextInvalidated())) {
           await openDesktopCapturePopup();
           return;
         }
@@ -2808,7 +2932,7 @@
           showToast('⏹️ 画面採取をキャンセルしました', 'info');
           return;
         }
-        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        if (isRuntimeAvailable() || isExtensionContextInvalidated()) {
           await openDesktopCapturePopup();
           return;
         }
@@ -2818,7 +2942,7 @@
     }
 
     // Fallback for non-HTTPS (insecure) pages via extension popup
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    if (isRuntimeAvailable() || isExtensionContextInvalidated()) {
       await openDesktopCapturePopup();
     } else {
       showToast('⚠️ この環境では Desktop / Window 採取がサポートされていません', 'warning');
@@ -2826,6 +2950,14 @@
   }
 
   async function openDesktopCapturePopup() {
+    if (isExtensionContextInvalidated()) {
+      showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+      return;
+    }
+    if (!isRuntimeAvailable()) {
+      showToast('⚠️ この環境では Desktop / Window 採取がサポートされていません', 'warning');
+      return;
+    }
     try {
       showToast('🖥️ キャプチャ用ウィンドウを開きます...', 'info');
       const res = await chrome.runtime.sendMessage({ type: 'CHROME_DOODLE_OPEN_DESKTOP_CAPTURE' });
@@ -2833,6 +2965,10 @@
         showToast(`❌ キャプチャウィンドウを開けませんでした: ${res?.error || ''}`, 'error');
       }
     } catch (err) {
+      if (isInvalidatedError(err)) {
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+        return;
+      }
       console.error('[ChromeDoodle] Open desktop capture popup failed:', err);
       showToast('❌ Desktop / Window 採取の起動に失敗しました', 'error');
     }

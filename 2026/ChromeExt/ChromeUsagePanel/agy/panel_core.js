@@ -296,8 +296,10 @@ globalThis.__UsagePanelMount = function mountAgyPanel({ root, container, scrollE
           const cx = x(t), cy = yPct(100), r = 5;
           const isRight = cx > W / 2;
           const tx = isRight ? Math.min(W - PR - 4, cx - 8) : Math.max(PL + 4, cx + 8);
-          const ty = cy - (22 + i * 18) * fScale;
-          return '<path d="M' + (cx - r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx + r).toFixed(1) + ' ' + (cy + r).toFixed(1) + 'M' + (cx + r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx - r).toFixed(1) + ' ' + (cy + r).toFixed(1) + '" stroke="' + col + '" stroke-width="2.5" fill="none"><title>' + s.shortLabel + ' 残量0%到達予測・' + nm + '（推定） ' + fmtT(t) + '</title></path>' +
+          // 🤖 AI変更: 予測ラベルを×直上のプロット上部へ移動し点線で結ぶ / 現在ラベルを最上部へ移動（AgyTools と同期）
+          const ty = PT + (28 + i * 20) * fScale;
+          const guide = '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + (ty + 3).toFixed(1) + '" y2="' + (cy - r - 2).toFixed(1) + '" stroke="' + col + '" stroke-width="1" stroke-opacity="0.5" stroke-dasharray="2 3"/>';
+          return guide + '<path d="M' + (cx - r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx + r).toFixed(1) + ' ' + (cy + r).toFixed(1) + 'M' + (cx + r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx - r).toFixed(1) + ' ' + (cy + r).toFixed(1) + '" stroke="' + col + '" stroke-width="2.5" fill="none"><title>' + s.shortLabel + ' 残量0%到達予測・' + nm + '（推定） ' + fmtT(t) + '</title></path>' +
             '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" font-size="' + fs + '" font-weight="600" text-anchor="' + (isRight ? 'end' : 'start') + '" fill="' + col + '">' + s.shortLabel + ' ' + fmtT(t) + '</text>';
         }).join('');
       }).join('') : '';
@@ -311,7 +313,7 @@ globalThis.__UsagePanelMount = function mountAgyPanel({ root, container, scrollE
           '<text x="' + (rx + (isRight ? -5 : 5)).toFixed(1) + '" y="' + yText + '" font-size="' + fs + '" text-anchor="' + (isRight ? 'end' : 'start') + '" fill="' + s.col + '">' + s.shortLabel + '更新 ' + fmtT(p.reset) + '</text>';
       }).join('');
 
-      const nowLine = '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (x(now) > W / 2 ? -5 : 5)).toFixed(1) + '" y="' + (H - PB - 6) + '" font-size="' + fs + '" text-anchor="' + (x(now) > W / 2 ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
+      const nowLine = '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (x(now) > W / 2 ? -5 : 5)).toFixed(1) + '" y="' + (PT - 2) + '" font-size="' + fs + '" text-anchor="' + (x(now) > W / 2 ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
       const plot = '<g clip-path="url(#' + clipId + ')">' + bands + linesAndDots + projLines + resetLines + nowLine + hitMarkers + '</g>';
       byId(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + c.title + '">' + clip + grid + plot + xLabels + '</svg>';
     };
