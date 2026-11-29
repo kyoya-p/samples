@@ -24,87 +24,7 @@ import kotlin.test.*
 class CoreMovementAdversarialTest {
 
     // =========================================================================
-    // 1. Core Conservation Law Invariant Tests (Property-Based / Fuzzing)
-    // =========================================================================
-
-    @Test
-    fun testCoreConservationInvariantAcrossAllLegalMovesSingleSpirit() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 3, p1ReserveSoul = 1)
-        val spirit = TestFixtures.createSpirit("fc_test_1", normalCores = 2, soulCores = 0)
-        p1.field.add(spirit)
-
-        val initialTotal = p1.reserve.total + p1.field.sumOf { it.cores.total } + p1.trash.total
-        val initialSoul = p1.reserve.soul + p1.field.sumOf { it.cores.soul } + p1.trash.soul
-
-        val legalActions = enumerateAllCoreMoves(state)
-        assertTrue(legalActions.isNotEmpty(), "Legal core move actions must be generated")
-
-        for (action in legalActions) {
-            val trial = state.snapshot()
-            val tp = trial.player1
-            val messages = mutableListOf<String>()
-
-            applyAction(trial, action, messages)
-
-            val afterTotal = tp.reserve.total + tp.field.sumOf { it.cores.total } + tp.trash.total
-            val afterSoul = tp.reserve.soul + tp.field.sumOf { it.cores.soul } + tp.trash.soul
-
-            assertEquals(
-                initialTotal,
-                afterTotal,
-                "Core conservation violated by action '${action.category}: ${action.detail}'. Expected $initialTotal but was $afterTotal"
-            )
-            assertEquals(
-                initialSoul,
-                afterSoul,
-                "Soul core conservation violated by action '${action.category}: ${action.detail}'. Expected $initialSoul but was $afterSoul"
-            )
-        }
-    }
-
-    @Test
-    fun testCoreConservationInvariantAcrossAllLegalMovesMultipleCardsWithVanishing() {
-        // Complex board: 2 spirits, 1 nexus, mix of cores
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 1, p1ReserveSoul = 0)
-        val spirit1 = TestFixtures.createSpirit("fc_spirit_1", normalCores = 1, soulCores = 1) // 2 cores (Lv1)
-        val spirit2 = TestFixtures.createSpirit("fc_spirit_2", normalCores = 1, soulCores = 0) // 1 core (Lv1, vulnerable to vanish)
-        val nexus = TestFixtures.createNexus("fc_nexus_1", normalCores = 0, soulCores = 0) // 0 cores (Lv1 nexus)
-
-        p1.field.add(spirit1)
-        p1.field.add(spirit2)
-        p1.field.add(nexus)
-
-        val initialTotal = p1.reserve.total + p1.field.sumOf { it.cores.total } + p1.trash.total
-        val initialSoul = p1.reserve.soul + p1.field.sumOf { it.cores.soul } + p1.trash.soul
-
-        val legalActions = enumerateAllCoreMoves(state)
-        assertTrue(legalActions.isNotEmpty())
-
-        var vanishingActionTested = false
-
-        for (action in legalActions) {
-            val trial = state.snapshot()
-            val tp = trial.player1
-            val messages = mutableListOf<String>()
-
-            applyAction(trial, action, messages)
-
-            val afterTotal = tp.reserve.total + tp.field.sumOf { it.cores.total } + tp.trash.total
-            val afterSoul = tp.reserve.soul + tp.field.sumOf { it.cores.soul } + tp.trash.soul
-
-            assertEquals(initialTotal, afterTotal, "Core conservation failed on action: ${action.detail}")
-            assertEquals(initialSoul, afterSoul, "Soul core conservation failed on action: ${action.detail}")
-
-            if (tp.trashCards.isNotEmpty()) {
-                vanishingActionTested = true
-            }
-        }
-
-        assertTrue(vanishingActionTested, "At least one legal action should test vanishing of spirit2")
-    }
-
-    // =========================================================================
-    // 2. Atomic Soul Core Swapping Robustness
+    // Atomic Soul Core Swapping Robustness
     // =========================================================================
 
     @Test
@@ -332,22 +252,6 @@ class CoreMovementAdversarialTest {
     }
 
     @Test
-    fun testAdversarialNegativeCoresBehavior() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 2, p1ReserveSoul = 1)
-        val spirit = TestFixtures.createSpirit("fc_1", normalCores = 2, soulCores = 0)
-        p1.field.add(spirit)
-
-        // Check whether legal action generator EVER generates negative cores
-        val legalMoves = enumerateAllCoreMoves(state)
-        for (a in legalMoves) {
-            for (m in a.moves) {
-                assertTrue(m.normal >= 0, "Generator must never produce negative normal cores")
-                assertTrue(m.soul >= 0, "Generator must never produce negative soul cores")
-            }
-        }
-    }
-
-    @Test
     fun testAdversarialMultiMoveCumulativeDeficit() {
         val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 3, p1ReserveSoul = 0)
         val s1 = TestFixtures.createSpirit("fc_1", normalCores = 1, soulCores = 0)
@@ -373,12 +277,5 @@ class CoreMovementAdversarialTest {
         assertEquals(1, p1.reserve.normal, "takeCores performs sequential deduction without transactional rollback")
         assertEquals(1, s1.cores.normal, "s1 must not receive cores")
         assertEquals(1, s2.cores.normal, "s2 must not receive cores")
-
-        // Generator security check: enumerateAllCoreMoves must NEVER produce multi-moves with the same fromId
-        val legalMoves = enumerateAllCoreMoves(state)
-        for (a in legalMoves) {
-            val fromIds = a.moves.map { it.fromId }
-            assertEquals(fromIds.size, fromIds.toSet().size, "Legal generator must never emit duplicate fromIds in a single action")
-        }
     }
 }

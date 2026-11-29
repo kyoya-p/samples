@@ -1,6 +1,5 @@
 package bstools.model
 
-import bstools.model.effects.CardScriptRegistry
 import kotlinx.serialization.Serializable
 
 /**
@@ -234,26 +233,9 @@ data class FieldCard(
         get() = maxOf(0, baseBp + bpModifier)
 
     /**
-     * 盤面 [state] に応じた動的効果（例: 『アタック中』BP+2000、他カードからのBP+1000付与など）を適用した実効BP。
+     * 盤面 [state] に応じた動的効果（例: 『アタック中』BP+2000 等、TLA+ 効果は bpModifier に直接反映）を適用した実効BP。
      */
-    fun effectiveBp(state: GameState? = null, isAttackingHypothetical: Boolean = false): Int {
-        if (state == null) return currentBp
-        var dynamicMod = CardScriptRegistry.get(cardNo)?.computeBpModifier(state, this, isAttackingHypothetical) ?: 0
-        val owner = if (state.player1.field.any { it.instanceId == this.instanceId }) state.player1
-                    else if (state.player2.field.any { it.instanceId == this.instanceId }) state.player2
-                    else state.activePlayer
-        if (owner != null) {
-            for (fc in owner.field) {
-                if (fc.instanceId != this.instanceId) {
-                    val script = CardScriptRegistry.get(fc.cardNo)
-                    if (script != null) {
-                        dynamicMod += script.computeAuraBpModifier(state, fc, this, isAttackingHypothetical)
-                    }
-                }
-            }
-        }
-        return maxOf(0, currentBp + dynamicMod)
-    }
+    fun effectiveBp(state: GameState? = null, isAttackingHypothetical: Boolean = false): Int = currentBp
 
     val level: Int get() = levelFor(lvCosts, cores.total, cores.soul, shinkai)
 

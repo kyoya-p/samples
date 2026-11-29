@@ -1253,25 +1253,56 @@
     from { transform: translate(-50%, -50%) scale(0.95); }
     to { transform: translate(-50%, -50%) scale(1.1); }
   }
-  .flash-pass-btn {
-    background: #1e293b;
-    border: 1px solid #facc15;
-    color: #fde68a;
-    border-radius: 12px;
-    padding: 2px 10px;
-    font-size: 11px;
-    font-weight: 800;
-    cursor: pointer;
-    box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+  @keyframes flash-pass-pulse {
+    from { transform: scale(0.95); }
+    to { transform: scale(1.1); }
   }
-  .flash-pass-btn:hover { background: #713f12; }
-  .flash-pass-btn.block-pass { border-color: #f87171; color: #fecaca; box-shadow: 0 0 8px rgba(248, 113, 113, 0.45); }
-  .flash-pass-btn.block-pass:hover { background: #7f1d1d; }
+  .flash-pass-btn {
+    background: rgba(250, 204, 21, 0.95);
+    color: #1e293b;
+    border: 2px solid #fff7d6;
+    border-radius: 14px;
+    padding: 3px 10px;
+    margin-right: 4px;
+    font-size: 12px;
+    font-weight: 900;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.9);
+    animation: flash-pass-pulse 0.9s ease-in-out infinite alternate;
+  }
+  .flash-pass-btn:hover {
+    animation: none;
+    transform: scale(1.06);
+    background: #fde047;
+    filter: brightness(1.06);
+  }
+  .flash-pass-btn.block-pass {
+    background: rgba(248, 113, 113, 0.95);
+    color: #1e293b;
+    border-color: #fee2e2;
+    box-shadow: 0 0 14px rgba(248, 113, 113, 0.9);
+  }
+  .flash-pass-btn.block-pass:hover {
+    background: #fca5a5;
+    filter: brightness(1.06);
+  }
   .mat-card.block-choice { outline-color: #38bdf8 !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.85) !important; }
   .flash-choice-badge.block { background: rgba(56, 189, 248, 0.95); border-color: #e0f2fe; box-shadow: 0 0 14px rgba(56, 189, 248, 0.9); font-size: 12px; }
-  /* 疲労・重疲労のカードでもマークは正立表示 */
-  .mat-card.exhausted .flash-choice-badge { transform: translate(-50%, -50%) rotate(-90deg); animation: none; }
-  .mat-card.heavy-exhausted .flash-choice-badge { transform: translate(-50%, -50%) rotate(-180deg); animation: none; }
+  /* AI: アタック宣言のマーク (ブロックと同じピル形状・脈動、色のみ赤橙) */
+  .mat-card.attack-choice { outline-color: #fb923c !important; box-shadow: 0 0 18px rgba(251, 146, 60, 0.85) !important; }
+  .flash-choice-badge.attack { background: rgba(251, 146, 60, 0.95); border-color: #ffedd5; box-shadow: 0 0 14px rgba(251, 146, 60, 0.9); font-size: 12px; }
+  /* 疲労・重疲労のカードでもマークは正立表示しつつ脈動 */
+  @keyframes flash-badge-pulse-ex90 {
+    from { transform: translate(-50%, -50%) rotate(-90deg) scale(0.95); }
+    to { transform: translate(-50%, -50%) rotate(-90deg) scale(1.1); }
+  }
+  @keyframes flash-badge-pulse-ex180 {
+    from { transform: translate(-50%, -50%) rotate(-180deg) scale(0.95); }
+    to { transform: translate(-50%, -50%) rotate(-180deg) scale(1.1); }
+  }
+  .mat-card.exhausted .flash-choice-badge { transform: translate(-50%, -50%) rotate(-90deg); animation: flash-badge-pulse-ex90 0.9s ease-in-out infinite alternate; }
+  .mat-card.heavy-exhausted .flash-choice-badge { transform: translate(-50%, -50%) rotate(-180deg); animation: flash-badge-pulse-ex180 0.9s ease-in-out infinite alternate; }
   /* AI: 必須選択の対象カード (盤面) と案内パネル */
   .mat-card.effect-choice-target {
     cursor: pointer !important;
@@ -1694,34 +1725,56 @@
     100% { transform: translate(0, 0) scale(1); }
   }
 
-  /* Flying Core Gem */
+  /* Flying Core Gem (AI: ボードのコアと同じ六角クリスタル形状で通常コア/ソウルコアを明確に区別) */
   .anim-flying-core {
     position: fixed;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
+    width: 19px;
+    height: 22px;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
     pointer-events: none;
     z-index: 10000;
-    box-shadow: 0 0 15px currentColor, inset 0 0 6px #fff;
-    transition: all 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+    transition: left 0.46s cubic-bezier(0.22, 1, 0.36, 1), top 0.46s cubic-bezier(0.22, 1, 0.36, 1), transform 0.46s ease;
   }
-  .anim-flying-core.normal {
-    background: radial-gradient(circle at 35% 35%, #e0f2fe 0%, #0284c7 60%, #0369a1 100%);
-    color: var(--core-blue);
+  .anim-flying-core::before {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: 2px;
+    right: 2px;
+    height: 8px;
+    clip-path: polygon(50% 0%, 100% 40%, 50% 100%, 0% 40%);
+    background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.85) 40%, rgba(255, 255, 255, 0) 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .anim-flying-core.normal,
+  .anim-flying-core.life {
+    background: linear-gradient(145deg, #ffffff 0%, rgba(224, 242, 254, 0.98) 15%, rgba(56, 189, 248, 0.96) 35%, rgba(2, 132, 199, 0.94) 65%, rgba(3, 105, 161, 0.96) 88%, rgba(7, 89, 133, 0.98) 100%);
+    box-shadow: inset 0 2.5px 3px rgba(255, 255, 255, 0.98), inset 1px 1px 2px rgba(255, 255, 255, 0.8), inset 0 -2px 3px rgba(0, 0, 0, 0.5);
+    filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.98)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
   }
   .anim-flying-core.soul {
-    background: radial-gradient(circle at 35% 35%, #fff1f2 0%, #e11d48 60%, #881337 100%);
-    color: var(--core-soul);
-    border: 1px solid #fbbf24;
+    background: linear-gradient(145deg, #ffffff 0%, rgba(255, 228, 230, 0.98) 15%, rgba(251, 113, 133, 0.96) 35%, rgba(225, 29, 72, 0.94) 65%, rgba(190, 18, 60, 0.96) 88%, rgba(136, 19, 55, 0.98) 100%);
+    box-shadow: inset 0 2.5px 3px rgba(255, 255, 255, 0.98), inset 1px 1px 2px rgba(255, 255, 255, 0.8), inset 0 -2px 3px rgba(0, 0, 0, 0.5);
+    filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.98)) drop-shadow(0 0 4px rgba(250, 204, 21, 0.9)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
   }
-  /* AI: ライフからリザーブへのコア移動アニメーション (ブロックしない時) */
+  .anim-flying-core.soul::after {
+    content: "";
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: #facc15;
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 6px #fde047;
+    z-index: 3;
+  }
+  /* AI: ライフからリザーブへのコア移動アニメーション (ライフは通常コアと同じ水色) */
   .anim-flying-core.life {
-    width: 22px;
-    height: 22px;
-    background: radial-gradient(circle at 35% 35%, #fff1f2 0%, #fb7185 45%, #e11d48 100%);
-    color: #fb7185;
-    border: 1.5px solid #fde047;
-    box-shadow: 0 0 18px rgba(244, 63, 94, 0.95), inset 0 0 6px #fff;
+    width: 20px;
+    height: 23px;
     transition: left 0.58s cubic-bezier(0.22, 1, 0.36, 1), top 0.58s cubic-bezier(0.22, 1, 0.36, 1), transform 0.58s ease, opacity 0.2s ease;
   }
   @keyframes life-hit-pulse {
@@ -2485,7 +2538,6 @@
   </div>
 
   <div class="btn-group">
-    <button id="btn-switch-playmat1" class="switch-mat" title="従来のテキスト重視盤面へ戻る" onclick="location.href='/' + location.search">📋 通常Playmat へ切替</button>
     <button id="btn-settings" class="secondary">⚙ 設定</button>
     <!-- AI: 盤面 JSON を直接編集して読み込む (検証・局面作成用) -->
     <button id="btn-board-edit" class="secondary" title="盤面 (GameState) の JSON を直接編集して読み込む">📝 盤面編集</button>
@@ -2816,6 +2868,7 @@ let draggedHandCard = null;
 let pendingSummon = null; // { card, group, availablePlacements, selectedPlacementIndex, selectedPaymentIndex }
 
 function selectCard(cardInfo) {
+  closeCardEffectPopover();
   selectedCard = cardInfo;
   updateInspector(cardInfo);
 
@@ -2841,6 +2894,7 @@ function selectCard(cardInfo) {
 }
 
 function clearCardSelection() {
+  closeCardEffectPopover();
   selectedCard = null;
   document.querySelectorAll(".mat-card, .mat-card-hand").forEach(el => el.classList.remove("card-selected"));
   currentActionFilter = null;
@@ -3292,8 +3346,19 @@ function groupOptionsByPlacementCores(options) {
   return Array.from(map.values()).sort((a, b) => (a.total - b.total) || (a.soul - b.soul));
 }
 
+/** AI: 選択肢のコスト表記 ("コスト🔷🔷🔶" など) の一覧 */
+function optionCostKeys(options) {
+  return (options || []).map(o => ((o.detail || "").match(/^(コスト[^,、⚠▲]+)/u) || [])[1] || "");
+}
+
 function extractGroupCostPlacementBadge(options) {
   if (!options || !options.length) return "";
+  // AI: コストが選択肢ごとに違うときは先頭1件のコストをグループ見出しにしない (各行に表示する)
+  const costKeys = new Set(optionCostKeys(options).map(k => k.replace(/[🔷🔶🔴🔮]/gu, m => m === "🔷" ? "N" : "S")));
+  if (costKeys.size > 1) {
+    options.forEach(o => { o._showCost = true; });
+    return "";
+  }
   const firstDetail = options[0].detail || "";
   const match = firstDetail.match(/^(コスト[^,、]+)(?:[,、]\s*(配置コア[^,、(]+))?/);
   if (!match) return "";
@@ -3327,20 +3392,37 @@ function formatActionOptionContent(opt, groupCategory = "", isPlacementSubgroup 
     const parts = inner.split(/[,、]/).map(s => s.trim());
     let payHtml = "";
     let placeHtml = "";
-
+    // AI: 支払元が複数 (例: "支払:#1 A:🔷, #2 B:🔷🔷, 配置:なし") でも最初の1件だけにならないよう、"配置:" が出るまでの "支払:" 以降を全て連結する
+    const payParts = [];
+    const placeParts = [];
+    let mode = "pay";
     for (const part of parts) {
       if (part.startsWith("支払:")) {
-        let pText = part.replace(/^支払:/, "").trim();
-        pText = pText.replace(/\bR\b/g, "リザーブ");
-        payHtml = `<span class="act-pay-tag"><span class="badge-pay">出</span>${formatActionText(pText)}</span>`;
+        mode = "pay";
+        payParts.push(part.replace(/^支払:/, "").trim());
       } else if (part.startsWith("配置:")) {
-        let plText = part.replace(/^配置:/, "").trim();
-        if (plText !== "なし" && plText !== "0" && !plText.includes("コアは置かない")) {
-          plText = plText.replace(/\bR:?/g, "");
-          placeHtml = `<span class="act-place-tag"><span class="badge-place">配置</span>${formatActionText(plText)}</span>`;
-        }
+        mode = "place";
+        placeParts.push(part.replace(/^配置:/, "").trim());
+      } else if (mode === "pay") {
+        payParts.push(part);
+      } else {
+        placeParts.push(part);
       }
     }
+    if (payParts.length) {
+      const pText = payParts.map(p => p.replace(/\bR\b/g, "リザーブ")).join(" + ");
+      payHtml = `<span class="act-pay-tag"><span class="badge-pay">出</span>${formatActionText(pText)}</span>`;
+    }
+    const placeReal = placeParts.filter(p => p !== "なし" && p !== "0" && !p.includes("コアは置かない"));
+    if (placeReal.length) {
+      const plText = placeReal.map(p => p.replace(/\bR:?/g, "")).join(" + ");
+      placeHtml = `<span class="act-place-tag"><span class="badge-place">配置</span>${formatActionText(plText)}</span>`;
+    }
+    // AI: グループ内でコストが選択肢ごとに違う場合 (ソウルマジック=ソウル1個 / 通常=軽減後コスト) は各行にコストを表示する
+    const costM = detail.match(/^(コスト[^,、⚠▲]+)/u);
+    const costHtml = (opt._showCost && costM)
+      ? `<span class="badge-cost">${formatActionText(costM[1].trim())}</span>` : "";
+    if (costHtml) payHtml = costHtml + payHtml;
 
     if (payHtml || placeHtml) {
       let combined = payHtml;
@@ -3558,6 +3640,7 @@ function handleHandCardDropOnField(card) {
 }
 
 function startPendingSummon(card) {
+  closeCardEffectPopover();
   closeHandPopover();
   clearCoreMoveSelection();
   updateInspector(card);
@@ -3908,6 +3991,10 @@ function returnPendingPaidCore(index) {
   if (!pendingSummon || !pendingSummon.allocatedPayDonors) return;
   if (index < 0 || index >= pendingSummon.allocatedPayDonors.length) return;
 
+  const removed = pendingSummon.allocatedPayDonors[index];
+  const fromEl = $("trash-pending-pay-enclosure") || $("p1-trash-cores");
+  const fromRect = fromEl ? fromEl.getBoundingClientRect() : null;
+
   pendingSummon.allocatedPayDonors.splice(index, 1);
 
   // もし配置ステップ(2)にいた場合は支払いに不足が生じるのでステップ1(支払)に戻す
@@ -3918,6 +4005,10 @@ function returnPendingPaidCore(index) {
 
   syncPendingSummonWithAllocatedPayment();
   render(current);
+  if (fromRect && removed) {
+    const toEl = removed.sourceId === "Reserve" ? ($("p1-reserve-gems") || $("p1-reserve-tray")) : document.querySelector(`[data-id="${removed.sourceId}"]`);
+    if (toEl) triggerCoreMoveAnimation(fromRect, toEl, removed.coreType === "soul", 1);
+  }
 }
 
 /**
@@ -3928,9 +4019,17 @@ function returnPendingPlacedCore(index) {
   if (!pendingSummon || !pendingSummon.allocatedPlaceDonors) return;
   if (index < 0 || index >= pendingSummon.allocatedPlaceDonors.length) return;
 
+  const removed = pendingSummon.allocatedPlaceDonors[index];
+  const fromEl = $("card-pending-place-enclosure");
+  const fromRect = fromEl ? fromEl.getBoundingClientRect() : null;
+
   pendingSummon.allocatedPlaceDonors.splice(index, 1);
   syncPendingSummonWithAllocatedPayment();
   render(current);
+  if (fromRect && removed) {
+    const toEl = removed.sourceId === "Reserve" ? ($("p1-reserve-gems") || $("p1-reserve-tray")) : document.querySelector(`[data-id="${removed.sourceId}"]`);
+    if (toEl) triggerCoreMoveAnimation(fromRect, toEl, removed.coreType === "soul", 1);
+  }
 }
 
 /**
@@ -4079,6 +4178,9 @@ function handlePendingSummonCardDonorClick(sourceId, clickType) {
         const seqMatch = sName.match(/#(\d+)/);
         const seq = seqMatch ? parseInt(seqMatch[1], 10) : cardObj?.seq;
 
+        const srcEl = sourceId === "Reserve" ? ($("p1-reserve-gems") || $("p1-reserve-tray")) : document.querySelector(`[data-id="${sourceId}"]`);
+        const srcRect = srcEl ? srcEl.getBoundingClientRect() : null;
+
         allocated.push({
           sourceId,
           sourceSeq: seq,
@@ -4099,6 +4201,8 @@ function handlePendingSummonCardDonorClick(sourceId, clickType) {
         }
 
         render(current);
+        const dstEl = $("trash-pending-pay-enclosure") || $("p1-trash-core-tray");
+        if (srcRect && dstEl) triggerCoreMoveAnimation(srcRect, dstEl, chosenType === "soul", 1);
         return;
       }
     } else {
@@ -4134,6 +4238,8 @@ function handlePendingSummonCardDonorClick(sourceId, clickType) {
       const sName = (sourceId === "Reserve") ? "リザーブ" : (cardObj ? `${cardObj.seq != null ? '#' + cardObj.seq + ' ' : ''}${cardObj.name}` : sourceId);
       const seqMatch = sName.match(/#(\d+)/);
       const seq = seqMatch ? parseInt(seqMatch[1], 10) : cardObj?.seq;
+      const srcEl = sourceId === "Reserve" ? ($("p1-reserve-gems") || $("p1-reserve-tray")) : document.querySelector(`[data-id="${sourceId}"]`);
+      const srcRect = srcEl ? srcEl.getBoundingClientRect() : null;
 
       allocatedPlace.push({
         sourceId,
@@ -4143,6 +4249,8 @@ function handlePendingSummonCardDonorClick(sourceId, clickType) {
       });
       syncPendingSummonWithAllocatedPayment();
       render(current);
+      const dstEl = $("card-pending-place-enclosure");
+      if (srcRect && dstEl) triggerCoreMoveAnimation(srcRect, dstEl, chosenType === "soul", 1);
       return;
     }
     return;
@@ -4677,6 +4785,10 @@ function playDeckShuffleAnimation(deckElementId) {
 async function startNewGameWithAnimation(fetchFn) {
   if ($("log-console")) $("log-console").innerHTML = "";
   autoPlayPaused = false;
+  closeCardEffectPopover();
+  closeHandPopover();
+  clearCoreMoveSelection();
+  if (pendingSummon) pendingSummon = null;
   // 1. Play deck shuffle animation on both P1 & P2 decks
   playDeckShuffleAnimation("p1-deck-pile");
   playDeckShuffleAnimation("p2-deck-pile");
@@ -4704,6 +4816,7 @@ async function startNewGameWithAnimation(fetchFn) {
   p2.hand_count = 0;
   const initialP1DeckCount = (p1.deck_count || 36) + (turn1DrawCard ? 1 : 0);
   p1.deck_count = initialP1DeckCount;
+  lastState = null;
   render(data);
 
   $("hand-instruction").innerHTML = `🎴 <b>初期手札 4枚を配布中...</b>`;
@@ -4755,24 +4868,137 @@ async function startNewGameWithAnimation(fetchFn) {
   $("hand-instruction").innerHTML = "";
 }
 
-function triggerCoreMoveAnimation(fromElement, toElement, isSoul = false) {
-  if (!fromElement || !toElement) return;
-  const fromRect = fromElement.getBoundingClientRect();
-  const toRect = toElement.getBoundingClientRect();
+// AI: 要素またはキャッシュ済み矩形からアニメーション始点・終点の矩形を解決
+function resolveCoreAnimRect(target, isSoul) {
+  if (!target) return null;
+  if (typeof target.getBoundingClientRect !== "function") {
+    return typeof target.left === "number" ? target : null;
+  }
+  const gemSel = isSoul ? ".core-gem.soul" : ".core-gem.normal";
+  const inner = target.querySelector?.(gemSel)
+    || target.querySelector?.(".core-gem-container")
+    || target.querySelector?.(".card-cores-overlay");
+  if (inner) {
+    const ir = inner.getBoundingClientRect();
+    if (ir.width > 0 && ir.height > 0) return ir;
+  }
+  return target.getBoundingClientRect();
+}
 
-  const flyer = document.createElement("div");
-  flyer.className = "anim-flying-core " + (isSoul ? "soul" : "normal");
-  flyer.style.left = `${fromRect.left + fromRect.width / 2 - 10}px`;
-  flyer.style.top = `${fromRect.top + fromRect.height / 2 - 10}px`;
-  document.body.appendChild(flyer);
-  void flyer.offsetWidth;
+// AI: ソウルコア (.soul) と通常コア (.normal) を区別し、移動個数分（最大6個まで連続）をアニメーション表示
+function triggerCoreMoveAnimation(fromTarget, toTarget, isSoul = false, count = 1, baseDelayMs = 0) {
+  const fromRect = resolveCoreAnimRect(fromTarget, isSoul);
+  const toRect = resolveCoreAnimRect(toTarget, isSoul);
+  if (!fromRect || !toRect || (!fromRect.width && !fromRect.height) || (!toRect.width && !toRect.height)) return;
 
-  requestAnimationFrame(() => {
-    flyer.style.left = `${toRect.left + toRect.width / 2 - 10}px`;
-    flyer.style.top = `${toRect.top + toRect.height / 2 - 10}px`;
-  });
+  const visualCount = Math.min(Math.max(1, count || 1), 6);
+  const startX = fromRect.left + fromRect.width / 2 - 9.5;
+  const startY = fromRect.top + fromRect.height / 2 - 11;
+  const endX = toRect.left + toRect.width / 2 - 9.5;
+  const endY = toRect.top + toRect.height / 2 - 11;
 
-  setTimeout(() => flyer.remove(), 480);
+  for (let i = 0; i < visualCount; i++) {
+    const spread = (i - (visualCount - 1) / 2) * 5;
+    const delay = baseDelayMs + i * 70;
+    const spawn = () => {
+      const flyer = document.createElement("div");
+      flyer.className = "anim-flying-core " + (isSoul ? "soul" : "normal");
+      flyer.style.left = `${startX + spread}px`;
+      flyer.style.top = `${startY}px`;
+      document.body.appendChild(flyer);
+      void flyer.offsetWidth;
+
+      requestAnimationFrame(() => {
+        flyer.style.left = `${endX + spread}px`;
+        flyer.style.top = `${endY}px`;
+      });
+
+      setTimeout(() => flyer.remove(), 500);
+    };
+    if (delay > 0) setTimeout(spawn, delay);
+    else spawn();
+  }
+}
+
+// AI: プレイヤー単位でソウルコアと通常コアの増減を独立追跡し、正しいコア種別・経路でアニメーション再生
+function animatePlayerCoreDiff(pNum, prevP, currP, lifeLost, prevFieldRects) {
+  if (!prevP || !currP) return;
+  const reserveEl = $(`p${pNum}-reserve-gems`) || $(`p${pNum}-reserve-tray`);
+  const trashEl = $(`p${pNum}-trash-cores`) || $(`p${pNum}-trash-core-tray`);
+
+  const zones = [
+    {
+      id: "Reserve",
+      prev: parseCoreString(prevP.reserve),
+      curr: parseCoreString(currP.reserve),
+      fromTarget: reserveEl,
+      toTarget: reserveEl
+    },
+    {
+      id: "Trash",
+      prev: parseCoreString(prevP.trash_cores),
+      curr: parseCoreString(currP.trash_cores),
+      fromTarget: trashEl,
+      toTarget: trashEl
+    }
+  ];
+
+  const prevMap = new Map((prevP.field || []).map(c => [c.id, c]));
+  const currMap = new Map((currP.field || []).map(c => [c.id, c]));
+  const fieldIds = new Set([...prevMap.keys(), ...currMap.keys()]);
+  for (const id of fieldIds) {
+    const pc = prevMap.get(id);
+    const cc = currMap.get(id);
+    const liveEl = document.querySelector(`#p${pNum}-field-grid [data-id="${id}"]`) || document.querySelector(`[data-id="${id}"]`);
+    zones.push({
+      id,
+      prev: pc ? parseCoreString(pc.cores) : { normal: 0, soul: 0, total: 0 },
+      curr: cc ? parseCoreString(cc.cores) : { normal: 0, soul: 0, total: 0 },
+      fromTarget: prevFieldRects.get(id) || liveEl,
+      toTarget: liveEl || prevFieldRects.get(id)
+    });
+  }
+
+  let delayStep = 0;
+
+  // 1. ソウルコアの移動 (赤クリスタル .soul として単独追跡; コア交換や混合移動でも正確に識別)
+  const soulSrc = zones.find(z => z.curr.soul < z.prev.soul);
+  const soulDst = zones.find(z => z.curr.soul > z.prev.soul);
+  if (soulSrc && soulDst) {
+    triggerCoreMoveAnimation(soulSrc.fromTarget, soulDst.toTarget, true, 1, 0);
+    delayStep = 40;
+  }
+
+  // 2. 通常コアの移動 (青クリスタル .normal として追跡; ライフ減によるリザーブ増は除外)
+  const givers = [];
+  const takers = [];
+  for (const z of zones) {
+    const currNormalAdj = (z.id === "Reserve") ? Math.max(0, z.curr.normal - (lifeLost || 0)) : z.curr.normal;
+    const delta = currNormalAdj - z.prev.normal;
+    if (delta < 0) givers.push({ zone: z, rem: -delta });
+    else if (delta > 0) takers.push({ zone: z, rem: delta });
+  }
+
+  for (const g of givers) {
+    for (const t of takers) {
+      if (g.rem <= 0) break;
+      if (t.rem <= 0) continue;
+      const k = Math.min(g.rem, t.rem);
+      triggerCoreMoveAnimation(g.zone.fromTarget, t.zone.toTarget, false, k, delayStep);
+      g.rem -= k;
+      t.rem -= k;
+      delayStep += 40;
+    }
+  }
+
+  // 3. ボイドからのコア追加 (残余増加分)
+  const voidSrc = $(`p${pNum}-count-tray`) || $(`p${pNum}-mat`);
+  for (const t of takers) {
+    if (t.rem > 0 && voidSrc) {
+      triggerCoreMoveAnimation(voidSrc, t.zone.toTarget, false, t.rem, delayStep);
+      delayStep += 40;
+    }
+  }
 }
 
 // AI: ブロックしない等でライフが減った際、ライフからリザーブへコアが移動するアニメーション
@@ -4780,9 +5006,11 @@ function triggerLifeToReserveAnimation(lifeEl, reserveEl, count = 1) {
   if (!lifeEl || !reserveEl || count <= 0) return;
   const lifeTray = lifeEl.closest(".life-tray") || lifeEl;
   const reserveTray = reserveEl.closest(".core-tray") || reserveEl;
+  const sockets = Array.from(lifeEl.querySelectorAll ? lifeEl.querySelectorAll(".life-socket.filled") : []);
   for (let i = 0; i < count; i++) {
     setTimeout(() => {
-      const fromRect = lifeEl.getBoundingClientRect();
+      const sock = sockets.length > 0 ? sockets[Math.max(0, sockets.length - 1 - i)] : null;
+      const fromRect = (sock || lifeEl).getBoundingClientRect();
       const toRect = reserveEl.getBoundingClientRect();
       if (!fromRect.width || !toRect.width) return;
 
@@ -4793,14 +5021,14 @@ function triggerLifeToReserveAnimation(lifeEl, reserveEl, count = 1) {
 
       const flyer = document.createElement("div");
       flyer.className = "anim-flying-core life";
-      flyer.style.left = `${fromRect.left + fromRect.width / 2 - 11}px`;
-      flyer.style.top = `${fromRect.top + fromRect.height / 2 - 11}px`;
+      flyer.style.left = `${fromRect.left + fromRect.width / 2 - 10}px`;
+      flyer.style.top = `${fromRect.top + fromRect.height / 2 - 11.5}px`;
       document.body.appendChild(flyer);
       void flyer.offsetWidth;
 
       requestAnimationFrame(() => {
-        flyer.style.left = `${toRect.left + toRect.width / 2 - 11}px`;
-        flyer.style.top = `${toRect.top + toRect.height / 2 - 11}px`;
+        flyer.style.left = `${toRect.left + toRect.width / 2 - 10}px`;
+        flyer.style.top = `${toRect.top + toRect.height / 2 - 11.5}px`;
       });
 
       setTimeout(() => {
@@ -4850,6 +5078,14 @@ function renderOpenedCards(openedCards, data) {
       `).join("")}
     </div>
   `;
+  // AI: オープンされたカードへのホバーでも詳細画像を切り替える
+  existing.querySelectorAll(".opened-card-item").forEach((el, idx) => {
+    const c = openedCards[idx];
+    if (!c) return;
+    el.style.cursor = "pointer";
+    el.addEventListener("mouseenter", () => updateInspector(c));
+    el.addEventListener("mouseover", () => updateInspector(c));
+  });
 }
 
 function currentViewer() {
@@ -4868,6 +5104,7 @@ async function api(path, body = null) {
 
 async function doAct(index) {
   autoPlayPaused = false;
+  closeCardEffectPopover();
   closeHandPopover();
   clearCoreMoveSelection();
   clearCardSelection();
@@ -4929,8 +5166,14 @@ function renderLifeGems(container, lifeCount) {
   }
 }
 
+let lastInspectedSig = "";
+
 function updateInspector(card) {
-  if (!card) return;
+  // AI: 空プレースホルダ (非公開手札 {}) では詳細表示を上書きしない。同一状態の連続 mouseover は再描画を省略
+  if (!card || (!card.card_no && !card.image_url && !card.name)) return;
+  const sig = `${card.id || ""}|${card.card_no || ""}|${card.image_url || ""}|${card.cores ?? ""}|${card.lv ?? ""}|${card.bp ?? ""}`;
+  if (sig === lastInspectedSig) return;
+  lastInspectedSig = sig;
   const artEl = $("inspector-art");
   const nameEl = $("inspector-name");
   const statsEl = $("inspector-stats");
@@ -5093,7 +5336,9 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
     }
   };
 
+  // AI: 自分・相手を問わずフィールドカードへのホバーで詳細画像を切り替える (SSE 再描画直後の移動も捕捉)
   cardDiv.addEventListener("mouseenter", () => updateInspector(c));
+  cardDiv.addEventListener("mouseover", () => updateInspector(c));
   return cardDiv;
 }
 
@@ -5190,6 +5435,8 @@ function snapCoreMoveCount(sel, idx) {
 }
 
 function selectOrAddCoreMove(sourceId, coreType) {
+  closeCardEffectPopover();
+  closeHandPopover();
   const info = corePlaceInfo(sourceId);
   if (!info) return;
   if (selectedCoreMoveSource && selectedCoreMoveSource.sourceId === sourceId) {
@@ -5503,8 +5750,16 @@ function renderHand(container, hand, groups, isPlayer) {
       };
 
       cardEl.addEventListener("mouseenter", () => updateInspector(c));
+      cardEl.addEventListener("mouseover", () => updateInspector(c));
     } else {
       cardEl.style.backgroundImage = `url('${CARD_BACK_URL}')`;
+      // AI: GodMode 等で相手手札のカード情報がある場合はホバーで詳細画像を切り替える (非公開視点の空オブジェクトでは発火しない)
+      if (c && (c.card_no || c.image_url)) {
+        cardEl._card = c;
+        if (c.name) cardEl.title = c.name;
+        cardEl.addEventListener("mouseenter", () => updateInspector(c));
+        cardEl.addEventListener("mouseover", () => updateInspector(c));
+      }
     }
     container.appendChild(cardEl);
   }
@@ -5680,10 +5935,31 @@ function chooseMandatoryOnCard(list, ev) {
 // AI: (手札のフラッシュマジック・フラッシュ召喚 → 仮使用/仮召喚、フィールド → 効果選択ダイアログ)
 // ================================================================
 function renderFlashChoiceMarks(data) {
-  document.querySelectorAll(".flash-choice").forEach(el => el.classList.remove("flash-choice", "block-choice"));
+  document.querySelectorAll(".flash-choice").forEach(el => el.classList.remove("flash-choice", "block-choice", "attack-choice"));
   document.querySelectorAll(".flash-choice-badge, .flash-pass-btn").forEach(el => el.remove());
   if (!data || data.winner != null || data.can_act === false || pendingSummon) return;
   const phase = data.phase || "";
+  // AI: アタック宣言 (アタック可能なスピリットに ⚔ アタック マーク。ブロックの 🛡 ブロック と同じスタイル)
+  const isAttack = phase.includes("アタック宣言") && !phase.includes("フラッシュ") && !phase.includes("ブロック宣言");
+  if (isAttack) {
+    const attackerIds = new Set();
+    for (const g of (data.groups || [])) {
+      if (g.all_forbidden) continue;
+      if (!(g.options || []).some(o => !o.forbidden && o.action_type === "ATTACK")) continue;
+      if (g.target_instance_id) attackerIds.add(g.target_instance_id);
+    }
+    for (const id of attackerIds) {
+      const el = document.querySelector(`#p1-field-grid [data-id="${id}"], #p2-field-grid [data-id="${id}"]`);
+      if (!el) continue;
+      el.classList.add("flash-choice", "attack-choice");
+      const b = document.createElement("div");
+      b.className = "flash-choice-badge attack";
+      b.textContent = "⚔ アタック";
+      b.title = "クリックしてこのスピリットでアタック";
+      el.appendChild(b);
+    }
+    return;
+  }
   // AI: フラッシュタイミングとブロック宣言は同じスタイル (選択肢のあるカードにマーク + 選択しない手を見出しのボタン)
   const isBlock = phase.includes("ブロック宣言");
   if (!phase.includes("フラッシュ") && !isBlock) return;
@@ -5820,16 +6096,20 @@ document.addEventListener("keydown", (e) => {
   }
 }, true);
 
+// AI: キャプチャ段階で外クリックを判定し、子要素の stopPropagation() や再描画による DOM 切り離しより先に確実にメニューを閉じる
 document.addEventListener("click", (e) => {
-  closeHandPopover();
-  // AI: 効果選択ダイアログの外をクリックしたら閉じる
-  if (e.target && e.target.isConnected && !(e.target.closest && e.target.closest("#card-effect-popover"))) closeCardEffectPopover();
-  // AI: コア移動パネル内の操作 (個数チップ・タブ・移動先ボタン) ではパネルを閉じない
-  // AI: パネルは操作のたびに描き直すため、クリックされた要素が既に DOM から外れている場合もパネル内の操作とみなす
-  if (!e.target || !e.target.isConnected || (e.target.closest && e.target.closest("#core-move-panel"))) return;
-  // AI: コア移動中でなければ何もしない (#hand-instruction の仮召喚 HUD などを消さない)
-  if (selectedCoreMoveSource) clearCoreMoveSelection();
-});
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if ($("active-hand-popover") && !t.closest("#active-hand-popover")) {
+    closeHandPopover();
+  }
+  if ($("card-effect-popover") && !t.closest("#card-effect-popover")) {
+    closeCardEffectPopover();
+  }
+  if (selectedCoreMoveSource && !t.closest("#core-move-panel, .core-gem, .core-gem-wrapper, #p1-reserve-tray, .mat-card")) {
+    clearCoreMoveSelection();
+  }
+}, true);
 
 function openTrashModal(playerTitle, trashCards) {
   $("trash-dialog-title").textContent = `🗑️ ${playerTitle}のトラッシュ (${trashCards.length}枚)`;
@@ -5844,6 +6124,8 @@ function openTrashModal(playerTitle, trashCards) {
       if (c.image_url) cardEl.style.backgroundImage = `url('${c.image_url}')`;
       cardEl.title = `${c.name} (${c.card_no})`;
       cardEl.onclick = () => updateInspector(c);
+      cardEl.addEventListener("mouseenter", () => updateInspector(c));
+      cardEl.addEventListener("mouseover", () => updateInspector(c));
       gallery.appendChild(cardEl);
     }
   }
@@ -5859,6 +6141,20 @@ function render(data) {
   window.isPendingBothComplete = isPendingBothComplete;
   window.confirmPendingSummon = confirmPendingSummon;
   if (!data) return;
+
+  // AI: サーバー状態が更新された際 (行動実行・ステップ遷移・SSE・Undo/Redo・盤面読込) は古いポップオーバーや移動パネルを必ず閉じる
+  if (!lastState || data !== lastState) {
+    closeCardEffectPopover();
+    closeHandPopover();
+    if (selectedCoreMoveSource) clearCoreMoveSelection();
+    if (!lastState || data.phase !== lastState.phase || data.turn !== lastState.turn || data.choosing_player !== lastState.choosing_player) {
+      selectedCard = null;
+      currentActionFilter = null;
+    }
+    if (pendingSummon && (data.winner != null || data.can_act === false || data.mandatory_selection)) {
+      pendingSummon = null;
+    }
+  }
 
   const p1 = (data.player.player_id === 1) ? data.player : data.opponent;
   const p2 = (data.player.player_id === 2) ? data.player : data.opponent;
@@ -5879,18 +6175,27 @@ function render(data) {
   $("p1-turn-badge").style.display = (data.choosing_player === 1) ? "inline-block" : "none";
   $("p1-deck-count").textContent = p1.deck_count;
   $("p1-trash-count").textContent = p1.trash_cards.length;
-  $("p1-hand-count-num").textContent = p1.hand.length;
+  $("p1-hand-count-num").textContent = (p1.hand && p1.hand.length) ? p1.hand.length : (p1.hand_count || 0);
 
+  const p1TrashPile = $("p1-trash-pile");
   if (p1.trash_cards.length > 0) {
     const topCard = p1.trash_cards[p1.trash_cards.length - 1];
     $("p1-trash-card-top").style.display = "block";
     $("p1-trash-card-top").style.backgroundImage = `url('${topCard.image_url}')`;
     $("p1-trash-empty").style.display = "none";
+    p1TrashPile._topCard = topCard;
+    p1TrashPile.title = `${topCard.name || ""} (トラッシュ ${p1.trash_cards.length}枚)`;
+    p1TrashPile.onmouseenter = () => updateInspector(topCard);
+    p1TrashPile.onmouseover = () => updateInspector(topCard);
   } else {
     $("p1-trash-card-top").style.display = "none";
     $("p1-trash-empty").style.display = "block";
+    p1TrashPile._topCard = null;
+    p1TrashPile.title = "";
+    p1TrashPile.onmouseenter = null;
+    p1TrashPile.onmouseover = null;
   }
-  $("p1-trash-pile").onclick = () => openTrashModal("プレイヤー1", p1.trash_cards);
+  p1TrashPile.onclick = () => openTrashModal("プレイヤー1", p1.trash_cards);
 
   // P1 Life & Cores
   $("p1-life-num").textContent = p1.life;
@@ -6001,6 +6306,13 @@ function render(data) {
     $("p1-trash-core-tray")?.classList.remove("has-pending-pay");
   }
 
+  // AI: 再描画で DOM が消える前に、消滅/破壊/コア交換の始点となるフィールドカードの矩形を記録
+  const prevFieldRects = new Map();
+  document.querySelectorAll("#p1-field-grid [data-id], #p2-field-grid [data-id]").forEach(el => {
+    const id = el.getAttribute("data-id");
+    if (id) prevFieldRects.set(id, el.getBoundingClientRect());
+  });
+
   // P1 Field & Hand
   const p1FieldGrid = $("p1-field-grid");
   p1FieldGrid.innerHTML = "";
@@ -6011,7 +6323,9 @@ function render(data) {
   if (pendingSummon && !pendingSummon.isMagic) {
     p1FieldGrid.appendChild(renderPendingSummonCard(pendingSummon));
   }
-  renderHand($("p1-hand-row"), p1.hand, data.groups, true);
+  const p1HasHandData = !!(p1.hand && p1.hand.length) || (p1.hand_count === 0);
+  const p1HandCards = p1HasHandData ? (p1.hand || []) : Array(p1.hand_count || 0).fill({});
+  renderHand($("p1-hand-row"), p1HandCards, data.groups, p1HasHandData);
 
   // 仮召喚HUD (支払いコスト・配置コア調整) の更新
   renderPendingSummonHUD();
@@ -6022,16 +6336,25 @@ function render(data) {
   $("p2-deck-count").textContent = p2.deck_count;
   $("p2-trash-count").textContent = p2.trash_cards.length;
 
+  const p2TrashPile = $("p2-trash-pile");
   if (p2.trash_cards.length > 0) {
     const topCard = p2.trash_cards[p2.trash_cards.length - 1];
     $("p2-trash-card-top").style.display = "block";
     $("p2-trash-card-top").style.backgroundImage = `url('${topCard.image_url}')`;
     $("p2-trash-empty").style.display = "none";
+    p2TrashPile._topCard = topCard;
+    p2TrashPile.title = `${topCard.name || ""} (トラッシュ ${p2.trash_cards.length}枚)`;
+    p2TrashPile.onmouseenter = () => updateInspector(topCard);
+    p2TrashPile.onmouseover = () => updateInspector(topCard);
   } else {
     $("p2-trash-card-top").style.display = "none";
     $("p2-trash-empty").style.display = "block";
+    p2TrashPile._topCard = null;
+    p2TrashPile.title = "";
+    p2TrashPile.onmouseenter = null;
+    p2TrashPile.onmouseover = null;
   }
-  $("p2-trash-pile").onclick = () => openTrashModal("プレイヤー2", p2.trash_cards);
+  p2TrashPile.onclick = () => openTrashModal("プレイヤー2", p2.trash_cards);
 
   // P2 Life & Cores
   $("p2-life-num").textContent = p2.life;
@@ -6072,6 +6395,15 @@ function render(data) {
   // AI: フラッシュタイミングでは、フラッシュ手番のフィールド・手札のカードに ⚡ 選択肢マークを重ねる
   renderFlashChoiceMarks(data);
 
+  // AI: SSE や自動進行による DOM 再生成時もカーソル下の自分・相手カードの詳細表示を維持・更新する
+  const hoveredCardEl = document.querySelector("#p1-field-grid .mat-card:hover, #p2-field-grid .mat-card:hover, #p1-hand-row .mat-card-hand:hover, #p2-hand-row .mat-card-hand:hover");
+  if (hoveredCardEl && hoveredCardEl._card) {
+    updateInspector(hoveredCardEl._card);
+  } else {
+    const hoveredTrashEl = document.querySelector("#p1-trash-pile:hover, #p2-trash-pile:hover");
+    if (hoveredTrashEl && hoveredTrashEl._topCard) updateInspector(hoveredTrashEl._topCard);
+  }
+
   // Undo / Redo buttons
   $("btn-undo").disabled = !data.can_undo;
   $("btn-redo").disabled = !data.can_redo;
@@ -6088,8 +6420,8 @@ function render(data) {
     consoleEl.scrollTop = 0;
   }
 
-  // Animations based on state diff
-  if (lastState) {
+  // Animations based on server state diff (skip pure client UI re-renders where data === lastState)
+  if (lastState && data !== lastState) {
     const prevP1 = (lastState.player.player_id === 1) ? lastState.player : lastState.opponent;
     const prevP2 = (lastState.player.player_id === 2) ? lastState.player : lastState.opponent;
 
@@ -6113,26 +6445,9 @@ function render(data) {
       triggerLifeToReserveAnimation($("p2-life-gems") || $("p2-life-tray"), $("p2-reserve-gems") || $("p2-reserve-tray"), p2LifeLost);
     }
 
-    // Check Core Movements
-    const prevP1Res = parseCoreString(prevP1.reserve);
-    const currP1Res = parseCoreString(p1.reserve);
-    if (currP1Res.total < prevP1Res.total) {
-      // Cores moved out from Reserve to a field card or trash
-      const targetCard = p1.field.find(c => {
-        const prevC = prevP1.field.find(pc => pc.id === c.id);
-        return prevC && parseCoreString(c.cores).total > parseCoreString(prevC.cores).total;
-      });
-      const targetEl = targetCard ? document.querySelector(`[data-id="${targetCard.id}"]`) : $("p1-trash-core-tray");
-      if (targetEl) triggerCoreMoveAnimation($("p1-reserve-tray"), targetEl, currP1Res.soul < prevP1Res.soul);
-    } else if (p1LifeLost === 0 && currP1Res.total > prevP1Res.total) {
-      // Cores moved in to Reserve
-      const srcCard = prevP1.field.find(pc => {
-        const currC = p1.field.find(c => c.id === pc.id);
-        return currC && parseCoreString(currC.cores).total < parseCoreString(pc.cores).total;
-      });
-      const srcEl = srcCard ? document.querySelector(`[data-id="${srcCard.id}"]`) : $("p1-mat");
-      if (srcEl) triggerCoreMoveAnimation(srcEl, $("p1-reserve-tray"), currP1Res.soul > prevP1Res.soul);
-    }
+    // AI: 両プレイヤーのソウルコアと通常コアを全ゾーン (Reserve / Trash / Field) 間で独立追跡してアニメーション再生
+    animatePlayerCoreDiff(1, prevP1, p1, p1LifeLost, prevFieldRects);
+    animatePlayerCoreDiff(2, prevP2, p2, p2LifeLost, prevFieldRects);
   }
 
   // Render Opened Cards Banner if any

@@ -1,22 +1,12 @@
 import bstools.model.*
-import bstools.valuerl.searchSettingsError
 import kotlinx.cinterop.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import platform.posix.*
 
 /**
- * BSToolsCla Playmat: 盤面 Web UI (web/index.html) と、それに状態を配信するサーバー。
- * BSTools の GameServer + Playmats と同じ API・画面で、評価だけを BSToolsCla の GRU 価値ネットワークに替えたもの。
- *
- *   playmat [--port 8090] [--weights f] [--weights-p1 f] [--weights-p2 f] [--actions level|all|compact|tla] [--depth N] [--width k]
- *     --actions: level (既定) = Lv単位の正規形列挙 (学習の既定と同じ) / all = すべての合法手 (終盤は件数が爆発) / compact = 圧縮列挙
- *                tla = AI: TLA+ 仕様を TLC で評価して基本ルール・カード固有効果の選択肢を列挙 (1局面約1〜2秒)
- *     --java / --tla-jar / --tla-spec: AI: tla 列挙で使う java コマンド・tla2tools.jar・仕様ディレクトリ
- *     --depth: 選択肢の評価に使うミニマックス探索の深さ (1〜4、既定1)。画面の評価設定からも変更できる
- *     --width: 探索の幅 (既定1、0=制限なし)。深さ2以上で、各局面で深く読む手を1手先読みの上位 k 手に絞る
- *
- * 既定ポートは 8090 (BSTools の 8080 / 8082 と同時に起動できるように)。
+ * AI: BS Rule Engine Server (playmat2.html + TLA+ 選択肢列挙専用)
+ *   server [--port 8090] [--java <path>] [--tla-jar <path>] [--tla-spec <dir>]
  */
 
 val jsonFormat = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
@@ -92,14 +82,6 @@ fun indexOfHeaderEnd(data: ByteArray): Int {
 private fun jsonField(body: String, field: String): String? =
     if (body.contains("\"$field\"")) body.substringAfter("\"$field\"").substringAfter(":").substringAfter("\"").substringBefore("\"").trim() else null
 
-/** 数値のフィールド (引用符あり・なしの両方を受け付ける) */
-private fun jsonInt(body: String, field: String): Int? =
-    if (body.contains("\"$field\"")) body.substringAfter("\"$field\"").substringAfter(":").trim().removePrefix("\"")
-        .takeWhile { it.isDigit() }.toIntOrNull() else null
-
-/** Playmat で指定できる探索の深さの上限 (深さ4で1手数秒〜数十秒かかるため) */
-const val MAX_DEPTH = 4
-
 @OptIn(ExperimentalForeignApi::class)
 fun runPlaymatServer(port: Int) {
     memScoped {
@@ -126,17 +108,9 @@ fun runPlaymatServer(port: Int) {
         if (listen(serverSocket, SOMAXCONN) != 0) { println("Listen failed"); closesocket(serverSocket); WSACleanup(); return }
 
         println("=== BS Rule Engine Server: http://localhost:$port/ ===")
-        println("評価: ${PlaymatEval.mode} P1=${PlaymatEval.nameP1 ?: "-"} P2=${PlaymatEval.nameP2 ?: "(P1と共有)"} 候補=${PlaymatEval.actions} 深さ=${PlaymatEval.depth} 幅=${PlaymatEval.width}")
 
         val sessions = mutableMapOf<String, GameSession>()
         fun session(id: String) = sessions.getOrPut(id) { GameSession(id) }
-        // 評価の途中経過 (評価済み数/全選択肢数) を、評価中のセッションを見ているタブへ SSE の progress イベントで送る
-        PlaymatEval.progress = { done, total ->
-            GameSession.evaluating?.let { s ->
-                val bytes = "event: progress\ndata: {\"done\":$done,\"total\":$total,\"player\":${s.state.choosingPlayerId}}\n\n".encodeToByteArray()
-                for (sock in s.subscribers.keys) sendAll(sock, bytes)
-            }
-        }
         val clientSockets = mutableListOf<SOCKET>()
         val bufSize = 65536
         val buffer = allocArray<ByteVar>(bufSize)
@@ -151,7 +125,6 @@ fun runPlaymatServer(port: Int) {
             }
             for (d in dead) { s.subscribers.remove(d); clientSockets.remove(d); closesocket(d) }
         }
-        fun broadcastAll() { for (s in sessions.values) broadcast(s) }
         fun isSubscriber(sock: SOCKET) = sessions.values.any { it.subscribers.containsKey(sock) }
 
         val readFds = alloc<fd_set>()
@@ -198,11 +171,10 @@ fun runPlaymatServer(port: Int) {
                         var statusCode = "200 OK"
                         val viewer = parseViewer(path, requestText)
                         val sid = parseSessionId(path, body)
-                        if (cleanPath != "/api/training-status") println("[HTTP] $method $cleanPath (sid=$sid)")
+                        println("[HTTP] $method $cleanPath (sid=$sid)")
 
                         when {
-                            cleanPath == "/" || cleanPath == "/index.html" -> { responseBody = loadHtmlFile("index.html"); contentType = "text/html; charset=UTF-8" }
-                            cleanPath == "/playmat2" || cleanPath == "/playmat2.html" -> { responseBody = loadHtmlFile("playmat2.html"); contentType = "text/html; charset=UTF-8" }
+                            cleanPath == "/" || cleanPath == "/playmat2" || cleanPath == "/playmat2.html" -> { responseBody = loadHtmlFile("playmat2.html"); contentType = "text/html; charset=UTF-8" }
                             cleanPath == "/favicon.ico" -> { statusCode = "204 No Content"; contentType = "" }
                             cleanPath == "/api/events" || cleanPath == "/api/subscribe" -> {
                                 keepAlive = true
@@ -224,10 +196,10 @@ fun runPlaymatServer(port: Int) {
                             st.winner != null -> msgs.add("ℹ️ ゲームは終了しています")
                             viewer != VIEWER_GOD && viewer != st.choosingPlayerId -> msgs.add("⚠️ いまはプレイヤー${st.choosingPlayerId}の選択中です")
                             // AI: 解決すべき効果が残っている・ブロック宣言/フラッシュ中は「ステップ終了」を受け付けない
-                            idx == 999 && !canSelectStepEnd(st) -> msgs.add("⚠️ いまはステップ終了を選べません (解決すべき効果があるか、ブロック/フラッシュの選択中です)")
+                            idx == 999 && !PlaymatEval.canSelectStepEndNow(st) -> msgs.add("⚠️ いまはステップ終了を選べません (解決すべき効果があるか、ブロック/フラッシュの選択中です)")
                             idx == 999 -> {
-                                // AI: listActions は評価キャッシュを使うため --actions tla 時に TLC の二重実行を防ぐ (END_STEP 込み件数)
-                                val step = replayStepOf(s, null, PlaymatEval.stepEndValue(st), PlaymatEval.listActions(st).size)
+                                // AI: listActions は評価キャッシュを使うため TLC の二重実行を防ぐ (END_STEP 込み件数)
+                                val step = replayStepOf(s, null, PlaymatEval.listActions(st).size)
                                 s.beforeChange()
                                 advanceStep(st, msgs); st.visitedPositions.add(positionHash(st))
                                 s.steps.add(step)
@@ -237,7 +209,7 @@ fun runPlaymatServer(port: Int) {
                                 val a = listed.find { it.index == idx }
                                 if (a == null) msgs.add("⚠️ 選択肢 #$idx は現在の局面では選べません")
                                 else {
-                                    val step = replayStepOf(s, a, a.eval, listed.size + 1)
+                                    val step = replayStepOf(s, a, listed.size)
                                     s.beforeChange()
                                     applyActionAndRecord(st, a, msgs)
                                     s.steps.add(step)
@@ -245,7 +217,6 @@ fun runPlaymatServer(port: Int) {
                             }
                             else -> msgs.add("⚠️ 不正なリクエストです")
                         }
-                        s.saveReplayIfFinished()
                         responseBody = jsonFormat.encodeToString(s.dto(viewer, msgs))
                         broadcast(s)
                     }
@@ -271,25 +242,10 @@ fun runPlaymatServer(port: Int) {
                         responseBody = jsonFormat.encodeToString(s.dto(viewer, listOf(msg)))
                         broadcast(s)
                     }
-                    cleanPath == "/api/replay" -> {
-                        val s = session(sid)
-                        responseBody = jsonFormat.encodeToString(ReplayFileDto(s.id, s.deck1, s.deck2, s.state.seed, s.state.winner,
-                            PlaymatEval.nameP1, PlaymatEval.nameP2 ?: PlaymatEval.nameP1, s.steps))
-                    }
-                    cleanPath == "/api/save" -> {
-                        val s = session(sid)
-                        val customFilename = jsonField(body, "filename")
-                        val (path, json) = s.saveBoardToFile(customFilename)
-                        val filename = path.substringAfterLast('/')
-                        val msg = "💾 盤面を保存しました ($filename)"
-                        responseBody = """{"status":"ok","message":"$msg","path":"$path","filename":"$filename"}"""
-                    }
                     cleanPath == "/api/load" -> {
                         val s = session(sid)
-                        val pathInBody = jsonField(body, "path")
                         val jsonInBody = if (body.contains("\"state\"")) body else if (body.startsWith("{") && body.contains("\"turn\"")) body else null
                         val ok = when {
-                            !pathInBody.isNullOrBlank() -> s.loadBoardFromFile(pathInBody)
                             !jsonInBody.isNullOrBlank() -> s.loadBoardFromJson(jsonInBody)
                             body.isNotBlank() && body.startsWith("{") -> s.loadBoardFromJson(body)
                             else -> false
@@ -305,9 +261,6 @@ fun runPlaymatServer(port: Int) {
                             responseBody = """{"status":"error","message":"盤面データの復元に失敗しました: $reason"}"""
                         }
                     }
-                    cleanPath == "/api/saved-boards" -> {
-                        responseBody = compactJson.encodeToString(listSavedBoardFiles())
-                    }
                     cleanPath == "/api/state-json" -> {
                         val s = session(sid)
                         val dto = SavedBoardDto(
@@ -320,28 +273,7 @@ fun runPlaymatServer(port: Int) {
                         )
                         responseBody = jsonFormat.encodeToString(dto)
                     }
-                    cleanPath == "/api/status" -> responseBody = """{"status":"ok","service":"BS Rule Engine Server","sessions":${sessions.size},"subscribers":${sessions.values.sumOf { it.subscribers.size }},"evalMode":"${PlaymatEval.mode}"}"""
-                    cleanPath == "/api/decks" -> responseBody = """["deck-kogyo.yaml","deck-fara.yaml","deck-rairyu.yaml"]"""
-                    cleanPath == "/api/weight-files" -> responseBody = compactJson.encodeToString(PlaymatEval.listWeightFiles())
-                    cleanPath == "/api/training-status" -> responseBody = """{"active":false}"""
-                    cleanPath == "/api/config" -> responseBody = """{"status":"ok"}"""
-                    cleanPath == "/api/eval-config" -> {
-                        if (method == "POST" && body.isNotBlank()) {
-                            val mode = (jsonField(body, "mode") ?: "").ifBlank { "GRU" }
-                            val newDepth = (jsonInt(body, "depth") ?: PlaymatEval.depth).coerceIn(1, MAX_DEPTH)
-                            val newWidth = maxOf(0, jsonInt(body, "width") ?: PlaymatEval.width)
-                            // 幅1で深さ1以外は選ぶ手が変わらず無意味なので、設定を受け付けずにエラーを返す
-                            val searchError = searchSettingsError(newDepth, newWidth)
-                            if (searchError == null) { PlaymatEval.depth = newDepth; PlaymatEval.width = newWidth }
-                            val result = searchError ?: PlaymatEval.configure(mode, jsonField(body, "weightsPathP1"), jsonField(body, "weightsPathP2"))
-                            if (result != "ok") statusCode = "400 Bad Request"
-                            responseBody = """{"status":"${if (result == "ok") "ok" else "error"}","message":"$result","evalMode":"${PlaymatEval.mode}","depth":${PlaymatEval.depth},"width":${PlaymatEval.width},"gameServerReached":true}"""
-                            broadcastAll() // 評価器は全セッション共通
-                        } else responseBody = """{"evalMode":"${PlaymatEval.mode}","depth":${PlaymatEval.depth},"width":${PlaymatEval.width},"maxDepth":$MAX_DEPTH}"""
-                    }
-                    cleanPath == "/api/actions" || cleanPath == "/api/action" ->
-                        responseBody = compactJson.encodeToString(PlaymatEval.listActions(session(sid).state))
-                    cleanPath == "/api/formats" -> responseBody = """["STANDARD","ETERNAL"]"""
+                    cleanPath == "/api/status" -> responseBody = """{"status":"ok","service":"BS Rule Engine Server","sessions":${sessions.size},"subscribers":${sessions.values.sumOf { it.subscribers.size }}}"""
                     else -> { statusCode = "404 Not Found"; responseBody = """{"error":"Not Found"}""" }
                 }
 
@@ -380,24 +312,13 @@ fun main(args: Array<String>) {
     }
     try {
         fun arg(flag: String): String? = args.indexOf(flag).let { if (it >= 0 && it + 1 < args.size) args[it + 1] else null }
-        PlaymatEval.actions = when (arg("--actions")) { "all" -> "all"; "compact" -> "compact"; "tla" -> "tla"; else -> "level" }
-        // AI: --actions tla 用の TLC 実行環境 (省略時は PATH の java / TLA2TOOLS_JAR / mise where http:tla2tools / tlaengine/spec を自動検出)
+        // AI: TLA+ 列挙で使う java コマンド・tla2tools.jar・仕様ディレクトリ
         arg("--java")?.let { bstools.tla.TlaChoiceEngine.javaCommand = it }
         arg("--tla-jar")?.let { bstools.tla.TlaChoiceEngine.jarPath = it }
         arg("--tla-spec")?.let { bstools.tla.TlaChoiceEngine.specDir = it }
-        if (PlaymatEval.actions == "tla") {
-            val jar = bstools.tla.TlaChoiceEngine.resolveJar()
-            val spec = bstools.tla.TlaChoiceEngine.resolveSpecDir()
-            println("TLA+ 列挙: jar=${jar ?: "(未検出)"} spec=${spec ?: "(未検出)"} java=${bstools.tla.TlaChoiceEngine.javaCommand}")
-        }
-        PlaymatEval.depth = (arg("--depth")?.toIntOrNull() ?: 1).coerceIn(1, MAX_DEPTH)
-        PlaymatEval.width = maxOf(0, arg("--width")?.toIntOrNull() ?: 1)
-        searchSettingsError(PlaymatEval.depth, PlaymatEval.width)?.let { println("エラー: $it"); exit(2) }
-        val both = arg("--weights")
-        val p1 = arg("--weights-p1") ?: both
-        val p2 = arg("--weights-p2") ?: both
-        val r = PlaymatEval.configure("GRU", p1, p2)
-        if (r != "ok") println("⚠️ $r (評価なしで起動します。画面の設定から重みを指定できます)")
+        val jar = bstools.tla.TlaChoiceEngine.resolveJar()
+        val spec = bstools.tla.TlaChoiceEngine.resolveSpecDir()
+        println("TLA+ 列挙: jar=${jar ?: "(未検出)"} spec=${spec ?: "(未検出)"} java=${bstools.tla.TlaChoiceEngine.javaCommand}")
         runPlaymatServer(arg("--port")?.toIntOrNull() ?: 8090)
     } catch (t: Throwable) {
         println("FATAL ERROR IN SERVER: ${t.message}")

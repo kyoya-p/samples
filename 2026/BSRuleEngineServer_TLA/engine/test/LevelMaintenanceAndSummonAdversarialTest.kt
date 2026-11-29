@@ -247,63 +247,7 @@ class LevelMaintenanceAndSummonAdversarialTest {
     }
 
     // =========================================================================
-    // 4. Overpayment Prohibition: Verify cost reduction & prohibition of excess payment
-    // =========================================================================
-
-    /**
-     * 総合ルール 2-3-3:
-     * 「カードの召喚、配置、または使用するコストを支払う際、軽減シンボルの数まで、自分のフィールドに対応する
-     *   シンボルがあればコストを軽減します。また、フィールドにある軽減シンボルを使わずにコストを過剰に払うことはできません。」
-     *
-     * Empirically verify:
-     * 1. `summonCost` enforces exact reduced cost.
-     * 2. `enumerateAllPlays` NEVER generates any action that pays more than `summonCost`.
-     * 3. For 100% of generated summon actions for a reduced card, `payFrom` core sum == `summonCost`.
-     */
-    @Test
-    fun testOverpaymentProhibitionInActionEnumeration() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 8, p1ReserveSoul = 1)
-
-        // Field has 2 Green spirits (2 Green symbols)
-        p1.field.add(TestFixtures.createSpirit("s1", normalCores = 1))
-        p1.field.add(TestFixtures.createSpirit("s2", normalCores = 1))
-
-        // 26RSD03-004 ストラレイ: cost 3, reduction [GREEN, GREEN]
-        val stralay = OFFICIAL_CARDS["26RSD03-004"]!!
-        p1.hand.add(stralay)
-
-        val reduction = reductionFor(stralay, p1)
-        assertEquals(2, reduction, "Reduction must be exactly 2")
-
-        val reducedCost = summonCost(stralay, p1)
-        assertEquals(1, reducedCost, "Reduced cost must be strictly 1 (3 - 2)")
-
-        // Enumerate all plays for this state
-        val legalPlays = enumerateAllPlays(state)
-        val stralaySummonPlays = legalPlays.filter { it.type == "SUMMON" && it.handIndex == 0 }
-
-        assertTrue(stralaySummonPlays.isNotEmpty(), "Legal summon actions must be enumerated for Stralay")
-
-        for (action in stralaySummonPlays) {
-            // Verify action.costToPay matches reducedCost
-            assertEquals(
-                reducedCost,
-                action.costToPay,
-                "action.costToPay must strictly equal reduced cost of 1, never overpay (2-3-3)"
-            )
-
-            // Verify actual cores allocated to payFrom matches costToPay
-            val actualPaid = action.payFrom.sumOf { it.normal + it.soul }
-            assertEquals(
-                reducedCost,
-                actualPaid,
-                "payFrom total ($actualPaid) must strictly equal reducedCost ($reducedCost), never overpay (2-3-3)"
-            )
-        }
-    }
-
-    // =========================================================================
-    // 5. Corner Case: Nexus resilience during multi-card vanishing
+    // 4. Corner Case: Nexus resilience during multi-card vanishing
     // =========================================================================
 
     /**
@@ -392,65 +336,5 @@ class LevelMaintenanceAndSummonAdversarialTest {
         // Residual soul core must have returned to Reserve!
         assertEquals(1, p1.reserve.soul, "Soul core must return to Reserve upon donor vanish")
         assertEquals(0, p1.trash.soul, "Soul core must NOT be in trash")
-    }
-
-    // =========================================================================
-    // 7. Invariant Fuzzing: Invariant check across 100% of enumerated summon plays
-    // =========================================================================
-
-    /**
-     * Invariant Property Test:
-     * For arbitrary board states, enumerate all legal summon/deploy actions and verify:
-     * 1. Global Core Conservation: total cores (Reserve + Field + Trash) is strictly conserved.
-     * 2. Global Soul Core Conservation: total soul core (Reserve + Field + Trash) is strictly conserved.
-     * 3. Deployed/Summoned card minimum level requirement: placed cores >= lvCosts[0].
-     * 4. No ghost cards on field: every card on field has level >= 1 (or nexus level == 1).
-     */
-    @Test
-    fun testGlobalInvariantsAcrossAllEnumeratedSummonActions() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 4, p1ReserveSoul = 1)
-        p1.field.add(TestFixtures.createSpirit("s1", normalCores = 2, soulCores = 0))
-        p1.field.add(TestFixtures.createNexus("n1", normalCores = 0, soulCores = 0))
-        p1.hand.add(OFFICIAL_CARDS["26RSD03-001"]!!) // Flatty (Spirit)
-        p1.hand.add(OFFICIAL_CARDS["26RSD03-010"]!!) // Nexus
-
-        val initialTotal = p1.reserve.total + p1.field.sumOf { it.cores.total } + p1.trash.total
-        val initialSoul = p1.reserve.soul + p1.field.sumOf { it.cores.soul } + p1.trash.soul
-
-        val legalPlays = enumerateAllPlays(state).filter { it.type == "SUMMON" }
-        assertTrue(legalPlays.isNotEmpty(), "Legal summon plays must exist")
-
-        for (action in legalPlays) {
-            val trial = state.snapshot()
-            val tp = trial.player1
-            val messages = mutableListOf<String>()
-
-            applyAction(trial, action, messages)
-
-            val afterTotal = tp.reserve.total + tp.field.sumOf { it.cores.total } + tp.trash.total
-            val afterSoul = tp.reserve.soul + tp.field.sumOf { it.cores.soul } + tp.trash.soul
-
-            // 1. Total core conservation
-            assertEquals(
-                initialTotal,
-                afterTotal,
-                "Core conservation failed for action: ${action.detail}"
-            )
-
-            // 2. Soul core conservation
-            assertEquals(
-                initialSoul,
-                afterSoul,
-                "Soul core conservation failed for action: ${action.detail}"
-            )
-
-            // 3. No Lv0 cards remaining on field
-            for (fc in tp.field) {
-                assertTrue(
-                    fc.level >= 1,
-                    "Field card '${fc.name}' has level ${fc.level} <= 0 on field after action: ${action.detail}"
-                )
-            }
-        }
     }
 }

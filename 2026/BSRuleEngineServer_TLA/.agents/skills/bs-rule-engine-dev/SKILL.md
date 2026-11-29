@@ -2,14 +2,14 @@
 name: bs-rule-engine-dev
 description: >-
   Comprehensive engineering, testing, and UI debugging runbook for the Battle Spirits
-  Rule Engine (BSRuleEngineServer). Use this skill when modifying, debugging, or verifying
+  Rule Engine (BSRuleEngineServer_TLA: Kotlin engine + TLA+ card/choice rules + playmat2.html). Use this skill when modifying, debugging, or verifying
   Battle Spirits card logic, core movement and allocation, maintaining official rules,
   running test suites, or updating the Web Playmat interface.
 ---
 
 # Battle Spirits Rule Engine & UI Development Skill
 
-This skill provides the architecture reference, official rule compliance invariants, and Web UI integration patterns for `2026/BSRuleEngineServer`.
+This skill provides the architecture reference, official rule compliance invariants, and Web UI integration patterns for `2026/BSRuleEngineServer_TLA` (🤖 2026-11-29: 旧 `2026/BSRuleEngineServer` の Kotlin `CardScript` 方式から TLA+ 単独定義へ移行済み).
 
 ---
 
@@ -58,7 +58,7 @@ This skill provides the architecture reference, official rule compliance invaria
    - If the attacker leaves the field before Battle Resolution, the battle ends after the current flash with **no life damage**.
    - Once a block is declared, no life damage even if the blocker later leaves.
    - Battle end: `バトル終了時` effects of **both** attacker and blocker trigger; `アタック中/ブロック中/このバトル中` effects expire.
-   - Destruction: turn player orders all `破壊時` effects (`CardScript.onDestroy`), then destroyed cards go to trash simultaneously. Destroyed/vanished cards pass through 待機状態; cores go to reserve.
+   - Destruction: turn player orders all `破壊時` effects (🤖 TLA+ 側の `BSCard_*.tla` トリガ。旧 `CardScript.onDestroy` は削除済み), then destroyed cards go to trash simultaneously. Destroyed/vanished cards pass through 待機状態; cores go to reserve.
 
 9. **Setup & Win/Loss (page03 / page04 / Wiki「基本ルール」)**:
    - Deck ≥40 cards, ≤3 copies per name, Standard 2026/4/1–2027/3/31: block icon `A` only.
@@ -68,8 +68,8 @@ This skill provides the architecture reference, official rule compliance invaria
    - Cost reduction is fixed before removing cores from field donors; reduction is mandatory.
 
 Known gaps vs official rules (as of 2026-11-08, 🤖 1/2/A/B/6/7/D fixed 2026-11-28): see [Core Rules Reference §2](./references/core_rules.md).
-🤖 TLA+ で選択肢を列挙する版は `2026/BSRuleEngineServer_TLA` (`--actions tla`、`tlaengine` モジュール、照合テスト `mise run test-tla`)。
-🤖 仕様は `tlaengine/spec/`: 基本ルール `BSEngineRules.tla` / カード固有ルールは **1カード1ファイル** `BSCard_<カード番号(ハイフンは_)>.tla` (共通定義 `BSCardCommon.tla`、まとめ `BSCardRules.tla`) / 合成 `BSEngineChoices.tla`。カードの `enumerate*Actions` を追加・変更したら、そのカードの `BSCard_*.tla` を作成・更新して `BSCardRules.tla` の EXTENDS と該当集合に加え、`TlaConformanceTest` に照合ケースを足す (系統名は `"sys:"+16進コード`、例 甲魚 = `sys:7532,9b5a`)。フラッシュ用スクリプトは手札・フィールドともカード番号ごとに1回だけ呼ぶ (重複列挙防止。`_TLA` 版のみ適用)。
+🤖 カード固有効果・選択肢列挙は TLA+ 単独定義 (`2026/BSRuleEngineServer_TLA`、`tlaengine` モジュール、検証 `mise run test-tla`)。旧 `rl/`、`index.html`、`CardScriptRegistry`、`LevelActions`、`CompactActions`、`Rearrange`、`tests/e2e/` は削除済 (`/` と `/playmat2` の両方が `server/web/playmat2.html` を配信)。
+🤖 仕様は `tlaengine/spec/`: 基本ルール `BSEngineRules.tla` / カード固有ルールは **1カード1ファイル** `BSCard_<カード番号(ハイフンは_)>.tla` (共通定義 `BSCardCommon.tla`、まとめ `BSCardRules.tla`) / 合成 `BSEngineChoices.tla`。カード効果は `BSCard_*.tla` に `BSCHOICE` / `BSTRIGGER` と汎用命令 (`applyTlaEffects` 用) を記述して `BSCardRules.tla` に追加し、`TlaConformanceTest` で検証する (系統名は `"sys:"+16進コード`、例 甲魚 = `sys:7532,9b5a`)。
 
 ---
 
@@ -92,7 +92,7 @@ Server endpoint: `http://localhost:8090` (Room parameter: API は `?room=<room_i
 
 ---
 
-## 3. Web UI Architecture (`server/web/playmat2.html` & `index.html`)
+## 3. Web UI Architecture (`server/web/playmat2.html`)
 
 🤖 2026-11-28 追加の UI 仕様は [UI Integration Reference](./references/ui_integration.md) §1 (コア移動パネル) / §2 (アクション一覧: 初期で閉じる・選択カードのセクションを開く・先頭1行のステップ終了系) / §9 (自動フラグ保存) / §10 (公開カード通知) / §11 (カード効果選択ダイアログ) / §12 (シンボル画像) / §13 (必須選択を盤面に) / §14 (盤面 JSON 編集) / §15 (フラッシュの ⚡ マーク・フラッシュしない / ブロック宣言の 🛡 マーク・ブロックしない / 疲労カードの余白) / §16 (カード固有の文言を UI に書かない) を参照。
 
@@ -147,28 +147,22 @@ Server endpoint: `http://localhost:8090` (Room parameter: API は `?room=<room_i
    - When the server provides `option.vanishing_card_ids` (even if empty `[]`), always trust and return it directly. Never guard with `length > 0` which falsely triggers client fallback logic.
    - In fallback calculations, explicitly exempt cards where `category === "NEXUS"` or `lv_costs[0] === 0` from vanishing.
 
-9. **Hot-Reloading Static Web Assets & Multi-Playmat Routing**:
-   - `loadHtmlFile(filename)` reads directly from disk on every request without keeping an in-memory cache, enabling immediate UI updates upon browser reload (F5) without restarting the daemon.
-   - **Playmat 1 (`index.html` at `/`)**: Dense textual analysis interface designed for deep minimax search and action validation.
-   - **Playmat 2 (`playmat2.html` at `/playmat2`)**: Graphical authentic TCG physical card playmat interface.
+9. **Hot-Reloading Static Web Assets & Playmat2 Routing**:
+   - `loadHtmlFile()` reads `server/web/playmat2.html` directly from disk on every request without keeping an in-memory cache, enabling immediate UI updates upon browser reload (F5) without restarting the daemon.
+   - **Playmat 2 (`playmat2.html` at `/` and `/playmat2`)**: Graphical authentic TCG physical card playmat interface (`index.html` deleted).
 
 ---
 
 ## 4. Verification & Testing
 
-Run the automated rule compliance test suite:
+Run the automated rule & TLA+ test suite:
 ```bash
-# In samples root or 2026/BSRuleEngineServer
+# In 2026/BSRuleEngineServer_TLA
 mise run test
+mise run test-ui-tla
 ```
-- 🤖 公式ルールマニュアル準拠の検証は `engine/test/OfficialRuleComplianceTest.kt`。TLA 版 (`2026/BSRuleEngineServer_TLA`) は `mise run test-tla` で TLC 列挙と Kotlin 列挙の照合 (`tlaengine/test/TlaConformanceTest.kt`)。
-
-E2E Playwright tests (in `2026/BSRuleEngineServer/tests/e2e`):
-```bash
-npx playwright test
-```
-- 🤖 **E2E が終了せず止まる (2026-11-28 調査)**: 原因は `%LOCALAPPDATA%\Temp` の ACL が空 (NULL DACL)。Chrome が一時プロファイルの `Default\Cache` 等にサンドボックス専用の継承 ACE を付け、子ディレクトリをユーザーが削除できず、Playwright の `browser.close()` が一時ディレクトリ削除 (`starting temporary directories cleanup`) で戻らない (`playwright_chromiumdev_profile-*` が Temp に残る)。Chrome/Chromium・Node の版、起動シェルに関係なく再現。回避: 継承 ACL が正常なディレクトリを `TEMP`/`TMP` に指定して実行 (例: `tests/e2e/.pwtmp`)。恒久対策は Temp の ACL を戻す (`icacls %LOCALAPPDATA%\Temp /reset`、要ユーザー確認)。
-- 🤖 単体スクリプト (`test_*.js`) は `headless: true` 直書きで、スクリーンショットを `~/.gemini/antigravity-cli/brain/...` に保存する。headed 実行・保存先変更は `node --import <preload.mjs>` で `chromium.launch` / `page.screenshot` を差し替えて行う (スクリプトは変更しない)。`playmat2.spec.js` も一部で同ディレクトリへ保存する。
+- 🤖 公式ルール・状態遷移テストは `engine/test/`、TLA+ カード/基本ルール検証は `tlaengine/test/TlaConformanceTest.kt`、UI モデル検査は `tlaengine/test/TlaUiModelTest.kt` (`BSPlaymatUI.tla`)。
+- 🤖 Playwright 等でブラウザ検証する場合、`%LOCALAPPDATA%\Temp` が NULL DACL のため inherited ACL が正常な `TEMP`/`TMP` ディレクトリと `executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe'` を指定し、`waitUntil: 'domcontentloaded'` を使う (SSE のため `networkidle` は使わない)。
 - 🤖 API でテスト局面を作るときのルーム指定は `?room=` (`?sid=` は API では無視され `default` に作用する)。既定ルーム `default` / `playmat2` は利用者の対局なので触らない。
 
 ### Server operation (🤖)

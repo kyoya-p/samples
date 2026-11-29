@@ -2,7 +2,6 @@
 package bstools.tla
 
 import bstools.model.*
-import bstools.model.effects.CardScriptRegistry
 import kotlinx.cinterop.*
 import platform.posix.*
 
@@ -593,24 +592,3 @@ fun enumerateTlaActions(state: GameState): List<GameAction> {
     val acts = choices.map { tlaChoiceToAction(state, it, triggers) }
     return markRepetitions(state, acts.mapIndexed { i, a -> a.copy(index = i + 1) })
 }
-
-/**
- * AI: 照合用の Kotlin エンジン列挙 (件数上限なし)。TLA+ 列挙と同じ範囲 (基本ルールの手 + カード固有効果) を返す。
- * AI: メインステップは [enumerateAllPlays] + [enumerateAllCoreMoves] + 起動型効果、それ以外は [enumerateRawActions]。
- */
-fun enumerateKotlinReferenceActions(state: GameState): List<GameAction> {
-    if (state.winner != null) return emptyList()
-    val p = state.choosingPlayer
-    if ((state.step == Step.MAIN || state.step == Step.MAIN_2) && state.pendingEffect == null &&
-        enumerateStepStartEffects(state, p, state.step) { 0 }.isEmpty()) {
-        val acts = enumerateAllPlays(state) + enumerateAllCoreMoves(state) +
-            p.field.flatMap { fc -> CardScriptRegistry.get(fc.cardNo)?.enumerateFieldActions(state, fc, p) { 0 } ?: emptyList() }
-        return acts.mapIndexed { i, a -> a.copy(index = i + 1) }
-    }
-    return markRepetitions(state, enumerateRawActions(state))
-}
-
-/** AI: 照合用の署名 (index・評価値以外の内容) */
-fun actionSignature(a: GameAction): String =
-    listOf(a.type, a.category, a.detail, a.handIndex, a.targetInstanceId, a.effectTargetId, a.costToPay,
-        a.payFrom, a.placeFrom, a.moves, a.repeatsPosition).joinToString("|")

@@ -112,13 +112,12 @@ data class WebGameStateDto(
     val evaluated_count: Long = 0L,
     val visited_count: Int = 0,
     val replay_steps: List<ReplayStepDto> = emptyList(),
-    val replay_file: String? = null,
     /** AI: 解決しなければならない選択 (未解決効果・ステップ開始時効果) が残っているか。盤面にも選択肢を出す */
     val mandatory_selection: Boolean = false,
     val pending_effect: PendingEffectDto? = null
 )
 
-/** 選択ログ1件 (画面の「選択ログ (JSON)」タブ、ゲーム終了時の保存ファイル) */
+/** 選択ログ1件 */
 @Serializable
 data class ReplayStepDto(
     val step_index: Int,
@@ -131,20 +130,6 @@ data class ReplayStepDto(
     val chosen_action_eval: Double?,
     val available_action_count: Int,
     val state_snapshot: String
-)
-
-/** 保存するリプレイファイルの中身 */
-@Serializable
-data class ReplayFileDto(
-    val session: String,
-    val deck1: String,
-    val deck2: String,
-    val seed: Long,
-    val winner: Int?,
-    val weights_p1: String?,
-    val weights_p2: String?,
-    val steps: List<ReplayStepDto>,
-    val room: String = session
 )
 
 fun coreEffectsOf(action: GameAction): List<CoreEffectDto> {
@@ -230,8 +215,7 @@ fun buildWebGameStateDto(
     viewer: Int = VIEWER_GOD,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
-    replaySteps: List<ReplayStepDto> = emptyList(),
-    replayFile: String? = null
+    replaySteps: List<ReplayStepDto> = emptyList()
 ): WebGameStateDto {
     val isGod = viewer == VIEWER_GOD
     val active = when {
@@ -244,19 +228,23 @@ fun buildWebGameStateDto(
 
     fun trashDto(p: PlayerState) = p.trashCards.mapIndexed { idx, c -> cardDto("trash_${p.playerId}_${c.cardNo}_$idx", c) }
 
-    val groups = (if (canAct) PlaymatEval.listActions(state) else emptyList())
+    val actions = if (canAct) PlaymatEval.listActions(state) else emptyList()
+    val canEnd = canAct && actions.any { it.index == 999 }
+    val mandatory = hasMandatoryPendingEffects(state) || actions.any { it.type == "STEP_START_EFFECT" }
+
+    val groups = actions
         .groupBy { it.category }
-        .map { (category, actions) ->
-            val selectable = actions.filter { !it.forbidden }
+        .map { (category, groupActions) ->
+            val selectable = groupActions.filter { !it.forbidden }
             val chooser = state.choosingPlayer
             WebActionGroupDto(
                 category = category,
-                best_eval = selectable.maxOfOrNull { it.eval } ?: actions.maxOfOrNull { it.eval } ?: 0.0,
+                best_eval = 0.0,
                 all_forbidden = selectable.isEmpty(),
-                forbidden_reason = if (selectable.isEmpty()) actions.firstOrNull()?.forbiddenReason else null,
-                options = actions.map {
+                forbidden_reason = if (selectable.isEmpty()) groupActions.firstOrNull()?.forbiddenReason else null,
+                options = groupActions.map {
                     WebActionOptionDto(
-                        index = it.index, detail = it.detail, eval = it.eval, forbidden = it.forbidden,
+                        index = it.index, detail = it.detail, eval = 0.0, forbidden = it.forbidden,
                         forbidden_reason = it.forbiddenReason, repeats_position = it.repeatsPosition,
                         core_effects = coreEffectsOf(it),
                         core_target = it.targetConfig.map { c -> CoreTargetDto(c.sourceId, c.label, c.normal, c.soul) },
@@ -265,11 +253,11 @@ fun buildWebGameStateDto(
                         effect_target_id = it.effectTargetId
                     )
                 },
-                card_no = actions.firstNotNullOfOrNull { a ->
+                card_no = groupActions.firstNotNullOfOrNull { a ->
                     a.handIndex.takeIf { it >= 0 && it < chooser.hand.size }?.let { chooser.hand[it].cardNo }
                         ?: a.targetInstanceId?.let { tid -> chooser.field.find { it.instanceId == tid }?.cardNo }
                 },
-                target_instance_id = actions.firstNotNullOfOrNull { it.targetInstanceId }
+                target_instance_id = groupActions.firstNotNullOfOrNull { it.targetInstanceId }
             )
         }
 
@@ -317,10 +305,10 @@ fun buildWebGameStateDto(
         view_mode = if (isGod) "god" else "play",
         viewer = viewer,
         can_act = canAct,
-        n_index = if (!canAct || !canSelectStepEnd(state)) null else 999,
-        eval_option_count = PlaymatEval.evaluatedOptionCount(state),
+        n_index = if (!canEnd) null else 999,
+        eval_option_count = 0,
         n_label = nLabel,
-        n_eval = if (!canSelectStepEnd(state)) null else PlaymatEval.stepEndValue(state),
+        n_eval = if (!canEnd) null else 0.0,
         can_undo = canUndo,
         can_redo = canRedo,
         winner = state.winner,
@@ -334,14 +322,13 @@ fun buildWebGameStateDto(
         evaluated_count = state.evaluatedCount,
         visited_count = state.visitedPositions.size,
         replay_steps = replaySteps,
-        replay_file = replayFile,
-        mandatory_selection = hasMandatoryPendingEffects(state),
+        mandatory_selection = mandatory,
         pending_effect = state.pendingEffect?.let { PendingEffectDto(it.cardInstanceId, it.effectType, it.description) }
     )
 }
 
 @OptIn(ExperimentalForeignApi::class)
-fun loadHtmlFile(filename: String = "index.html"): String {
+fun loadHtmlFile(filename: String = "playmat2.html"): String {
     for (p in listOf(
         "server/web/$filename",
         "web/$filename",

@@ -1,6 +1,5 @@
 package bstools.model
 
-import bstools.model.effects.CardScriptRegistry
 import kotlinx.serialization.Serializable
 
 /**
@@ -46,25 +45,6 @@ fun summonCost(card: CardData, p: PlayerState): Int = maxOf(0, card.cost - reduc
 
 /** 召喚・配置時にカード上へ置く必要があるコア数 = 最低LvのLvコスト (総合ルール 11-1-1-6) */
 fun requiredCoresOnSummon(card: CardData): Int = card.lvCosts.firstOrNull() ?: 0
-
-/**
- * 召喚・配置時にカード上へ置けるコア数の候補 (総合ルール 11-1-1-6)。
- * 「最低LvのLvコスト**以上**」なので、最初からLv2・Lv3で召喚することもできる。
- * 最低値しか列挙しないと、この合法手が選べなくなる。
- *
- * 以前はLvのしきい値(次のLvに届く枚数)だけを候補にしていたが、Lvの境目をまたがない枚数
- * (単にコアをリザーブから退避させる目的など)も総合ルール上「以上」で許される合法な手であり、
- * 選べないのはおかしいという指摘を受け、支払い分を除いて実際に賄える枚数まで**すべての枚数**
- * を候補にする (例: Lvコスト[1]のカードでもコアが余っていれば2個・3個…と置く手を選べる)。
- */
-fun placementOptions(card: CardData, cost: Int, sources: List<CoreSource>): List<Int> {
-    if (card.category == CardCategory.MAGIC) return listOf(0)
-    val minimum = requiredCoresOnSummon(card)
-    val totalAvailable = sources.sumOf { it.availNormal + it.availSoul }
-    val maxPlace = totalAvailable - cost
-    if (maxPlace < minimum) return emptyList()
-    return (minimum..maxPlace).toList()
-}
 
 /** アタック宣言できるスピリットがいるか (回復状態・Lv1以上) */
 fun hasAttackableSpirit(p: PlayerState): Boolean =
@@ -308,82 +288,8 @@ private fun PlayerState.snapshot(): PlayerState = PlayerState(
     trashCards = trashCards.toMutableList()
 )
 
-/** 各供給元から通常コアを何個取るかの組み合わせを列挙する (リザーブを多く使う順) */
-private fun distributeNormalCores(
-    sources: List<CoreSource>,
-    need: Int,
-    soulSourceId: String?,
-    limit: Int
-): List<List<Int>> {
-    val results = mutableListOf<List<Int>>()
-
-    fun walk(i: Int, remaining: Int, acc: MutableList<Int>) {
-        if (results.size >= limit) return
-        if (i == sources.size) {
-            if (remaining == 0) results.add(acc.toList())
-            return
-        }
-        val s = sources[i]
-        // 同じ供給元からソウルコアも取る場合、その分だけ取り出せる上限が減る
-        val soulTaken = if (soulSourceId == s.id) 1 else 0
-        val maxHere = minOf(s.availNormal, s.cap - soulTaken, remaining)
-        for (take in maxHere downTo 0) {
-            acc.add(take)
-            walk(i + 1, remaining - take, acc)
-            acc.removeAt(acc.size - 1)
-            if (results.size >= limit) return
-        }
-    }
-
-    walk(0, need, mutableListOf())
-    return results
-}
-
 /**
- * 1枚のカードについて、コアの供給元の組み合わせごとにプレイの選択肢を作る。
- * スピリット/ネクサスの召喚・配置 (place >= 0) とマジックの使用 (place = 0) を共通で扱う。
- */
-fun playOptions(
-    card: CardData,
-    handIdx: Int,
-    category: String,
-    actionType: String,
-    cost: Int,
-    place: Int,
-    sources: List<CoreSource>,
-    limit: Int = 50
-): List<GameAction> {
-    val options = mutableListOf<GameAction>()
-
-    // ソウルコアは各プレイヤー1個だけ。未使用 / 配置に使う / 支払いに使う の3通りを考える。
-    // ソウルコアを「どの供給元から取るか」も選択肢になる (リザーブ上でもスピリット上でもよい)。
-    data class SoulUse(val sourceId: String?, val placed: Boolean)
-
-    val soulUses = mutableListOf(SoulUse(null, false))
-    for (s in sources) {
-        if (s.availSoul <= 0) continue
-        if (place > 0) soulUses.add(SoulUse(s.id, placed = true))
-        if (cost > 0) soulUses.add(SoulUse(s.id, placed = false))
-    }
-
-    for (soul in soulUses) {
-        val soulUsed = if (soul.sourceId != null) 1 else 0
-        val normalNeeded = cost + place - soulUsed
-        if (normalNeeded < 0) continue
-
-        val placedSoul = if (soul.placed) 1 else 0
-        val placedNormal = place - placedSoul
-
-        for (dist in distributeNormalCores(sources, normalNeeded, soul.sourceId, limit - options.size)) {
-            options.add(buildPlayAction(card, handIdx, category, actionType, cost, place, sources, dist, soul.sourceId, soul.placed))
-            if (options.size >= limit) return options
-        }
-    }
-    return options
-}
-
-/**
- * AI: プレイ (召喚・配置・マジック使用) の選択肢1件を組み立てる。[playOptions] と TLA+ 列挙 (tlaengine) の共通部品。
+ * AI: プレイ (召喚・配置・マジック使用) の選択肢1件を組み立てる (TLA+ 列挙との共通部品)。
  * AI: [dist] は [sources] と同じ並びで各供給元から取る通常コア数、[soulSourceId] はソウルコアを取る供給元 (null=使わない)、
  * AI: [soulPlaced] はソウルコアを配置に回すか (false なら支払い)。
  */
@@ -462,7 +368,7 @@ fun buildPlayAction(
     )
 }
 
-/** AI: メインステップのプレイの種別 (スピリット/ネクサス/マジック) と分類名。[enumerateRawActions] と TLA+ 列挙の共通部品 */
+/** AI: メインステップのプレイの種別 (スピリット/ネクサス/マジック) と分類名 (TLA+ 列挙との共通部品) */
 fun mainPlayTypeAndCategory(state: GameState, card: CardData): Pair<String, String> {
     val prefix = if (state.step == Step.MAIN_2) "[第2メイン] " else ""
     val actionType = if (card.category == CardCategory.MAGIC) "USE_MAGIC" else "SUMMON"
@@ -487,44 +393,6 @@ fun coreIcons(normal: Int, soul: Int): String =
 
 /** 移動するコアの内訳 */
 private fun describeCores(normal: Int, soul: Int): String = coreIcons(normal, soul)
-
-/**
- * メインステップのコア移動を列挙する。
- * 自分のリザーブとフィールドのカードの間でコアを移動できる。1度に2個以上まとめて移動でき、
- * ソウルコアと通常コアを入れ替える（交換する）こともできる。
- * コアが減ってLv1のLvコストを下回るスピリットは消滅する (その旨を detail に明記する)。
- */
-private fun coreMoveOptions(p: PlayerState, sources: List<CoreSource>, limit: Int = 120): List<GameAction> {
-    val options = mutableListOf<GameAction>()
-    val destinations = listOf("Reserve") + p.field.map { it.instanceId }
-    fun labelOf(id: String) = if (id == "Reserve") "R" else p.field.first { it.instanceId == id }.displayName
-
-    for (src in sources) {
-        for (dstId in destinations) {
-            if (dstId == src.id) continue
-            val dstLabel = labelOf(dstId)
-
-            // 1個以上まとめて移動する
-            for (count in 1..src.cap) {
-                for (soul in 0..minOf(1, src.availSoul)) {
-                    val normal = count - soul
-                    if (normal < 0 || normal > src.availNormal) continue
-                    options.add(buildCoreMoveAction(src, dstId, dstLabel, normal, soul))
-                    if (options.size >= limit) return options
-                }
-            }
-
-            // ソウルコアと通常コアの交換。総数が変わらないのでLvは基本維持されるが、
-            // 《真界放》のカードにソウルコアを渡す場合だけはLvが上がる
-            val dst = sources.find { it.id == dstId }
-            if (src.availSoul > 0 && dst != null && dst.availNormal > 0) {
-                options.add(buildCoreSwapAction(src, dstId, dstLabel))
-                if (options.size >= limit) return options
-            }
-        }
-    }
-    return options
-}
 
 /** AI: 移動先の表示名 ("Reserve" は "R") */
 fun coreDestinationLabel(p: PlayerState, id: String): String =
@@ -560,43 +428,11 @@ fun buildCoreSwapAction(src: CoreSource, dstId: String, dstLabel: String): GameA
     )
 
 /**
- * すべての合法手 (件数の上限なし)。学習・自動対戦・Playmat の既定の列挙。
- * メインステップはプレイ ([enumerateAllPlays]) の全組み合わせと、コアの一括再配置 ([enumerateRearrangements]:
- * 最終配置を1手で選ぶ。個別のコア移動・交換の連続と同じ結果をすべて含む)。
- * それ以外のステップ (アタック・ブロック等) はもともとエンティティ単位なので従来の列挙と同じ。
- * index は 1 からの通し番号。同一局面に戻る手には印を付ける。
- */
-/**
- * 現在のステップ開始時に発揮する全効果を自陣カードから収集する。
- * 複数存在する場合、プレイヤーはこの中から解決順を選択する (総合ルール 8-1: 同時発揮の解決)。
- */
-fun enumerateStepStartEffects(
-    state: GameState,
-    player: PlayerState,
-    step: Step,
-    nextIndex: () -> Int
-): List<GameAction> {
-    if (state.winner != null) return emptyList()
-    val acts = mutableListOf<GameAction>()
-    for (fc in player.field) {
-        val script = CardScriptRegistry.get(fc.cardNo) ?: continue
-        acts.addAll(script.enumerateStepStartActions(state, fc, player, step, nextIndex))
-    }
-    return acts
-}
-
-/**
- * AI: 解決しなければならない効果 (未解決の対象選択・ステップ開始時効果) が残っているか。
+ * AI: 解決しなければならない効果 (未解決の対象選択) が残っているか。
  * AI: 残っている間は「ステップ終了」を選べない (強制効果を飛ばしてしまうため)。
  */
-fun hasMandatoryPendingEffects(state: GameState): Boolean {
-    if (state.winner != null) return false
-    if (state.pendingEffect != null) return true
-    if (state.step == Step.MAIN || state.step == Step.MAIN_2) {
-        return enumerateStepStartEffects(state, state.choosingPlayer, state.step) { 0 }.isNotEmpty()
-    }
-    return false
-}
+fun hasMandatoryPendingEffects(state: GameState): Boolean =
+    state.winner == null && state.pendingEffect != null
 
 /**
  * AI: 「ステップ終了」を選べるか。ブロック宣言 (BLOCK / PASS_BLOCK で進む)・フラッシュタイミング (PASS_FLASH で進む)・
@@ -607,54 +443,6 @@ fun canSelectStepEnd(state: GameState): Boolean =
         state.step != Step.BLOCK_DECLARATION &&
         state.step != Step.FLASH_TIMING &&
         !hasMandatoryPendingEffects(state)
-
-fun enumerateAllActions(state: GameState): List<GameAction> {
-    if (state.pendingEffect != null) {
-        return markRepetitions(state, enumerateRawActions(state))
-    }
-    if (state.winner == null && (state.step == Step.MAIN || state.step == Step.MAIN_2)) {
-        val stepStartActs = enumerateStepStartEffects(state, state.choosingPlayer, state.step) { 1 }
-        if (stepStartActs.isNotEmpty()) {
-            return stepStartActs.mapIndexed { i, a -> a.copy(index = i + 1) }
-        }
-        return (enumerateAllPlays(state) + enumerateRearrangements(state)).mapIndexed { i, a -> a.copy(index = i + 1) }
-    }
-    return markRepetitions(state, enumerateRawActions(state))
-}
-
-/**
- * メインステップのプレイ (召喚・配置・マジック) を件数の上限なしですべて列挙する。
- * 支払い・配置に使うコアの供給元 (リザーブ・フィールドの各カード) ごとの個数、ソウルコアの使い方
- * (使わない / 配置する / 支払う、どこから取るか)、配置するコア数 (最低Lv以上の全枚数) の全組み合わせ。
- * 通常コアはどれも同じなので、同じ供給元の内訳で「どの分を配置に回すか」だけが違う手は1つにまとめる
- * (盤面の結果が同じため)。同一局面に戻る手には印を付ける。
- */
-fun enumerateAllPlays(state: GameState): List<GameAction> {
-    if (state.winner != null || (state.step != Step.MAIN && state.step != Step.MAIN_2)) return emptyList()
-    val p = state.choosingPlayer
-    val sources = coreSources(p)
-    val acts = mutableListOf<GameAction>()
-    for (handIdx in p.hand.indices.distinctBy { p.hand[it].cardNo }) {
-        val card = p.hand[handIdx]
-        val cost = summonCost(card, p)
-        val (actionType, category) = mainPlayTypeAndCategory(state, card)
-        for (place in placementOptions(card, cost, sources)) {
-            acts.addAll(playOptions(card, handIdx, category, actionType, cost, place, sources, limit = Int.MAX_VALUE))
-        }
-    }
-    return markRepetitions(state, acts)
-}
-
-/**
- * メインステップのコア移動・交換を件数の上限なしですべて列挙する (Playmat のカード別メニュー用)。
- * 各カードについて「自身から別の場所 (リザーブ・他のカード) へ」「別の場所から自身へ」(それぞれ1個〜全部)と
- * 「別の場所とのソウルコア⇄コアの交換」がすべて含まれる。同一局面に戻る手には印を付ける。
- */
-fun enumerateAllCoreMoves(state: GameState): List<GameAction> {
-    if (state.winner != null || (state.step != Step.MAIN && state.step != Step.MAIN_2)) return emptyList()
-    val p = state.choosingPlayer
-    return markRepetitions(state, coreMoveOptions(p, coreSources(p), limit = Int.MAX_VALUE))
-}
 
 /** 供給元から取るコアをアイコンで表す。WebUI 側の parseDetailSources がこの表記を解釈する */
 private fun formatAlloc(alloc: CoreAlloc): String = coreIcons(alloc.normal, alloc.soul)
@@ -682,181 +470,7 @@ fun markRepetitions(state: GameState, actions: List<GameAction>): List<GameActio
     }
 }
 
-/**
- * 局面で選択可能なアクションをすべて列挙する (バトスピ局面選択肢列挙エンジンの本体)。
- * 召喚コストの支払いと配置コアは、リザーブと自分のフィールドのカード上のコアから選べる (総合ルール 11-1-1-5 / 11-1-1-6)。
- * 同じ局面に戻るだけの手にも印(`repeatsPosition`)を付けるが、選択は妨げない (`markRepetitions` 参照)。
- *
- * エンジンは評価値を付けない (eval=0.0)。[actionEvaluator] (価値ネットワークによる1手先読み) が
- * 設定されていれば、各選択肢の `eval` をその評価値で埋める。
- */
-fun enumerateActions(state: GameState): List<GameAction> {
-    val actions = markRepetitions(state, enumerateRawActions(state))
-    val evaluator = actionEvaluator
-    if (evaluator != null) {
-        return actions.map { a ->
-            if (a.repeatsPosition) a else a.copy(eval = evaluator(state, a))
-        }
-    }
-    state.evaluatedCount += actions.size
-    return actions
-}
-
-/**
- * 選択肢評価の差し替え口。評価器(RNN等)はエンジンに依存させず、外側のモジュールから注入する。
- * `@ThreadLocal`: 自己対戦をスレッド並列化しても他スレッドの評価器と競合させないため。
- */
-@kotlin.native.concurrent.ThreadLocal
-var actionEvaluator: ((GameState, GameAction) -> Double)? = null
-
-// AI: tlaengine (TLA+ 列挙) から参照するため public
-fun enumerateRawActions(state: GameState): List<GameAction> {
-    val acts = mutableListOf<GameAction>()
-    if (state.winner != null) return acts
-
-    val p = state.choosingPlayer
-    var idx = 1
-
-    if (state.pendingEffect != null) {
-        val pending = state.pendingEffect!!
-        val card = p.field.find { it.instanceId == pending.cardInstanceId }
-        val script = card?.let { CardScriptRegistry.get(it.cardNo) }
-        if (card != null && script != null) {
-            val pendingActs = script.enumeratePendingEffectActions(state, card, p, pending) { idx++ }
-            if (pendingActs.isNotEmpty()) {
-                return pendingActs
-            }
-        }
-        state.pendingEffect = null
-    }
-
-    if (state.step == Step.MAIN || state.step == Step.MAIN_2) {
-        val stepStartActs = enumerateStepStartEffects(state, p, state.step) { idx++ }
-        if (stepStartActs.isNotEmpty()) {
-            return stepStartActs
-        }
-
-        val sources = coreSources(p)
-
-        // 同名カードが手札に複数あってもどれをプレイしても同じ結果になるため、カード種別ごとに1度だけ列挙する
-        val distinctHand = p.hand.indices.distinctBy { p.hand[it].cardNo }
-        for (handIdx in distinctHand) {
-            val card = p.hand[handIdx]
-            val cost = summonCost(card, p)
-
-            // スピリットは「召喚」、ネクサスは「配置」、マジックは「使用」。
-            // マジックはフィールドに置かれずコアも乗らない (総合ルール 11-3-1-6)
-            val (actionType, category) = mainPlayTypeAndCategory(state, card)
-            for (place in placementOptions(card, cost, sources)) {
-                for (action in playOptions(card, handIdx, category, actionType, cost, place, sources)) {
-                    acts.add(action.copy(index = idx++))
-                }
-            }
-        }
-
-        for (action in coreMoveOptions(p, sources)) {
-            acts.add(action.copy(index = idx++))
-        }
-
-        // 盤面カードの起動型効果 (例: ネクサスやスピリットの【起動：メイン】など)
-        for (fc in p.field) {
-            val script = CardScriptRegistry.get(fc.cardNo)
-            if (script != null) {
-                acts.addAll(script.enumerateFieldActions(state, fc, p) { idx++ })
-            }
-        }
-    }
-
-    if (state.step == Step.ATTACK_DECLARATION) {
-        val opponent = state.notChoosingPlayer
-
-        for (fc in p.field) {
-            if (fc.isExhausted || fc.level <= 0 || fc.category != CardCategory.SPIRIT) continue
-
-            // カード固有アタック効果 (例: ガリザロトの疲労ブロック強制指定など) の列挙
-            val script = CardScriptRegistry.get(fc.cardNo)
-            val customAttacks = script?.enumerateAttackActions(state, fc, opponent) { idx++ }
-            if (!customAttacks.isNullOrEmpty()) {
-                acts.addAll(customAttacks)
-                continue
-            }
-
-            acts.add(buildAttackAction(state, fc).copy(index = idx++))
-        }
-    }
-
-    // AI: フラッシュ効果・マジックの列挙はフラッシュタイミングのみ。
-    // AI: ブロック宣言そのものにフラッシュは無い (公式ルールマニュアル: フラッシュはメインステップと2回のフラッシュタイミングのみ)
-    if (state.step == Step.FLASH_TIMING) {
-        val opp = state.notChoosingPlayer
-
-        // AI: 1. 手札のフラッシュマジック (CardCategory.MAGIC かつ構造化タイミング [CardData.timings] に FLASH を持つ)
-        val distinctHand = p.hand.indices.distinctBy { p.hand[it].cardNo }
-        val sources = coreSources(p)
-        for (handIdx in distinctHand) {
-            val card = p.hand[handIdx]
-            if (card.category == CardCategory.MAGIC && EffectTiming.FLASH in card.timings) {
-                val cost = summonCost(card, p)
-                val totalAvail = sources.sumOf { it.availNormal + it.availSoul }
-                if (totalAvail >= cost) {
-                    val category = flashMagicCategory(card)
-                    for (action in playOptions(card, handIdx, category, "USE_MAGIC", cost, 0, sources)) {
-                        acts.add(action.copy(index = idx++))
-                    }
-                }
-            }
-        }
-
-        // 2. カード固有スクリプトによるフラッシュ効果 (例: フラッティの手札からのフラッシュ召喚など)
-        // AI: 同名カードは同じ結果になるため手札・フィールドともカード番号ごとに1回だけ呼ぶ (重複した選択肢を作らない。TLA+ 仕様 BSCardRules と同じ)
-        for (hIdx in p.hand.indices.distinctBy { p.hand[it].cardNo }) {
-            val card = p.hand[hIdx]
-            val script = CardScriptRegistry.get(card.cardNo)
-            if (script != null) {
-                acts.addAll(script.enumerateFlashActions(state, p, opp, hIdx) { idx++ })
-            }
-        }
-        for (fc in p.field.distinctBy { it.cardNo }) {
-            val script = CardScriptRegistry.get(fc.cardNo)
-            if (script != null) {
-                acts.addAll(script.enumerateFlashActions(state, p, opp, -1) { idx++ })
-            }
-        }
-
-        // 3. アタック直後・ブロック後のフラッシュタイミングにおけるパス選択肢
-        if (state.step == Step.FLASH_TIMING) {
-            acts.add(buildPassFlashAction(state).copy(index = idx++))
-        }
-    }
-
-    // ブロック宣言はアタックされている側が行う (総合ルール 8-1-3-1)。
-    // 回復状態のスピリット1体だけがブロックでき、ブロックしない選択もできる。
-    if (state.step == Step.BLOCK_DECLARATION) {
-        val forcedBlocker = forcedBlockerOf(state)
-
-        if (forcedBlocker != null) {
-            // ガリザロト等の効果により「疲労状態でもブロックしなければならない」スピリットが存在する場合:
-            // そのスピリットによるブロックのみが合法手となり、PASS_BLOCKや他スピリットでのブロックは選べない
-            acts.add(buildBlockAction(state, forcedBlocker, forced = true).copy(index = idx++))
-        } else {
-            for (fc in p.field) {
-                if (fc.isExhausted || fc.level <= 0 || fc.category != CardCategory.SPIRIT) continue
-                acts.add(buildBlockAction(state, fc, forced = false).copy(index = idx++))
-            }
-            acts.add(buildPassBlockAction(state).copy(index = idx++))
-        }
-    }
-
-    return acts
-}
-
-/** AI: 強制ブロック (ガリザロト等) で指定された、ブロック可能なスピリット。いなければ null */
-fun forcedBlockerOf(state: GameState): FieldCard? {
-    val mustBlockId = state.mustBlockInstanceId ?: return null
-    return state.choosingPlayer.field.find { it.instanceId == mustBlockId && it.level > 0 && it.category == CardCategory.SPIRIT }
-}
-
-/** AI: アタック宣言の選択肢。[enumerateRawActions] と TLA+ 列挙の共通部品 */
+/** AI: アタック宣言の選択肢。TLA+ 列挙との共通部品 */
 fun buildAttackAction(state: GameState, fc: FieldCard): GameAction {
     // AI: 減るライフはシンボル数そのもの (シンボル0なら0。最低1にはしない / 公式ルールマニュアル「バトル解決」)
     val symbolCount = fc.symbols.size
@@ -1048,13 +662,7 @@ fun endBattle(state: GameState, messages: MutableList<String>) {
                 GameAction(0, "BATTLE_END", "", "", targetInstanceId = survivingAttacker.instanceId, tlaEffect = beCmd),
                 survivingAttacker.instanceId, survivingAttacker.cardNo, survivingAttacker.name, messages
             )
-        } else {
-            CardScriptRegistry.get(survivingAttacker.cardNo)?.onBattleEnd(state, survivingAttacker, attackerOwner, messages)
         }
-    }
-    val survivingBlocker = state.blockingCardId?.let { id -> blockerOwner.field.find { it.instanceId == id } }
-    if (survivingBlocker != null) {
-        CardScriptRegistry.get(survivingBlocker.cardNo)?.onBattleEnd(state, survivingBlocker, blockerOwner, messages)
     }
 
     state.attackingCardId = null
@@ -1194,9 +802,6 @@ fun destroySpirit(state: GameState, owner: PlayerState, fc: FieldCard, messages:
  * AI: その後すべてをまとめてトラッシュへ置く。消滅 ([resolveVanish]) は破壊ではないため、ここを通らない。
  */
 fun destroySpirits(state: GameState, targets: List<Pair<PlayerState, FieldCard>>, messages: MutableList<String>) {
-    for ((owner, fc) in targets) {
-        CardScriptRegistry.get(fc.cardNo)?.onDestroy(state, fc, owner, false, messages)
-    }
     for ((owner, fc) in targets) {
         if (fc.cores.total > 0) {
             owner.reserve.add(fc.cores.normal, fc.cores.soul)
@@ -1424,17 +1029,8 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
             resolveVanish(p, messages)
 
             // 召喚時効果の解決 (総合ルール 11-1-1-8: 召喚完了後に召喚時効果が発揮)
-            if (newFieldCard.level >= 1 && p.field.any { it.instanceId == newFieldCard.instanceId }) {
-                if (action.tlaEffect != null) {
-                    applyTlaEffects(state, p, action, newFieldCard.instanceId, newFieldCard.cardNo, newFieldCard.name, messages)
-                } else {
-                    CardScriptRegistry.get(newFieldCard.cardNo)?.onSummon(state, newFieldCard, p, messages)
-                }
-            }
-
-            // フラッシュ効果フックの解決
-            if (action.type == "FLASH_SUMMON") {
-                CardScriptRegistry.get(card.cardNo)?.onFlash(state, p, action, messages)
+            if (newFieldCard.level >= 1 && p.field.any { it.instanceId == newFieldCard.instanceId } && action.tlaEffect != null) {
+                applyTlaEffects(state, p, action, newFieldCard.instanceId, newFieldCard.cardNo, newFieldCard.name, messages)
             }
 
             if (state.step == Step.FLASH_TIMING) {
@@ -1514,11 +1110,9 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
             messages.add("🗡️ 「${attacker.name}」がアタック宣言 (BP${attacker.effectiveBp(state)})")
             messages.add("⚡ フラッシュタイミング開始: 防御側（プレイヤー${state.opponentPlayer.playerId}）から優先権")
 
-            // カード固有アタック時効果の解決 (TLA+ 汎用命令または CardScript)
+            // カード固有アタック時効果の解決 (TLA+ 汎用命令)
             if (action.tlaEffect != null) {
                 applyTlaEffects(state, p, action, attacker.instanceId, attacker.cardNo, attacker.name, messages)
-            } else {
-                CardScriptRegistry.get(attacker.cardNo)?.onAttack(state, attacker, action, messages)
             }
         }
 
@@ -1537,19 +1131,13 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
             val card = p.field.find { it.instanceId == action.targetInstanceId } ?: return
             if (action.tlaEffect != null) {
                 applyTlaEffects(state, p, action, card.instanceId, card.cardNo, card.name, messages)
-            } else {
-                CardScriptRegistry.get(card.cardNo)?.onFieldAction(state, card, p, action, messages)
             }
         }
 
         "FLASH_EFFECT" -> {
             val card = p.field.find { it.instanceId == action.targetInstanceId }
-            if (card != null) {
-                if (action.tlaEffect != null) {
-                    applyTlaEffects(state, p, action, card.instanceId, card.cardNo, card.name, messages)
-                } else {
-                    CardScriptRegistry.get(card.cardNo)?.onFlash(state, p, action, messages)
-                }
+            if (card != null && action.tlaEffect != null) {
+                applyTlaEffects(state, p, action, card.instanceId, card.cardNo, card.name, messages)
             }
             if (state.step == Step.FLASH_TIMING) {
                 state.flashPassCount = 0
@@ -1563,23 +1151,15 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
             val card = p.field.find { it.instanceId == action.targetInstanceId } ?: return
             if (action.tlaEffect != null) {
                 applyTlaEffects(state, p, action, card.instanceId, card.cardNo, card.name, messages)
-            } else {
-                CardScriptRegistry.get(card.cardNo)?.onStepStartAction(state, card, p, action, messages)
             }
         }
 
         "RESOLVE_PENDING_EFFECT" -> {
             val pending = state.pendingEffect
             state.pendingEffect = null
-            if (pending != null) {
-                if (action.tlaEffect != null) {
-                    val card = p.field.find { it.instanceId == pending.cardInstanceId }
-                    applyTlaEffects(state, p, action, pending.cardInstanceId, card?.cardNo ?: pending.cardNo, card?.name, messages)
-                } else {
-                    val card = p.field.find { it.instanceId == pending.cardInstanceId } ?: return
-                    val script = CardScriptRegistry.get(card.cardNo)
-                    script?.onResolvePendingEffect(state, card, p, action, messages)
-                }
+            if (pending != null && action.tlaEffect != null) {
+                val card = p.field.find { it.instanceId == pending.cardInstanceId }
+                applyTlaEffects(state, p, action, pending.cardInstanceId, card?.cardNo ?: pending.cardNo, card?.name, messages)
             }
         }
 
@@ -1593,8 +1173,6 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
             // ブロック時効果の解決 (総合ルール 8-1-3-2)
             if (action.tlaEffect != null) {
                 applyTlaEffects(state, p, action, blocker.instanceId, blocker.cardNo, blocker.name, messages)
-            } else {
-                CardScriptRegistry.get(blocker.cardNo)?.onBlock(state, blocker, action, messages)
             }
 
             // ブロック後フラッシュタイミングへ移行 (総合ルール 8-1-4-1: 防御側から優先権)

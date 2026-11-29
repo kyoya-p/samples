@@ -1,0 +1,13 @@
+# TLA+ / TLC
+/states/
+/out.txt
+
+# Kotlin Toolchain / Amper
+/build/
+/.kotlin/
+/.idea/
+*.log
+
+# mise
+mise.local.toml
+mise.*.local.toml

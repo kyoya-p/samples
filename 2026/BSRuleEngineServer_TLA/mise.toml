@@ -6,7 +6,7 @@ java = "latest"
 
 # ビルド実行ファイルは build/ (Debug) または build-release/ (Release) 配下に出力
 [tasks.build]
-description = "Build all modules (engine, rl, tlaengine, server) in debug mode"
+description = "Build all modules (engine, tlaengine, server) in debug mode"
 run = '.\kotlin.bat build'
 
 [tasks.test]
@@ -32,14 +32,10 @@ run = '.\kotlin.bat build -m server -v release --build-dir {{usage.dir}}'
 description = "Start BS Rule Engine Server (default port: 8090, 選択肢は TLA+ で列挙)"
 usage = '''
 flag "--port <n>" default="8090" help="Port number"
-flag "--weights <file>" help="Weights file for both players"
-flag "--depth <n>" default="1" help="Minimax search depth (1..4)"
-flag "--width <k>" default="1" help="Minimax search width (1=best move only, 0=unlimited)"
-flag "--actions <type>" default="tla" help="Action enumeration strategy: tla (default, TLA+/TLC), level, compact, all"
 arg "[rest]..." var=#true help="Extra CLI arguments"
 '''
 # AI: mise は Windows で run を cmd で実行し複数行を & で連結するため、PowerShell の複数行スクリプトは構文エラーになる。cmd の1行で記述
-run = '''if exist build-release\tasks\_server_linkMingwX64Release\server.exe (build-release\tasks\_server_linkMingwX64Release\server.exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %}) else (build\tasks\_server_linkMingwX64Debug\server.exe --port {{usage.port}} --depth {{usage.depth}} --width {{usage.width}} --actions {{usage.actions}} {% if usage.weights %}--weights {{usage.weights}}{% endif %} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %})'''
+run = '''if exist build-release\tasks\_server_linkMingwX64Release\server.exe (build-release\tasks\_server_linkMingwX64Release\server.exe --port {{usage.port}} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %}) else (build\tasks\_server_linkMingwX64Debug\server.exe --port {{usage.port}} {% if usage.rest %}{{usage.rest | join(sep=' ')}}{% endif %})'''
 
 [tasks."server-dev"]
 description = "Build and run server directly in debug mode"

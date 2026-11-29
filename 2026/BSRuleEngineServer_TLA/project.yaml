@@ -1,6 +1,5 @@
 modules:
   - engine
-  - rl
   - server
   # AI: TLA+ (TLC) による選択肢列挙モジュール
   - tlaengine

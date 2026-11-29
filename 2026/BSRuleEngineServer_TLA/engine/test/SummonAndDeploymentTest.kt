@@ -326,42 +326,6 @@ class SummonAndDeploymentTest {
     }
 
     /**
-     * 総合ルール 11-1-1-6:
-     * 「最低LvのLvコスト以上のコアを置く」
-     * placementOptions は最低Lvコストから余剰コアに応じた複数選択肢を列挙する。
-     */
-    @Test
-    fun testPlacementOptionsGeneratesMultiLevelChoices() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 6, p1ReserveSoul = 0)
-        val spiritCard = OFFICIAL_CARDS["26RSD03-001"]!! // lvCosts: [1, 3]
-        val sources = coreSources(p1)
-
-        val options = placementOptions(spiritCard, cost = 2, sources = sources)
-        // Total available = 6. Cost = 2. Remaining = 4.
-        // Required on summon = 1.
-        // Allowed placements = 1..4
-        assertEquals(listOf(1, 2, 3, 4), options)
-    }
-
-    /**
-     * カードの最高Lv維持コストに関係なく、利用可能な全コア数まで無制限に配置コアを選択できる。
-     */
-    @Test
-    fun testLevelPlaysPlacementNotCappedByMaxLvCost() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 6, p1ReserveSoul = 0)
-        state.step = Step.MAIN
-        val spiritCard = OFFICIAL_CARDS["26RSD03-001"]!! // フラッティ: lvCosts=[1, 3] (maxCost=3)
-        p1.hand.add(spiritCard)
-
-        val acts = enumerateLevelActions(state)
-        val summonActs = acts.filter { it.type == "SUMMON" && it.handIndex == 0 }
-
-        // リザーブ6個、コスト2支払い後残り4個すべて置く手 (配置コア=4) が含まれていること
-        val placedCores = summonActs.map { it.placeFrom.sumOf { p -> p.normal + p.soul } }.distinct().sorted()
-        assertEquals(listOf(1, 2, 3, 4), placedCores)
-    }
-
-    /**
      * 総合ルール 11-1-1:
      * コアが不足している場合、召喚は実行されず局面は変化しない。
      */
@@ -391,38 +355,5 @@ class SummonAndDeploymentTest {
         assertEquals(0, p1.trash.normal)
         assertTrue(p1.field.isEmpty())
         assertTrue(messages.any { it.contains("コアが不足") })
-    }
-
-    /**
-     * 総合ルール 10-2-2-10:
-     * 複数のスピリットが場に存在する場合、各スピリットを消滅させて召喚する選択肢が
-     * distinctBy で誤って単一にまとめられることなく複数列挙される。
-     */
-    @Test
-    fun testLevelPlaysPreservesVanishingOptionsAcrossMultipleSpirits() {
-        val (state, p1) = TestFixtures.createTestState(p1ReserveNormal = 0, p1ReserveSoul = 0, step = Step.MAIN_2)
-        // Spirit A (1 soul core)
-        val spiritA = TestFixtures.createSpirit("fc_spirit_a", normalCores = 0, soulCores = 1)
-        // Spirit B (2 normal cores)
-        val spiritB = TestFixtures.createSpirit("fc_spirit_b", normalCores = 2, soulCores = 0)
-        // Spirit C (3 normal cores)
-        val spiritC = TestFixtures.createSpirit("fc_spirit_c", normalCores = 3, soulCores = 0)
-        p1.field.addAll(listOf(spiritA, spiritB, spiritC))
-
-        // 26RSD03-001 フラッティ (cost = 2, lvCosts = [1, 3])
-        val card = OFFICIAL_CARDS["26RSD03-001"]!!
-        p1.hand.add(card)
-
-        val actions = enumerateLevelActions(state)
-        val summonActions = actions.filter { it.type == "SUMMON" }
-
-        // Must have multiple distinct summon actions (e.g. paying/placing from spirit B, from spirit C, etc.)
-        assertTrue(summonActions.size > 1, "Must enumerate multiple distinct summon actions when multiple spirits can be vanished/used: got ${summonActions.size}")
-
-        // Ensure different vanishing targets exist among the summon actions
-        val vanishingNotations = summonActions.mapNotNull {
-            Regex("⚠️(.*?消滅)").find(it.detail)?.groupValues?.get(1)
-        }
-        assertTrue(vanishingNotations.isNotEmpty(), "Must have vanishing notations in summon actions")
     }
 }

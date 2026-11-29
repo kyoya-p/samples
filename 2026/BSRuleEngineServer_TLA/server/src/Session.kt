@@ -29,7 +29,6 @@ class GameSession(val id: String) {
     private val undoStack = ArrayDeque<Pair<GameState, Int>>() // 局面と、その時点の選択ログ件数
     private val redoStack = ArrayDeque<Pair<GameState, List<ReplayStepDto>>>()
     val steps = mutableListOf<ReplayStepDto>()
-    var replayFile: String? = null
     /** SSE 購読中のソケット → 視点 */
     val subscribers = mutableMapOf<SOCKET, Int>()
 
@@ -39,7 +38,7 @@ class GameSession(val id: String) {
     fun reset(d1: String, d2: String, seed: Long, format: GameFormat) {
         deck1 = d1; deck2 = d2
         state = newGame(d1, d2, seed, format)
-        undoStack.clear(); redoStack.clear(); steps.clear(); replayFile = null
+        undoStack.clear(); redoStack.clear(); steps.clear()
     }
 
     /** 手を指す直前に呼ぶ: 戻る用に局面を保存し、進む用の履歴は捨てる */
@@ -54,7 +53,6 @@ class GameSession(val id: String) {
         redoStack.addLast(state to steps.drop(stepCount))
         while (steps.size > stepCount) steps.removeAt(steps.size - 1)
         state = prev
-        replayFile = null
         return true
     }
 
@@ -66,81 +64,25 @@ class GameSession(val id: String) {
         return true
     }
 
-    fun dto(viewer: Int, messages: List<String> = emptyList()): WebGameStateDto {
-        evaluating = this
-        try {
-            return buildWebGameStateDto(
-                state, session = id, extraMessages = messages, viewer = viewer, canUndo = canUndo, canRedo = canRedo,
-                replaySteps = steps.takeLast(100), replayFile = replayFile
-            )
-        } finally {
-            evaluating = null
-        }
-    }
-
-    /**
-     * ゲームが終わったら選択ログを temp/<デッキ1>-<デッキ2>.YYMMDD-HHMMSS.<セッション>.json に保存する (1回だけ)。
-     * 秒とセッションIDを含めるので、同じ分に終わった別のゲームのログを上書きしない。
-     */
-    @OptIn(ExperimentalForeignApi::class)
-    fun saveReplayIfFinished() {
-        if (state.winner == null || replayFile != null) return
-        mkdir("temp")
-        val name = "temp/${deck1.substringBeforeLast('.')}-${deck2.substringBeforeLast('.')}.${timestamp()}.$id.json"
-        val body = jsonFormat.encodeToString(ReplayFileDto(id, deck1, deck2, state.seed, state.winner,
-            PlaymatEval.nameP1, PlaymatEval.nameP2 ?: PlaymatEval.nameP1, steps))
-        val f = fopen(name, "wb") ?: return
-        val bytes = body.encodeToByteArray()
-        bytes.usePinned { fwrite(it.addressOf(0), 1u, bytes.size.convert(), f) }
-        fclose(f)
-        replayFile = "./$name"
-    }
-
-    /**
-     * 現在の盤面 (GameState) を temp/board-<deck1>-<deck2>.<timestamp>.<id>.json に保存する。
-     * @return 保存したファイルパスと JSON 文字列
-     */
-    @OptIn(ExperimentalForeignApi::class)
-    fun saveBoardToFile(customFilename: String? = null): Pair<String, String> {
-        mkdir("temp")
-        val filename = if (!customFilename.isNullOrBlank()) {
-            val safe = customFilename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            if (safe.endsWith(".json")) safe else "$safe.json"
-        } else {
-            "board-${deck1.substringBeforeLast('.')}-${deck2.substringBeforeLast('.')}.${timestamp()}.$id.json"
-        }
-        val path = "temp/$filename"
-        val dto = SavedBoardDto(
-            version = 1,
-            session = id,
-            deck1 = deck1,
-            deck2 = deck2,
-            savedAt = timestamp(),
-            state = state
+    fun dto(viewer: Int, messages: List<String> = emptyList()): WebGameStateDto =
+        buildWebGameStateDto(
+            state, session = id, extraMessages = messages, viewer = viewer, canUndo = canUndo, canRedo = canRedo,
+            replaySteps = steps.takeLast(100)
         )
-        val json = jsonFormat.encodeToString(dto)
-        val f = fopen(path, "wb")
-        if (f != null) {
-            val bytes = json.encodeToByteArray()
-            bytes.usePinned { fwrite(it.addressOf(0), 1u, bytes.size.convert(), f) }
-            fclose(f)
-        }
-        return Pair(path, json)
-    }
+
+    /** AI: 直近の盤面読み込み失敗の理由 (JSON パースエラー等)。API のエラーメッセージに含める */
+    var lastLoadError: String? = null
 
     /**
      * JSON文字列から GameState を復元する。
      * SavedBoardDto または GameState 直接のどちらの形式にも対応する。
      */
-    /** AI: 直近の盤面読み込み失敗の理由 (JSON パースエラー等)。API のエラーメッセージに含める */
-    var lastLoadError: String? = null
-
     fun loadBoardFromJson(jsonStr: String): Boolean {
         lastLoadError = null
         val loadedState = try {
             val dto = laxJson.decodeFromString<SavedBoardDto>(jsonStr)
-            dto.deck1?.let { if (it.isNotBlank()) deck1 = it }
-            dto.deck2?.let { if (it.isNotBlank()) deck2 = it }
+            dto.deck1.let { if (it.isNotBlank()) deck1 = it }
+            dto.deck2.let { if (it.isNotBlank()) deck2 = it }
             dto.state
         } catch (_: Exception) {
             try {
@@ -155,34 +97,11 @@ class GameSession(val id: String) {
         beforeChange()
         state = loadedState
         state.visitedPositions.add(positionHash(state))
-        replayFile = null
         return true
-    }
-
-    /**
-     * ファイルパスから盤面を読み込む。
-     */
-    @OptIn(ExperimentalForeignApi::class)
-    fun loadBoardFromFile(path: String): Boolean {
-        val safePath = if (path.startsWith("temp/") || path.startsWith("temp\\")) path else "temp/$path"
-        val f = fopen(safePath, "rb") ?: return false
-        fseek(f, 0, SEEK_END)
-        val size = ftell(f).toLong()
-        fseek(f, 0, SEEK_SET)
-        if (size <= 0) { fclose(f); return false }
-        val bytes = ByteArray(size.toInt())
-        val read = bytes.usePinned { p -> fread(p.addressOf(0), 1u, size.toULong().convert(), f) }
-        fclose(f)
-        if (read.toInt() <= 0) return false
-        val content = bytes.copyOfRange(0, read.toInt()).decodeToString()
-        return loadBoardFromJson(content)
     }
 
     companion object {
         const val MAX_HISTORY = 500
-
-        /** いま盤面 (と選択肢の評価) を作っているセッション。評価の途中経過の送り先に使う */
-        var evaluating: GameSession? = null
 
         fun newGame(d1: String, d2: String, seed: Long, format: GameFormat): GameState =
             createInitialGameState(d1, d2, seed, format).also { it.visitedPositions.add(positionHash(it)) }
@@ -198,30 +117,11 @@ class GameSession(val id: String) {
     }
 }
 
-/** 保存された盤面ファイル一覧を取得する */
-@OptIn(ExperimentalForeignApi::class)
-fun listSavedBoardFiles(): List<String> = memScoped {
-    val dir = opendir("temp") ?: return emptyList()
-    val list = mutableListOf<String>()
-    try {
-        while (true) {
-            val e = readdir(dir) ?: break
-            val name = e.pointed.d_name.toKString()
-            if (name.startsWith("board-") && name.endsWith(".json")) {
-                list.add(name)
-            }
-        }
-    } finally {
-        closedir(dir)
-    }
-    list.sortedDescending()
-}
-
 /** 戻る/進む用の完全なコピー (到達局面の記録も複製する。snapshot は手の試行用で共有している) */
 fun GameState.deepCopy(): GameState = snapshot().also { it.visitedPositions = visitedPositions.toMutableSet() }
 
 /** 選択ログ1件を作る (手を指す直前の局面で呼ぶ) */
-fun replayStepOf(s: GameSession, action: GameAction?, eval: Double?, available: Int): ReplayStepDto {
+fun replayStepOf(s: GameSession, action: GameAction?, available: Int): ReplayStepDto {
     val st = s.state
     val p1 = st.player1; val p2 = st.player2
     return ReplayStepDto(
@@ -232,7 +132,7 @@ fun replayStepOf(s: GameSession, action: GameAction?, eval: Double?, available: 
         chosen_action_category = action?.category ?: "ステップ終了",
         chosen_action_kind = action?.type ?: "END_STEP",
         chosen_action_detail = action?.detail ?: "ステップ終了",
-        chosen_action_eval = eval,
+        chosen_action_eval = null,
         available_action_count = available,
         state_snapshot = "P1 ライフ${p1.life} R${p1.reserve.format()} 手札${p1.hand.size} 場${p1.field.size} / " +
             "P2 ライフ${p2.life} R${p2.reserve.format()} 手札${p2.hand.size} 場${p2.field.size}"

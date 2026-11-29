@@ -1,15 +1,33 @@
+# AI: ビルド・コンパイル中間生成物 (Amper / Kotlin Native)
 /build/
-/build-release/
-/build-tools/
-/.idea/
+/build-*/
+/.amper/
 /.kotlin/
-/weights/
-temp/
-*.log
-/test-results/
+/.gradle/
+*.klib
+*.kexe
+*.exe
+*.dll
+*.pdb
+*.obj
+*.o
+*.a
+*.bc
 
-# AI: E2E (tests/e2e) はテストコードを追跡し、生成物だけ除外する (以前は /tests/ を丸ごと除外していた)
-/tests/e2e/node_modules/
-/tests/e2e/test-results/
-/tests/e2e/playwright-report/
-/tests/e2e/.pwtmp/
+# AI: TLA+ / TLC 中間生成物 (状態空間・トレース・一時出力モジュール)
+**/states/
+*.st
+*.fp
+*TTrace*.tla
+*TTrace*.bin
+BSEngineState.tla
+.tlacache/
+bs_tla_*/
+bs_ui_tla*/
+
+# AI: 実行時一時ファイル・ログ・IDE
+temp/
+/test-results/
+*.log
+*.tmp
+/.idea/

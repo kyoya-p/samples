@@ -84,15 +84,15 @@
 - **Attacker Identification**:
   - Use `o.is_attacking === true` or `o.id === data.attacking_card_id`. Never parse battle outcome strings to guess the attacker by name.
 
-## 8. Hot-Reloading Static Web Assets & Multi-Playmat Routing
+## 8. Hot-Reloading Static Web Assets & Playmat2 Routing
 
 - The server's `loadHtmlFile()` must read directly from the filesystem on every request without keeping an in-memory cache (`cachedHtml`).
-- Static file edits to `server/web/playmat2.html` and `server/web/index.html` take effect on F5 without daemon restart.
-- E2E Puppeteer scripts connect to SSE streams; always use `waitUntil: 'domcontentloaded'` instead of `'networkidle0'`.
+- Static file edits to `server/web/playmat2.html` (served at `/` and `/playmat2`) take effect on F5 without daemon restart (`index.html` deleted).
+- Playwright scripts connect to SSE streams; always use `waitUntil: 'domcontentloaded'` instead of `'networkidle0'`.
 
 ## 9. Auto-Play Flags Persistence (🤖 2026-11-28 ユーザー指示)
 
-- `P1自動` / `P2自動` (`#auto-p1` / `#auto-p2`) は localStorage (`bs_auto_p1` / `bs_auto_p2`、`playmat2.html` と `index.html` で共通) に保存し、ページ再読み込み・サーバー再起動後も復元する (`saveAutoFlags` / `restoreAutoFlags`)。
+- `P1自動` / `P2自動` (`#auto-p1` / `#auto-p2`) は localStorage (`bs_auto_p1` / `bs_auto_p2`。🤖 旧 `index.html` は削除済み) に保存し、ページ再読み込み・サーバー再起動後も復元する (`saveAutoFlags` / `restoreAutoFlags`)。
 - 変更時と「戻る」(undo で自動を解除) 時に保存。localStorage が使えない環境では保持しない (例外は握りつぶす)。
 
 ## 10. Opened (Revealed) Cards (🤖 2026-11-28 ユーザー指摘)
@@ -101,6 +101,7 @@
 - playmat2 の `renderOpenedCards(openedCards, data)` は通知として約4秒だけ表示し、同じ公開 (ターン・手数・カード番号のキー) は再描画で出し直さない。見出しは「オープンしたカード」。
 - 🤖 (2026-11-29 ユーザー指示) UI 上の操作ガイド・冗長説明文を最小化し、短文表示に統一 (盤面編集注意書き・勝敗メッセージ・仮召喚 HUD・コア移動パネル・効果選択ダイアログ・先頭クイックアクションのパス表記)。
 - 🤖 (2026-11-29 ユーザー指示) 仮召喚 HUD は 2 段コンパクト配置 (`.pending-wizard-steps` / Step 2 の重複 `◀ 支払に戻る` / ボタン文言内の `(Space)` 表記を削除し、操作ボタン群を上段右へ配置)。ブロックしない等でライフが減った際は `triggerLifeToReserveAnimation` によりライフ領域からリザーブへコア移動アニメーション (`.anim-flying-core.life`) を再生。
+- 🤖 (2026-11-29 ユーザー指示) コア移動アニメーション (`.anim-flying-core`) は盤面と同じ六角クリスタル形状に統一し、`.soul` (赤クリスタル＋金色発光芯) と `.normal` / `.life` (水色クリスタル) を明確に区別。`animatePlayerCoreDiff` で P1/P2 全ゾーン (Reserve / Trash / Field) 間のソウルコアと通常コアの増減を独立追跡し、交換・混合召喚・消滅・リフレッシュ・ボイド増加を区別して再生。
 - 🤖 (2026-11-29) UI の状態遷移・操作排他・キーボード操作の仕様は `tlaengine/spec/BSPlaymatUI.tla` (`.cfg`) に定義し、`mise run test-ui-tla` / `tlaengine/test/TlaUiModelTest.kt` で TLC 網羅検証を実施。
 
 ## 11. Card Effect Popover (カード効果選択ダイアログ、🤖 2026-11-28 ユーザー指示)
@@ -108,12 +109,12 @@
 - 手札のカード・自分のフィールドのカードをクリックして選択すると、そのカードが発揮できる効果を **マウス位置** の `#card-effect-popover` に表示 (`showCardEffectPopover(ev, card, "hand"|"field")`、画面内に収まるよう位置を補正)。右パネルの絞り込み (`selectCard`) も従来どおり行う。
 - 中身はアクション一覧のそのカードのセクション (`cardEffectSection`) から作る: 召喚・配置・マジック使用は1行「召喚する… (n通り)」→ `startPendingSummon` (仮召喚ダイアログ)、コア移動は「このカードからコアを動かす…」「リザーブからこのカードへ…」→ コア移動パネル、それ以外 (アタック・ブロック・起動・フラッシュ効果等) は選択肢をそのまま並べて `doAct`。
 - マジック・フラッシュ召喚の手札は従来どおりクリックで即仮召喚 (ダイアログは出さない)。仮召喚中は出さない。
-- 閉じる: 枠外クリック / Esc / ✕ / 行の実行。document click の「選択解除・仮召喚取消」の除外対象に `#card-effect-popover` を含める。
+- 閉じる: 枠外クリック (キャプチャ段階で判定し `stopPropagation()` や再描画による DOM 切り離しより先に閉じる) / Esc / ✕ / 行の実行 / `doAct` / `selectCard` / `clearCardSelection` / サーバー状態更新 (`render(data)` で `data !== lastState`)。`BSPlaymatUI.tla` の不変条件 `InvPopoverValid` によりフェーズ跨ぎ残存を禁止。document click の選択解除除外対象に `#card-effect-popover` を含める。
 
 ## 12. Symbol Images (シンボル画像、🤖 2026-11-28 ユーザー指示)
 
 - 軽減シンボル・シンボルは漢字 (`WebCardDto.reduction` / `symbols` の "緑緑緑") を表示せず、色ごとのシンボル画像 (インライン SVG) を並べる: `bsSymbolsHtml(str, size, fallback)` / `bsSymbolSvg(colorName)` (色は `BS_SYMBOL_COLORS`: 赤・紫・緑・白・黄・青・無)。外部画像には依存しない。
-- 適用箇所: playmat2 の手札コストバッジ (`.hand-badge-cost` = コスト + 軽減シンボル)、インスペクタ (軽減・シンボル)、公開カードの通知、index.html の `formatReductionGems` と公開カード表示。
+- 適用箇所: playmat2 の手札コストバッジ (`.hand-badge-cost` = コスト + 軽減シンボル)、インスペクタ (軽減・シンボル)、公開カードの通知。(🤖 旧 index.html の `formatReductionGems` は削除済み)
 
 ## 13. Mandatory Selection on Field (必須選択を盤面にも出す、🤖 2026-11-28 ユーザー指示)
 
@@ -133,9 +134,29 @@
 - p1 側の場 = プレイヤー1、p2 側 = プレイヤー2 (`data.player` は視点/手番側なので、神視点で相手が手番だと `data.player` がプレイヤー2)。カード名の解決や「選ぶプレイヤーの場か」の判定は両プレイヤー・`choosing_player` で行う (`groupActionGroupsByCard` の手札名は両手札から探す)。
 
 - 🤖 (2026-11-28) **ブロック宣言も同じスタイル**: `renderFlashChoiceMarks` はブロック宣言 (`phase` に「ブロック宣言」) でも動き、ブロックできるカードに `🛡 ブロック` (`.block-choice` 青枠・`.flash-choice-badge.block`)、選ぶプレイヤーのフィールド見出しに `💔 ブロックしない` (`action_type == "PASS_BLOCK"`、`.flash-pass-btn.block-pass`、括弧書きの補足は非表示)。カードのクリックは効果選択ダイアログ (BP の勝敗付き)。
+- 🤖 (2026-11-29 ユーザー指示) `.flash-pass-btn` / `.flash-pass-btn.block-pass` は `.flash-choice-badge` と同一の塗りつぶしピル形状 (`padding: 3px 10px`, `border: 2px`, `border-radius: 14px`, `font-size: 12px`, `font-weight: 900`, `14px` 光彩) と脈動アニメーション (`flash-pass-pulse 0.9s ease-in-out infinite alternate`) に統一し、色のみ維持 (`⚡ フラッシュしない`: 黄 `#facc15`、`💔 ブロックしない`: 赤 `#f87171`)。疲労・重疲労の `.flash-choice-badge` も正立を保ったまま脈動。
 - 🤖 (2026-11-28) **疲労カードの見切れ・重なり**: 90°回転したカードは見た目の幅が (高さ - 幅) 広がるため、`.mat-card.exhausted` に左右 `margin: 0 calc((var(--card-h) - var(--card-w)) / 2)`。
 
 ## 16. No Card-Specific Text in UI (🤖 2026-11-28)
 
 - playmat2.html の処理・コメントにカード名・カード番号・カード固有効果名を書かない (コメントの例は `#<通し番号> <カード名>` など一般形)。
 - 選択肢の分類は分類名の文言ではなく DTO の `action_type` (USE_MAGIC / FLASH_SUMMON / FLASH_EFFECT / PASS_FLASH / RESOLVE_PENDING_EFFECT / STEP_START_EFFECT …) で判定する (例: 手札クリックの即仮召喚判定は `action_type == "FLASH_SUMMON"`)。残課題: 必須選択バッジの文言 (`mandatoryChoiceLabel`) は説明文の単語から推定している。
+
+## 17. Card Inspector Hover Switching Across Player & Opponent Zones (🤖 2026-11-29 ユーザー指示)
+
+- `updateInspector(card)` (`server/web/playmat2.html`): 空プレースホルダ (`!card || (!card.card_no && !card.image_url && !card.name)`) では上書きしない。状態署名 `lastInspectedSig` により同一カード・同一状態の連続 `mouseover` 再描画を抑制。
+- 自分・相手の全カード表示領域で `mouseenter` と `mouseover` の両方から `updateInspector` を呼び出す:
+  - フィールドカード (`renderFieldCard`, `#p1-field-grid` / `#p2-field-grid`)
+  - トラッシュ一番上のカード (`#p1-trash-pile` / `#p2-trash-pile`, `_topCard`)
+  - トラッシュ一覧モーダル (`openTrashModal`, `#trash-gallery .mat-card`)
+  - オープンされたカード通知 (`renderOpenedCards`, `.opened-card-item`)
+  - 手札 (`renderHand`, `#p1-hand-row` / `#p2-hand-row`): GodMode (`viewer == 0`) や該当プレイヤー視点で DTO に実カード情報 (`card_no` または `image_url`) がある場合のみ相手手札もホバーで切り替える (制限視点の空オブジェクト `{}` では発火せず非公開情報を漏らさない)。`viewer == 2` で P1 側手札が非公開の場合も対称に `{}` プレースホルダとして扱う。
+- `render(data)` の末尾 (`renderFlashChoiceMarks` 後) で `:hover` 中のカード (`_card`) またはトラッシュ (`_topCard`) を `updateInspector` に同期し、SSE や自動進行で DOM が再生成された直後もカーソル下のカード詳細表示を維持・更新する。
+
+
+## 18. Attack Mark & Multi-Donor / Per-Row Cost Display (🤖 2026-11-29 ユーザー指示)
+
+- アタック宣言 (`phase` に「アタック宣言」、フラッシュ・ブロック宣言を除く) のとき `renderFlashChoiceMarks` が、`action_type == "ATTACK"` の選択肢を持つフィールドのカード (`g.target_instance_id`) に `⚔ アタック` バッジ (`.flash-choice-badge.attack`、`.attack-choice` 橙枠) を重ねる。ブロックの `🛡 ブロック` と同じピル形状・`flash-badge-pulse 0.9s` 脈動で色のみ橙 (`#fb923c`)。パスボタンは出さない (ステップ終了は一覧先頭の行)。
+- `formatActionOptionContent`: 詳細文 `(支払:A, B, 配置:C)` の **支払元が複数** でも全て連結して表示 (旧実装は最後の `支払:` 部分のみ)。`配置:` が出るまでの項目は支払扱い。
+- `extractGroupCostPlacementBadge`: グループ内でコスト表記 (`コスト🔷🔷🔶` 等) が選択肢ごとに違う場合 (例: 軽減後コストの通常支払い=3個 / ソウルマジック=ソウル1個) は、先頭1件のコストをグループ見出しにせず、各行に `.badge-cost` を表示 (`opt._showCost`)。コスト抽出は `/^(コスト[^,、⚠▲]+)/u`。
+- 検証: テンタクルアタック相当の局面 (コスト6・緑軽減3) は TLA+ が「軽減後3個 (ソウル含む組合せ可)」と「ソウル1個 (`CARD_SOUL_MAGIC`)」のみを列挙 (69件、全て支払元の組合せ違い) を確認。
