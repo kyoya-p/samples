@@ -24,7 +24,19 @@ data class WebCardDto(
     val category: String = "SPIRIT",
     val lv_costs: List<Int> = emptyList(),
     /** AI: 《真界放》(ソウルコアで Lv2)。UI のコア移動後の Lv 予告に使う */
-    val shinkai: Boolean = false
+    val shinkai: Boolean = false,
+    val soul_state: Boolean = false,
+    val grandwalker: Boolean = false
+)
+
+@Serializable
+data class CardCatalogEntryDto(
+    val card_no: String,
+    val name: String,
+    val cost: Int,
+    val category: String,
+    val systems: List<String> = emptyList(),
+    val supported: Boolean
 )
 
 @Serializable
@@ -203,9 +215,11 @@ private fun cardDto(id: String, c: CardData) = WebCardDto(
 
 private fun fieldDto(f: FieldCard, state: GameState) = WebCardDto(
     id = f.instanceId, card_no = f.cardNo, name = f.name, cost = f.cost,
-    symbols = f.symbols.joinToString("") { it.displayName }, cores = f.cores.format(), lv = f.level, bp = f.effectiveBp(state),
+    symbols = f.symbols.joinToString("") { it.displayName }, cores = f.cores.format(), lv = f.level,
+    bp = if (f.isSpirit) f.effectiveBp(state) else null,
     exhausted = f.isExhausted, heavy_exhausted = f.isHeavyExhausted, image_url = imageUrl(f.cardNo), is_attacking = f.instanceId == state.attackingCardId, seq = f.seq,
-    category = f.category.name, lv_costs = f.lvCosts, shinkai = f.shinkai
+    category = f.category.name, lv_costs = f.lvCosts, shinkai = f.shinkai,
+    soul_state = f.isSoulState, grandwalker = f.isGrandwalker
 )
 
 fun buildWebGameStateDto(
@@ -261,7 +275,14 @@ fun buildWebGameStateDto(
             )
         }
 
-    val nLabel = if (state.pendingEffect != null) {
+    val activePendings = state.choosingPlayerPendingEffects()
+    val pendingSummaryDesc = when {
+        activePendings.size >= 2 -> "同時誘発効果の解決順を選択 (残り${activePendings.size}件)"
+        activePendings.size == 1 -> activePendings.first().description
+        else -> null
+    }
+
+    val nLabel = if (pendingSummaryDesc != null) {
         "効果の対象を選択してください"
     } else when (state.step) {
         Step.MAIN -> "メインステップ終了"
@@ -280,8 +301,8 @@ fun buildWebGameStateDto(
         active_player = state.activePlayerId,
         choosing_player = state.choosingPlayerId,
         phase = run {
-            val stepName = if (state.pendingEffect != null) {
-                "効果解決 [${state.pendingEffect!!.description}]"
+            val stepName = if (pendingSummaryDesc != null) {
+                "効果解決 [$pendingSummaryDesc]"
             } else if (state.step == Step.FLASH_TIMING && state.blockingCardId != null) {
                 "フラッシュタイミング [ブロック後]"
             } else {
@@ -323,7 +344,7 @@ fun buildWebGameStateDto(
         visited_count = state.visitedPositions.size,
         replay_steps = replaySteps,
         mandatory_selection = mandatory,
-        pending_effect = state.pendingEffect?.let { PendingEffectDto(it.cardInstanceId, it.effectType, it.description) }
+        pending_effect = activePendings.firstOrNull()?.let { PendingEffectDto(it.cardInstanceId, it.effectType, pendingSummaryDesc ?: it.description) }
     )
 }
 

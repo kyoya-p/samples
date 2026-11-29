@@ -11,24 +11,48 @@ import kotlin.random.Random
 fun createKogyoDeckCards(): List<CardData> =
     listOf("26RSD03-001", "26RSD03-002", "26RSD03-004", "26RSD03-X01", "26RSD03-X02").map { CardLoader.loadCard(it) }
 
+private fun resolveDeckDisplayLabel(deckSpec: String, deckLabel: String): String {
+    val trimmedLabel = deckLabel.trim()
+    if (trimmedLabel.isNotEmpty()) return trimmedLabel
+    return when {
+        deckSpec.contains("rairyu", ignoreCase = true) -> "雷竜"
+        deckSpec.contains("fara", ignoreCase = true) -> "ファラ"
+        deckSpec.contains("kogyo", ignoreCase = true) -> "甲魚"
+        else -> "カスタム"
+    }
+}
+
+/** 総合ルール 6-2-1: 契約カードがあれば1枚を初期手札に加え、残り枚数をデッキ上から引いて初期手札4枚とする */
+private fun drawInitialHand(cards: MutableList<CardData>, rng: Random): Pair<MutableList<CardData>, MutableList<CardData>> {
+    cards.shuffle(rng)
+    val contractIdx = cards.indexOfFirst { it.isContract }
+    if (contractIdx < 0) {
+        return cards.take(INITIAL_HAND_SIZE).toMutableList() to cards.drop(INITIAL_HAND_SIZE).toMutableList()
+    }
+    val hand = mutableListOf(cards.removeAt(contractIdx))
+    val drawCount = maxOf(0, INITIAL_HAND_SIZE - hand.size)
+    hand.addAll(cards.take(drawCount))
+    return hand to cards.drop(drawCount).toMutableList()
+}
+
 /** 総合ルール 6-1〜6-2 に基づくゲーム開始処理 (セットアップ + 先攻1ターン目の開始ステップ群) */
 fun createInitialGameState(
     deck1Name: String = "deck-kogyo.yaml",
     deck2Name: String = "deck-kogyo.yaml",
     seed: Long = 42L,
-    format: GameFormat = GameFormat.STANDARD
+    format: GameFormat = GameFormat.STANDARD,
+    deck1Label: String = "",
+    deck2Label: String = ""
 ): GameState {
-    val d1Cards = CardLoader.loadDeck(deck1Name).ifEmpty { createKogyoDeckCards() }.toMutableList()
-    val d2Cards = CardLoader.loadDeck(deck2Name).ifEmpty { createKogyoDeckCards() }.toMutableList()
+    val d1Cards = CardLoader.resolveDeck(deck1Name).ifEmpty { createKogyoDeckCards() }.toMutableList()
+    val d2Cards = CardLoader.resolveDeck(deck2Name).ifEmpty { createKogyoDeckCards() }.toMutableList()
 
     val rng = Random(seed)
-    d1Cards.shuffle(rng)
-    d2Cards.shuffle(rng)
+    val (p1Hand, p1Deck) = drawInitialHand(d1Cards, rng)
+    val (p2Hand, p2Deck) = drawInitialHand(d2Cards, rng)
 
-    val p1Hand = d1Cards.take(INITIAL_HAND_SIZE).toMutableList()
-    val p2Hand = d2Cards.take(INITIAL_HAND_SIZE).toMutableList()
-    val p1Deck = d1Cards.drop(INITIAL_HAND_SIZE).toMutableList()
-    val p2Deck = d2Cards.drop(INITIAL_HAND_SIZE).toMutableList()
+    val p1Label = resolveDeckDisplayLabel(deck1Name, deck1Label)
+    val p2Label = resolveDeckDisplayLabel(deck2Name, deck2Label)
 
     val state = GameState(
         turn = 1,
@@ -36,7 +60,7 @@ fun createInitialGameState(
         step = Step.START,
         player1 = PlayerState(
             playerId = 1,
-            name = if (deck1Name.contains("fara")) "Player 1 (ファラ)" else "Player 1 (甲魚)",
+            name = "Player 1 ($p1Label)",
             life = 5,
             reserve = Cores(3, 1),
             trash = Cores(0, 0),
@@ -46,7 +70,7 @@ fun createInitialGameState(
         ),
         player2 = PlayerState(
             playerId = 2,
-            name = if (deck2Name.contains("fara")) "Player 2 (ファラ)" else "Player 2 (甲魚)",
+            name = "Player 2 ($p2Label)",
             life = 5,
             reserve = Cores(3, 1),
             trash = Cores(0, 0),

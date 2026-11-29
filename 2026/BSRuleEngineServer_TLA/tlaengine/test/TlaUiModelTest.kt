@@ -21,7 +21,8 @@ class TlaUiModelTest {
 
         val baseTemp = (getenv("TEMP")?.toKString() ?: getenv("TMP")?.toKString() ?: ".").replace('/', '\\')
         val metaDir = "$baseTemp\\bs_ui_tla_meta_${getpid()}"
-        val cmd = "cd /d \"$specDir\" && \"${TlaChoiceEngine.javaCommand}\" -XX:+UseSerialGC -XX:TieredStopAtLevel=1 " +
+        val cmd = "cd /d \"$specDir\" && \"${TlaChoiceEngine.javaCommand}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
+            "-XX:+UseSerialGC -XX:TieredStopAtLevel=1 " +
             "-cp \"$jar\" tlc2.TLC -nowarning -workers 1 -cleanup -metadir \"$metaDir\" BSPlaymatUI.tla 2>&1"
         val mark = kotlin.time.TimeSource.Monotonic.markNow()
         val out = TlaChoiceEngine.runCommand(cmd)

@@ -37,23 +37,27 @@ Level(f) ==
 
 LvOK(f) == Level(f) >= 1
 
-\* 回復状態の Lv1 以上のスピリット (アタック・ブロックできる)
-Ready(p) == { f \in p.field : f.kind = "spirit" /\ ~f.exh /\ LvOK(f) }
+ActiveField(p) == { f \in p.field : ~f.soulState }
+Grandwalker == "創界神"
+
+\* 回復状態の Lv1 以上のスピリット (アタック・ブロックできる。【転神】等でスピリット扱いも含む)
+Ready(p) == { f \in ActiveField(p) : (f.kind = "spirit" \/ f.tenshin) /\ ~f.exh /\ LvOK(f) }
 
 \* 同名カードはどれをプレイしても同じなので、手札はカード番号ごとの先頭1枚だけを使う
 HandFirst(p) == { h \in p.hand : h.first }
 
 \* ---------------- コスト軽減 (Rules.kt: fieldSymbolCounts / reductionFor / summonCost) ----------------
-\* Lv0 のカードはシンボルを持たない。疲労状態でもシンボルは数える
-FieldSym(p, col) == SumF([f \in p.field |-> IF LvOK(f) THEN f.sym[col] ELSE 0], p.field)
+\* Lv0 または魂状態のカードはシンボルを持たない。疲労状態でもシンボルは数える
+FieldSym(p, col) == SumF([f \in p.field |-> IF ~f.soulState /\ LvOK(f) THEN f.sym[col] ELSE 0], p.field)
 
 \* 軽減量は色ごとにカード記載の軽減シンボル数が上限。軽減は強制 (過剰支払い不可)
 Reduction(c, p) == SumF([col \in Colors |-> Min(c.red[col], FieldSym(p, col))], Colors)
 Cost(c, p) == Max(0, c.cost - Reduction(c, p))
 
 \* ---------------- コアの供給元・移動先 (Rules.kt: coreSources / coreMoveOptions) ----------------
-Srcs(p) == {"Reserve"} \cup { f.id : f \in { q \in p.field : q.cores.n + q.cores.s > 0 } }
-Dsts(p) == {"Reserve"} \cup { f.id : f \in p.field }
+\* 創界神ネクサスおよび魂状態のカードは通常のコア移動・コスト支払いに使えない
+Srcs(p) == {"Reserve"} \cup { f.id : f \in { q \in ActiveField(p) : Grandwalker \notin q.systems /\ q.cores.n + q.cores.s > 0 } }
+Dsts(p) == {"Reserve"} \cup { f.id : f \in { q \in ActiveField(p) : Grandwalker \notin q.systems } }
 CardOf(p, id) == CHOOSE f \in p.field : f.id = id
 AvN(p) == [s \in Srcs(p) |-> IF s = "Reserve" THEN p.reserve.n ELSE CardOf(p, s).cores.n]
 AvS(p) == [s \in Srcs(p) |-> IF s = "Reserve" THEN p.reserve.s ELSE CardOf(p, s).cores.s]
@@ -74,13 +78,33 @@ PlaysFrom(tag, c, p, srcs) ==
       avS   == [s \in srcs |-> AvS(p)[s]]
       total == SumF(avN, srcs) + SumF(avS, srcs)
       minP  == IF c.kind = "magic" THEN 0 ELSE c.minPlace
-      maxP  == IF c.kind = "magic" THEN 0 ELSE total - cost
+      maxP  == IF c.kind = "magic" \/ Grandwalker \in c.systems THEN 0 ELSE total - cost
   IN UNION {
        UNION {
          LET soulUsed == IF su[1] = "NONE" THEN 0 ELSE 1
              needN    == cost + place - soulUsed
          IN IF needN < 0 THEN {}
             ELSE { <<tag, c.hidx, cost, place, { <<s, d[s]>> : s \in srcs }, su[1], su[2]>>
+                   : d \in DistsNRec(needN, srcs, avN) }
+         : su \in SoulUses(cost, place, srcs, avS)
+       }
+       : place \in minP..maxP
+     }
+
+\* 魂状態の契約カード f を【復活】等でフィールドから再配置する選択肢
+RevivePlaysFrom(tag, f, p, srcs, op) ==
+  LET cost  == Cost(f, p)
+      avN   == [s \in srcs |-> AvN(p)[s]]
+      avS   == [s \in srcs |-> AvS(p)[s]]
+      total == SumF(avN, srcs) + SumF(avS, srcs)
+      minP  == f.minPlace
+      maxP  == IF f.kind = "magic" \/ Grandwalker \in f.systems THEN 0 ELSE total - cost
+  IN UNION {
+       UNION {
+         LET soulUsed == IF su[1] = "NONE" THEN 0 ELSE 1
+             needN    == cost + place - soulUsed
+         IN IF needN < 0 THEN {}
+            ELSE { <<tag, f.id, cost, place, { <<s, d[s]>> : s \in srcs }, su[1], su[2], op>>
                    : d \in DistsNRec(needN, srcs, avN) }
          : su \in SoulUses(cost, place, srcs, avS)
        }
@@ -107,18 +131,26 @@ CoreSwaps(p) ==
   IN UNION { { <<"SWAP", s, u>> : u \in { x \in srcs \ {s} : avN[x] > 0 } } : s \in { x \in srcs : avS[x] > 0 } }
 
 \* ---------------- 局面別の基本ルールの選択肢 (選択するプレイヤー P の視点) ----------------
-MainChoices == UNION { Plays(c, P) : c \in HandFirst(P) } \cup CoreMoves(P) \cup CoreSwaps(P)
+MainChoices == (UNION { Plays(c, P) : c \in HandFirst(P) }) \cup CoreMoves(P) \cup CoreSwaps(P)
 
 AttackChoices == { <<"ATTACK", f.id>> : f \in Ready(P) }
 
 \* フラッシュタイミング: [フラッシュ] を持つ手札のマジックとパスのみ (マジックの [メイン] 効果は使えない)
-FlashChoices == UNION { Plays(c, P) : c \in { h \in HandFirst(P) : h.kind = "magic" /\ h.flash } } \cup { <<"PASS_FLASH">> }
+FlashChoices == (UNION { Plays(c, P) : c \in { h \in HandFirst(P) : h.kind = "magic" /\ h.flash } }) \cup { <<"PASS_FLASH">> }
 
 \* ブロック宣言: 強制ブロックの指定があればそのスピリットのブロックのみ。無ければ回復状態のスピリットでのブロックか、ブロックしない
-Forced == { f \in P.field : f.id = MustBlockId /\ f.kind = "spirit" /\ LvOK(f) }
+Forced == { f \in ActiveField(P) : f.id = MustBlockId /\ (f.kind = "spirit" \/ f.tenshin) /\ LvOK(f) }
 BlockChoices ==
   IF Forced # {} THEN { <<"BLOCK", f.id, TRUE>> : f \in Forced }
   ELSE { <<"BLOCK", f.id, FALSE>> : f \in Ready(P) } \cup { <<"PASS_BLOCK">> }
+
+\* 契約カードがフィールドを離れるとき、魂状態にするかトラッシュに置くかの選択
+ContractLeaveChoices ==
+  UNION {
+    { <<"CARD_PENDING_EFFECT", pe.card, pe.type, pe.card, "ENTER_SOUL_STATE">>,
+      <<"CARD_PENDING_EFFECT", pe.card, pe.type, pe.card, "SEND_TO_TRASH">> }
+    : pe \in { x \in Pendings : x.type = "CONTRACT_LEAVE_FIELD" /\ x.card \in { f.id : f \in P.field } }
+  }
 
 BaseChoices ==
   CASE StepName \in {"MAIN", "MAIN_2"}     -> MainChoices

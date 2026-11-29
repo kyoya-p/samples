@@ -356,4 +356,51 @@ class SummonAndDeploymentTest {
         assertTrue(p1.field.isEmpty())
         assertTrue(messages.any { it.contains("コアが不足") })
     }
+
+    /**
+     * AI: 現在の YAML 形式 (`cards:` セクション) のデッキ定義テキスト入力と従来 YAML ファイル指定の両対応を検証
+     */
+    @Test
+    fun testDeckDefinitionTextParsingAndGameSetup() {
+        val yamlText = """
+            cards:
+              26RSD03-001: 3 # フラッティ
+              26RSD03-002: 2 # パッファー
+            tokens:
+              26RSD03-003: 5
+        """.trimIndent()
+        val parsedYaml = CardLoader.parseDeckText(yamlText)
+        assertEquals(5, parsedYaml.size)
+        assertEquals(3, parsedYaml.count { it.cardNo == "26RSD03-001" })
+        assertEquals(2, parsedYaml.count { it.cardNo == "26RSD03-002" })
+
+        val pufferOnly = """
+            cards:
+              26RSD03-002: 40 # パッファー
+        """.trimIndent()
+        val flattyOnly = """
+            cards:
+              26RSD03-001: 40 # フラッティ
+        """.trimIndent()
+        val state = createInitialGameState(
+            deck1Name = pufferOnly,
+            deck2Name = flattyOnly,
+            seed = 7L,
+            format = GameFormat.STANDARD,
+            deck1Label = "パッファー単",
+            deck2Label = "フラッティ単"
+        )
+        assertEquals("Player 1 (パッファー単)", state.player1.name)
+        assertEquals("Player 2 (フラッティ単)", state.player2.name)
+        val p1All = state.player1.hand + state.player1.deck
+        val p2All = state.player2.hand + state.player2.deck
+        assertEquals(40, p1All.size)
+        assertEquals(40, p2All.size)
+        assertTrue(p1All.all { it.cardNo == "26RSD03-002" })
+        assertTrue(p2All.all { it.cardNo == "26RSD03-001" })
+
+        // 従来のファイル名指定の後方互換 (decks/deck-kogyo.yaml は 41 枚定義)
+        val legacyDeck = CardLoader.resolveDeck("deck-kogyo.yaml")
+        assertEquals(41, legacyDeck.size)
+    }
 }

@@ -1331,26 +1331,27 @@
     z-index: 70;
     pointer-events: none;
   }
+  /* AI: 選択プレイヤー側のハーフマット上部中央に表示 */
   #mandatory-choice-prompt {
-    position: fixed;
-    top: 56px;
+    position: absolute;
+    top: 6px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 3200;
-    max-width: 640px;
+    z-index: 200;
+    max-width: min(640px, calc(100% - 310px));
     background: rgba(15, 23, 42, 0.97);
     border: 1px solid #f472b6;
     border-radius: 10px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 14px rgba(244, 114, 182, 0.45);
-    padding: 8px 12px;
+    padding: 6px 12px;
     color: #f8fafc;
     font-size: 12px;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   #mandatory-choice-prompt .mcp-title { font-weight: 800; color: #f9a8d4; }
-  #mandatory-choice-prompt .mcp-sub { color: #cbd5e1; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   #mandatory-choice-prompt .mcp-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
   #mandatory-choice-prompt .mcp-btn { background: #1e293b; border: 1px solid #f472b6; color: #f8fafc; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-weight: 700; font-size: 12px; }
   #mandatory-choice-prompt .mcp-btn:hover { background: #831843; }
@@ -1566,6 +1567,11 @@
   .vanish-overlay-badge {
     display: none !important;
   }
+  .mat-card.soul-state {
+    opacity: 0.72;
+    filter: saturate(0.5);
+    outline: 2px dashed #a78bfa;
+  }
 
   /* Card Inspector in Sidebar (Large Card View - 100% Responsive) */
   .card-inspector {
@@ -1665,6 +1671,71 @@
     max-height: 60vh;
     overflow-y: auto;
     padding: 10px 0;
+  }
+
+  /* Deck Editor: unsupported card gray display & autocomplete */
+  #deck-edit-tbody tr.deck-row-unsupported {
+    background: rgba(15, 23, 42, 0.65);
+  }
+  #deck-edit-tbody tr.deck-row-unsupported input {
+    color: #64748b !important;
+    background: #0f172a !important;
+    border-color: #1e293b !important;
+  }
+  #deck-edit-tbody tr.deck-row-unsupported button {
+    opacity: 0.6;
+  }
+  .deck-unsupported-badge {
+    display: inline-block;
+    flex-shrink: 0;
+    font-size: 10px;
+    line-height: 1.2;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: #1e293b;
+    color: #64748b;
+    border: 1px solid #334155;
+    white-space: nowrap;
+  }
+  #deck-ac-popup {
+    position: fixed;
+    z-index: 9999;
+    overflow-y: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 6px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+    display: none;
+  }
+  .deck-ac-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: #e2e8f0;
+    cursor: pointer;
+    border-bottom: 1px solid rgba(51, 65, 85, 0.35);
+    border-right: 1px solid rgba(51, 65, 85, 0.35);
+  }
+  .deck-ac-item:last-child {
+    border-bottom: none;
+  }
+  .deck-ac-item:hover,
+  .deck-ac-item.active {
+    background: #1e293b;
+  }
+  .deck-ac-item.unsupported {
+    color: #64748b;
+    background: rgba(15, 23, 42, 0.7);
+  }
+  .deck-ac-item.unsupported:hover,
+  .deck-ac-item.unsupported.active {
+    background: #172033;
   }
 
   /* Animated Flying Draw Card */
@@ -2532,19 +2603,19 @@
   <div class="title-group">
     <h1>⚔ BS Rule Engine <span style="font-size: 12px; font-weight: normal; background: #0284c7; padding: 2px 8px; border-radius: 4px; color:#fff;">Playmat 2</span></h1>
     <span id="room-badge" class="badge badge-room">Room: default</span>
-    <span id="turn-badge" class="badge" style="background:#334155;">ターン: -</span>
+    <span id="turn-badge" class="badge" style="background:#334155;">T-</span>
     <span id="active-player-badge" class="badge" style="background:#475569;">手番: -</span>
-    <span id="phase-badge" class="badge badge-phase">ゲーム未開始</span>
+    <span id="phase-badge" class="badge badge-phase">-</span>
   </div>
 
   <div class="btn-group">
     <button id="btn-settings" class="secondary">⚙ 設定</button>
     <!-- AI: 盤面 JSON を直接編集して読み込む (検証・局面作成用) -->
-    <button id="btn-board-edit" class="secondary" title="盤面 (GameState) の JSON を直接編集して読み込む">📝 盤面編集</button>
+    <button id="btn-board-edit" class="secondary">📝 盤面編集</button>
     <button id="btn-new" class="primary">新規ゲーム</button>
     <button id="btn-restart" class="secondary">🔄 リスタート</button>
-    <button id="btn-undo" class="secondary" title="戻る (Ctrl+Z)" disabled>◀ 戻る</button>
-    <button id="btn-redo" class="secondary" title="進む (Ctrl+Y)" disabled>進む ▶</button>
+    <button id="btn-undo" class="secondary" title="Ctrl+Z" disabled>◀ 戻る</button>
+    <button id="btn-redo" class="secondary" title="Ctrl+Y" disabled>進む ▶</button>
     <label class="auto-toggle"><input type="checkbox" id="auto-p1"> P1自動</label>
     <label class="auto-toggle"><input type="checkbox" id="auto-p2"> P2自動</label>
   </div>
@@ -2553,10 +2624,9 @@
 <!-- Winner Announcement Overlay -->
 <div id="winner-banner" class="winner-banner hidden">
   <div class="winner-content">
-    <div class="winner-title" id="winner-title">🏆 ゲーム終了: プレイヤー1 の勝利！</div>
-    <div class="winner-sub" id="winner-sub">ライフ喪失またはデッキアウトにより決着しました</div>
+    <div class="winner-title" id="winner-title">🏆 P1 勝利</div>
     <div class="winner-actions">
-      <button class="primary" onclick="$('btn-restart').click()">🔄 もう一度プレイ (リスタート)</button>
+      <button class="primary" onclick="$('btn-restart').click()">🔄 リスタート</button>
       <button class="secondary" onclick="$('btn-new').click()">⚔ 新規ゲーム</button>
     </div>
   </div>
@@ -2581,7 +2651,7 @@
             <div class="pile-label">TRASH</div>
             <div class="trash-pile" id="p2-trash-pile">
               <div id="p2-trash-card-top" class="trash-card-top" style="display:none;"></div>
-              <span id="p2-trash-empty" style="font-size:10px; color:#64748b;">EMPTY</span>
+              <span id="p2-trash-empty" style="font-size:10px; color:#64748b;"></span>
               <div class="pile-badge" id="p2-trash-count">0</div>
             </div>
 
@@ -2595,7 +2665,7 @@
         <!-- Center: P2 Hand & Field -->
         <div class="field-center">
           <div class="player-identity">
-            <span id="p2-name">プレイヤー2</span>
+            <span id="p2-name">P2</span>
             <span id="p2-turn-badge" class="turn-indicator" style="display:none;">手番</span>
           </div>
 
@@ -2659,8 +2729,8 @@
         <!-- Center: P1 Field & Hand -->
         <div class="field-center">
           <div class="player-identity">
-            <span id="p1-name">プレイヤー1</span>
-            <span id="p1-turn-badge" class="turn-indicator" style="display:none;">あなたの手番</span>
+            <span id="p1-name">P1</span>
+            <span id="p1-turn-badge" class="turn-indicator" style="display:none;">手番</span>
           </div>
 
           <!-- P1 Field (Spirits / Nexuses) -->
@@ -2693,7 +2763,7 @@
             <div class="pile-label">TRASH</div>
             <div class="trash-pile" id="p1-trash-pile">
               <div id="p1-trash-card-top" class="trash-card-top" style="display:none;"></div>
-              <span id="p1-trash-empty" style="font-size:10px; color:#64748b;">EMPTY</span>
+              <span id="p1-trash-empty" style="font-size:10px; color:#64748b;"></span>
               <div class="pile-badge" id="p1-trash-count">0</div>
             </div>
 
@@ -2709,7 +2779,7 @@
   </main>
 
   <!-- Drag Resizer Separator between Playmat and Sidebar -->
-  <div class="main-resizer" id="main-resizer" title="ドラッグして左右の幅を調整"></div>
+  <div class="main-resizer" id="main-resizer"></div>
 
   <!-- Right Sidebar: Action Controller, Card Inspector, Logs -->
   <aside class="sidebar" id="main-sidebar">
@@ -2717,13 +2787,13 @@
     <div class="sidebar-section">
       <h2>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span>選択可能なアクション</span>
-          <span id="action-choosing-badge" class="action-choosing-badge p1">Player 1 (あなた)</span>
+          <span>アクション</span>
+          <span id="action-choosing-badge" class="action-choosing-badge p1">P1</span>
         </div>
         <button id="btn-step-end" class="primary" style="display:none;">ステップ終了</button>
       </h2>
       <div id="action-list" class="action-list">
-        <div style="color:#64748b; font-size:12px; text-align:center; padding:12px;">アクションを取得中...</div>
+        <div style="color:#64748b; font-size:12px; text-align:center; padding:12px;">読込中...</div>
       </div>
     </div>
 
@@ -2741,7 +2811,7 @@
 
     <!-- Live Event Log -->
     <div class="sidebar-section" style="flex:1; display:flex; flex-direction:column; padding-bottom:0;">
-      <h2>バトルログ</h2>
+      <h2>ログ</h2>
       <div class="log-console" id="log-console"></div>
     </div>
   </aside>
@@ -2750,8 +2820,8 @@
 <!-- Trash Cards Modal -->
 <dialog id="trash-dialog" class="modal-dialog">
   <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
-    <h2 id="trash-dialog-title" style="font-size:16px; color:#38bdf8;">🗑️ トラッシュ一覧</h2>
-    <button class="secondary" onclick="$('trash-dialog').close()">✕ 閉じる</button>
+    <h2 id="trash-dialog-title" style="font-size:16px; color:#38bdf8;">🗑️ トラッシュ</h2>
+    <button class="secondary" onclick="$('trash-dialog').close()">✕</button>
   </div>
   <div class="trash-gallery" id="trash-gallery"></div>
 </dialog>
@@ -2759,24 +2829,26 @@
 <!-- AI: 盤面 JSON 編集ダイアログ (現在の盤面を JSON で開き、書き換えて読み込む。「戻る」で取り消せる) -->
 <dialog id="board-edit-dialog" class="modal-dialog" style="width:min(1100px, 94vw); max-width:94vw; margin:auto; inset:0;">
   <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:8px; gap:8px;">
-    <h2 style="font-size:16px; color:#38bdf8;">📝 盤面編集 (JSON)</h2>
+    <h2 style="font-size:16px; color:#38bdf8;">📝 盤面編集</h2>
     <div style="display:flex; gap:6px;">
-      <button class="secondary" id="btn-board-edit-reload" title="サーバーから現在の盤面を読み直す">↻ 現在の盤面</button>
-      <button class="secondary" id="btn-board-edit-format" title="JSON を整形する">整形</button>
-      <button class="primary" id="btn-board-edit-apply" title="この JSON の盤面を読み込む (「戻る」で取り消せる)">適用</button>
+      <button class="secondary" id="btn-board-edit-reload">↻ 現在の盤面</button>
+      <button class="secondary" id="btn-board-edit-format">整形</button>
+      <button class="primary" id="btn-board-edit-apply">適用</button>
       <button class="secondary" onclick="$('board-edit-dialog').close()">✕</button>
     </div>
   </div>
-  <div style="font-size:11px; color:#fbbf24; margin-bottom:6px;">※省略・型違いは既定値補完 / 「戻る」で取消可</div>
   <textarea id="board-edit-text" spellcheck="false" style="width:100%; height:62vh; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:6px; font-family:Consolas, 'Courier New', monospace; font-size:12px; line-height:1.4; padding:8px; resize:vertical; white-space:pre; tab-size:2;"></textarea>
   <div id="board-edit-status" style="font-size:12px; margin-top:6px; min-height:18px;"></div>
 </dialog>
 
-<!-- Settings Dialog (Same functionality as Playmat 1) -->
-<dialog id="settings-dialog" class="modal-dialog">
+<!-- Settings Dialog -->
+<dialog id="settings-dialog" class="modal-dialog" style="width:min(480px, 94vw); max-width:94vw; margin:auto; inset:0;">
   <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
-    <h2 style="font-size:16px; color:#38bdf8;">⚙ ゲーム設定</h2>
-    <button class="secondary" onclick="$('settings-dialog').close()">✕</button>
+    <h2 style="font-size:16px; color:#38bdf8;">⚙ 設定</h2>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <a id="link-official-card-search" href="https://www.battlespirits.com/cardlist/?search=true" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:#38bdf8; background:#0f172a; border:1px solid #334155; border-radius:4px; padding:4px 10px; text-decoration:none;">🔍 公式カード検索 ↗</a>
+      <button type="button" class="secondary" onclick="$('settings-dialog').close()">✕</button>
+    </div>
   </div>
   <div style="display:flex; flex-direction:column; gap:12px; font-size:13px;">
     <div>
@@ -2786,28 +2858,83 @@
         <option value="eternal">エターナル</option>
       </select>
     </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <div>
-        <label style="display:block; margin-bottom:4px; color:#94a3b8;">デッキ1</label>
-        <input id="deck1" value="deck-kogyo.yaml" style="width:100%; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;">
-      </div>
-      <div>
-        <label style="display:block; margin-bottom:4px; color:#94a3b8;">デッキ2</label>
-        <input id="deck2" value="deck-kogyo.yaml" style="width:100%; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;">
-      </div>
+    <div>
+      <label style="display:block; margin-bottom:4px; color:#94a3b8;">P1 デッキ</label>
+      <select id="deck1-select" style="width:100%; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;"></select>
+    </div>
+    <div>
+      <label style="display:block; margin-bottom:4px; color:#94a3b8;">P2 デッキ</label>
+      <select id="deck2-select" style="width:100%; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;"></select>
     </div>
     <div>
       <label style="display:block; margin-bottom:4px; color:#94a3b8;">表示モード</label>
       <select id="viewer" style="width:100%; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;">
-        <option value="0">GodMode（全情報）</option>
-        <option value="1">プレイヤー1 視点</option>
-        <option value="2">プレイヤー2 視点</option>
+        <option value="0">GodMode</option>
+        <option value="1">P1</option>
+        <option value="2">P2</option>
       </select>
     </div>
   </div>
-  <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
-    <button class="primary" onclick="$('settings-dialog').close()">適用して閉じる</button>
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:16px;">
+    <button type="button" class="secondary" id="btn-open-deck-editor">🃏 デッキ編集</button>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="primary" id="btn-settings-new-game">新規対局開始</button>
+      <button type="button" class="secondary" onclick="$('settings-dialog').close()">閉じる</button>
+    </div>
   </div>
+</dialog>
+
+<!-- Deck Editor Dialog (1デッキずつ表形式で編集) -->
+<dialog id="deck-edit-dialog" class="modal-dialog" style="width:min(680px, 94vw); max-width:94vw; margin:auto; inset:0;">
+  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
+    <h2 style="font-size:16px; color:#38bdf8;">🃏 デッキ編集</h2>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <a href="https://www.battlespirits.com/cardlist/?search=true" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:#38bdf8; background:#0f172a; border:1px solid #334155; border-radius:4px; padding:4px 10px; text-decoration:none;">🔍 公式カード検索 ↗</a>
+      <button type="button" class="secondary" onclick="$('deck-edit-dialog').close()">✕</button>
+    </div>
+  </div>
+  <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
+    <div style="display:flex; gap:6px; align-items:center;">
+      <select id="deck-edit-select" style="flex:1; min-width:0; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;"></select>
+      <button type="button" class="secondary" id="btn-deck-edit-new">＋ 新規</button>
+      <button type="button" class="secondary" id="btn-deck-restore-presets">初期デッキ復元</button>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <input id="deck-edit-name" placeholder="デッキ名" style="flex:1; min-width:0; padding:6px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;">
+      <span id="deck-edit-count" style="font-size:12px; padding:3px 8px; border-radius:4px; background:#0f172a; color:#38bdf8; min-width:74px; text-align:center;">合計 0枚</span>
+      <button type="button" class="primary" id="btn-deck-edit-save">保存</button>
+      <button type="button" class="secondary" id="btn-deck-edit-delete">削除</button>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <input id="deck-card-search" type="text" autocomplete="off" placeholder="🔍 カード名・番号で検索して追加 (例: フラッティ / ぱっふぁー / 26RSD03)..." style="flex:1; min-width:0; padding:6px 8px; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:12px;">
+    </div>
+    <div id="deck-table-scroll" style="max-height:46vh; overflow-y:auto; border:1px solid #334155; border-radius:6px; background:#0b1220;">
+      <table id="deck-edit-table" style="width:100%; border-collapse:collapse; font-size:12px;">
+        <thead style="position:sticky; top:0; background:#1e293b; color:#94a3b8; z-index:1;">
+          <tr>
+            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #334155; width:155px;">カード番号</th>
+            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #334155;">カード名</th>
+            <th style="text-align:center; padding:6px 8px; border-bottom:1px solid #334155; width:132px;">枚数</th>
+            <th style="text-align:center; padding:6px 4px; border-bottom:1px solid #334155; width:44px;">削除</th>
+          </tr>
+        </thead>
+        <tbody id="deck-edit-tbody"></tbody>
+      </table>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <button type="button" class="secondary" id="btn-deck-add-row">＋ カード追加</button>
+      <span style="font-size:13px; color:#cbd5e1;">合計枚数: <strong id="deck-edit-total" style="color:#38bdf8; font-size:14px;">0</strong> 枚</span>
+    </div>
+    <details id="deck-yaml-details" style="border:1px solid #334155; border-radius:6px; padding:6px 8px; background:#0f172a;">
+      <summary style="cursor:pointer; color:#94a3b8; font-size:12px;">YAML テキスト入出力</summary>
+      <textarea id="deck-edit-text" rows="7" spellcheck="false" placeholder="cards:&#10;  26RSD03-001: 3 # フラッティ" style="width:100%; margin-top:6px; padding:8px; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:6px; font-family:Consolas, 'Courier New', monospace; font-size:12px; line-height:1.4; resize:vertical; white-space:pre;"></textarea>
+    </details>
+  </div>
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:12px;">
+    <span id="deck-save-status" style="font-size:12px; color:#94a3b8;"></span>
+    <button type="button" class="secondary" onclick="$('deck-edit-dialog').close()">閉じる</button>
+  </div>
+  <div id="deck-ac-popup"></div>
 </dialog>
 
 <script>
@@ -2921,13 +3048,13 @@ function renderActionList(data, filter = currentActionFilter) {
       badgeEl.textContent = `勝者: P${data.winner}`;
     } else if (choosingPlayer === 1) {
       badgeEl.className = "action-choosing-badge p1";
-      badgeEl.textContent = "Player 1 (あなた)";
+      badgeEl.textContent = "P1";
     } else if (choosingPlayer === 2) {
       badgeEl.className = "action-choosing-badge p2";
-      badgeEl.textContent = "Player 2 (相手)";
+      badgeEl.textContent = "P2";
     } else {
       badgeEl.className = "action-choosing-badge";
-      badgeEl.textContent = `Player ${choosingPlayer}`;
+      badgeEl.textContent = `P${choosingPlayer}`;
     }
   }
 
@@ -2935,7 +3062,7 @@ function renderActionList(data, filter = currentActionFilter) {
     actionList.innerHTML = `
       <div style="padding:24px 16px; text-align:center; color:#94a3b8; font-size:13px; line-height:1.6;">
         <div style="font-size:32px; margin-bottom:8px;">🏆</div>
-        <div style="font-size:16px; font-weight:800; color:#facc15; margin-bottom:6px;">プレイヤー${data.winner} の勝利！</div>
+        <div style="font-size:16px; font-weight:800; color:#facc15; margin-bottom:6px;">P${data.winner} 勝利</div>
       </div>
     `;
     return;
@@ -2948,8 +3075,8 @@ function renderActionList(data, filter = currentActionFilter) {
     const filterBar = document.createElement("div");
     filterBar.className = "action-filter-bar";
     filterBar.innerHTML = `
-      <span>🔍「${esc(cardName)}」の選択肢</span>
-      <button class="secondary" style="padding:2px 8px; font-size:10px; background:#0f172a; border-color:#38bdf8;" onclick="clearCardSelection()">✕ すべて表示</button>
+      <span>🔍 ${esc(cardName)}</span>
+      <button class="secondary" style="padding:2px 8px; font-size:10px; background:#0f172a; border-color:#38bdf8;" onclick="clearCardSelection()">✕ 解除</button>
     `;
     actionList.appendChild(filterBar);
   }
@@ -2957,14 +3084,14 @@ function renderActionList(data, filter = currentActionFilter) {
   const stepEndBtn = $("btn-step-end");
   if (data.n_index != null) {
     stepEndBtn.style.display = "inline-flex";
-    stepEndBtn.textContent = (data.n_label || "ステップ終了") + " (Space)";
+    stepEndBtn.textContent = data.n_label || "ステップ終了";
     stepEndBtn.onclick = () => doAct(data.n_index);
   } else {
     stepEndBtn.style.display = "none";
   }
 
   if (!data.groups || !data.groups.length) {
-    actionList.innerHTML += `<div style="color:#64748b; font-size:12px; text-align:center; padding:12px;">アクションなし</div>`;
+    actionList.innerHTML += `<div style="color:#64748b; font-size:12px; text-align:center; padding:12px;">なし</div>`;
     return;
   }
 
@@ -2994,7 +3121,7 @@ function renderActionList(data, filter = currentActionFilter) {
           : (o.detail || g.category || "").replace(/\s+/g, " ").trim());
       const pct = o.eval != null ? `${((o.eval + 1) / 2 * 100).toFixed(0)}%` : "";
       btn.title = `${g.category || ""} — ${o.detail || ""}`;
-      btn.innerHTML = `<span class="qa-label">${icon} ${esc(label)}${isStepEnd ? " <span class=\"qa-key\">(Space)</span>" : ""}</span><span class="qa-eval">${pct}</span>`;
+      btn.innerHTML = `<span class="qa-label">${icon} ${esc(label)}</span><span class="qa-eval">${pct}</span>`;
       btn.addEventListener("mouseenter", () => showActionBoardPreview(o));
       btn.addEventListener("mouseleave", clearActionBoardPreview);
       btn.onclick = () => { clearActionBoardPreview(); doAct(o.index); };
@@ -3076,7 +3203,6 @@ function renderActionList(data, filter = currentActionFilter) {
     `;
     if (collapsible) {
       cardHeader.classList.add("collapsible");
-      cardHeader.title = "クリックで選択肢の詳細を開閉";
       cardHeader.onclick = () => {
         const open = cardSectionDiv.classList.toggle("collapsed") === false;
         actionSectionOpen.set(sectionKey, open);
@@ -3116,7 +3242,7 @@ function renderActionList(data, filter = currentActionFilter) {
           subTitle.className = "placement-subgroup-title";
           subTitle.innerHTML = `
             <span>${formatActionText(plSub.label)}</span>
-            <span class="subgroup-count">(${plSub.options.length}パターン)</span>
+            <span class="subgroup-count">(${plSub.options.length})</span>
           `;
           subBox.appendChild(subTitle);
 
@@ -3151,7 +3277,7 @@ function renderActionList(data, filter = currentActionFilter) {
     // AI: innerHTML += は既存のボタン (ステップ終了系の行) のイベントを消すので appendChild で追加する
     const none = document.createElement("div");
     none.style.cssText = "color:#94a3b8; font-size:12px; text-align:center; padding:12px;";
-    none.textContent = "このカードで選択可能なアクションはありません";
+    none.textContent = "なし";
     actionList.appendChild(none);
   }
 }
@@ -3659,9 +3785,9 @@ function startPendingSummon(card) {
   }) || (isMagicCard ? current.groups.find(g => (g.category || "").includes("マジック") && !g.all_forbidden) : null);
 
   if (!summonGroup || !summonGroup.options || summonGroup.options.length === 0) {
-    const reason = summonGroup?.forbidden_reason || "コスト不足または使用条件を満たしていません";
+    const reason = summonGroup?.forbidden_reason || "条件未達";
     const actName = isMagicCard ? "使用" : "召喚・配置";
-    $("hand-instruction").innerHTML = `<span style="color:#f87171; font-weight:700;">⚠️ 「${card.name}」は現在${actName}できません (${reason})</span>`;
+    $("hand-instruction").innerHTML = `<span style="color:#f87171; font-weight:700;">⚠️ ${actName}不可 (${reason})</span>`;
     return;
   }
 
@@ -3669,8 +3795,7 @@ function startPendingSummon(card) {
   const validOpts = summonGroup.options.filter(o => !o.forbidden);
   const parsedOptions = validOpts.map(o => parseSummonOption(o));
   if (parsedOptions.length === 0) {
-    const actName = isMagicCard ? "使用" : "召喚";
-    $("hand-instruction").innerHTML = `<span style="color:#f87171; font-weight:700;">⚠️ ${actName}可能なコア配分がありません</span>`;
+    $("hand-instruction").innerHTML = `<span style="color:#f87171; font-weight:700;">⚠️ コア不足</span>`;
     return;
   }
 
@@ -3771,7 +3896,7 @@ function setPendingStep(step) {
   if (!pendingSummon) return;
   if (step === 2 && pendingSummon.allocatedPayDonors && pendingSummon.allocatedPayDonors.length < pendingSummon.requiredPayCost) {
     const shortage = pendingSummon.requiredPayCost - pendingSummon.allocatedPayDonors.length;
-    $("hand-instruction").innerHTML = `<span style="color:#ef4444; font-weight:700;">⚠️ コスト不足 (あと ${shortage} 個)</span>`;
+    $("hand-instruction").innerHTML = `<span style="color:#ef4444; font-weight:700;">⚠️ コスト -${shortage}</span>`;
     return;
   }
   pendingSummon.step = step;
@@ -4206,7 +4331,7 @@ function handlePendingSummonCardDonorClick(sourceId, clickType) {
         return;
       }
     } else {
-      $("hand-instruction").innerHTML = `<span style="color:#fdba74; font-weight:700;">ℹ️ 支払完了 (${reqCost}個)</span>`;
+      $("hand-instruction").innerHTML = `<span style="color:#fdba74; font-weight:700;">支払済 (${reqCost})</span>`;
       return;
     }
     return;
@@ -4344,15 +4469,15 @@ function confirmPendingSummon() {
   const isMagic = pendingSummon.isMagic || (pendingSummon.group?.category || "").includes("マジック") || (pendingSummon.card?.category === "MAGIC");
   if (!isPendingBothComplete()) {
     if (isMagic) {
-      alert("コスト支払いが完了していません。必要なコストを指定してください。");
+      alert("支払コスト未完了");
     } else {
-      alert("１．コスト支払い、２．配置コアの両方が完了していません。配置コアを指定してください。");
+      alert("配置コア未指定");
     }
     return;
   }
   const opt = getPendingMatchedOption();
   if (!opt) {
-    alert(isMagic ? "指定された条件のマジック使用アクションが見つかりません。" : "指定された条件の召喚アクションが見つかりません。");
+    alert(isMagic ? "マジック使用アクションなし" : "召喚アクションなし");
     return;
   }
   const actIndex = opt.index;
@@ -4369,7 +4494,6 @@ function renderPendingSummonCard(pending) {
   if (c.image_url) {
     cardDiv.style.backgroundImage = `url('${c.image_url}')`;
   }
-  cardDiv.title = `✨「${c.name}」仮召喚中 (クリックで配置コア変更 / HUDで確定)`;
 
   const isDeploy = (pending.group.category || "").includes("配置");
   const typeBadge = document.createElement("div");
@@ -4404,11 +4528,6 @@ function renderPendingSummonCard(pending) {
     : (isPlaceActive ? "is-completed is-active" : "is-completed");
   placeEnclosure.className = "card-pending-place-enclosure " + statusClass;
   placeEnclosure.id = "card-pending-place-enclosure";
-  placeEnclosure.setAttribute("data-label-active", isDeploy ? "👉 配置コア指定中" : "👉 維持コア指定中");
-  placeEnclosure.setAttribute("data-label-idle", isDeploy ? "配置コア (待機)" : "維持コア (待機)");
-  placeEnclosure.title = isPlaceActive 
-    ? (isDeploy ? "【配置コア枠: 指定中】クリックして配置コアを指定" : "【維持コア枠: 指定中】スピリットのLv1維持に必要なコア要求枠。クリックして配置コアを指定")
-    : (isDeploy ? "【配置コア枠】クリックすると維持コア指定に切り替わります" : "【維持コア枠】クリックすると維持コア指定に切り替わります");
   placeEnclosure.onclick = (e) => {
     e.stopPropagation();
     setPendingStep(2);
@@ -4418,7 +4537,7 @@ function renderPendingSummonCard(pending) {
   allocatedPlace.forEach((item, idx) => {
     const wrap = document.createElement("div");
     wrap.className = "core-gem-wrapper trash-pending-pay-gem-slot pending-trash-gem";
-    wrap.title = `【仮維持コア: ${item.sourceName || item.sourceId}】クリックで元の場所へ戻す`;
+    wrap.title = item.sourceName || item.sourceId || "";
     wrap.innerHTML = `<div class="core-gem ${item.coreType}"></div>`;
     wrap.onclick = (e) => {
       e.stopPropagation();
@@ -4431,7 +4550,6 @@ function renderPendingSummonCard(pending) {
   for (let i = 0; i < shortagePlace; i++) {
     const emptySlot = document.createElement("div");
     emptySlot.className = "core-gem-wrapper trash-pending-pay-gem-slot empty-shortage-slot";
-    emptySlot.title = `【維持コア要求】フィールドまたはリザーブのコアをクリックして配置してください`;
     emptySlot.onclick = (e) => {
       e.stopPropagation();
       setPendingStep(2);
@@ -4442,7 +4560,7 @@ function renderPendingSummonCard(pending) {
   if (reqPlace === 0 && allocatedPlace.length === 0) {
     const zeroLabel = document.createElement("span");
     zeroLabel.style.cssText = "font-size:10px; color:#f59e0b; font-weight:700; padding:0 4px;";
-    zeroLabel.textContent = "0個 (なし)";
+    zeroLabel.textContent = "0";
     placeEnclosure.appendChild(zeroLabel);
   }
 
@@ -4520,7 +4638,7 @@ function renderPendingSummonHUD() {
   const reqPlace = pendingSummon.requiredPlaceCores != null ? pendingSummon.requiredPlaceCores : (isMagic ? 0 : (isDeploy ? 0 : 1));
   let curPlGems = "";
   if (allocatedPlace.length === 0) {
-    curPlGems = (isMagic || isDeploy) ? "<span style='color:#94a3b8;'>0個 (不要)</span>" : "<span style='color:#f59e0b; font-weight:700;'>未指定 (要1個)</span>";
+    curPlGems = (isMagic || isDeploy) ? "<span style='color:#94a3b8;'>0</span>" : "<span style='color:#f59e0b; font-weight:700;'>未指定</span>";
   } else {
     for (const d of allocatedPlace) {
       curPlGems += (d.coreType === "soul") ? HEX_CORE_RED_SVG : HEX_CORE_BLUE_SVG;
@@ -4543,33 +4661,32 @@ function renderPendingSummonHUD() {
       const vanishBadge = pat.vanishingIds.length > 0 ? `<span class="badge-vanish" style="font-size:9px;">⚠️消滅</span>` : "";
       return `
         <button class="btn-quick-opt ${isActive ? 'active' : ''} ${pat.vanishingIds.length > 0 ? 'has-vanish' : ''}" 
-                onclick="event.stopPropagation(); setPendingPaymentPattern(${idx});"
-                title="クリックしてこの支払元パターンを選択">
+                onclick="event.stopPropagation(); setPendingPaymentPattern(${idx});">
           <span>${pat.html}</span>${vanishBadge}
         </button>
       `;
     }).join("");
 
     const magicConfirmBtnHtml = isPayComplete
-      ? `<button class="btn-pending-confirm enabled" id="btn-pending-confirm" style="background:linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); border-color:#a78bfa; box-shadow:0 0 16px rgba(139,92,246,0.7); cursor:pointer; color:#fff; font-weight:800; font-size:13px;" title="Space でも実行可">
+      ? `<button class="btn-pending-confirm enabled" id="btn-pending-confirm" style="background:linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); border-color:#a78bfa; box-shadow:0 0 16px rgba(139,92,246,0.7); cursor:pointer; color:#fff; font-weight:800; font-size:13px;">
           ✨ 発揮
         </button>`
-      : `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;" title="不足している支払コスト(${payShortage}個)をリザーブまたはフィールドのコアをクリックして指定してください">
-          ⚠️ コスト不足 (あと ${payShortage} 個)
+      : `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;">
+          ⚠️ コスト -${payShortage}
         </button>`;
 
     wizardContentHtml = `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:12px; font-weight:800; color:#a78bfa;">✨【マジック使用】 ${esc(c.name)} (コスト: ${c.cost ?? 0})</span>
+          <span style="font-size:12px; font-weight:800; color:#a78bfa;">✨ ${esc(c.name)} (${c.cost ?? 0})</span>
         </div>
         <div class="pending-hud-actions" style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-          <button class="btn-pending-cancel" id="btn-pending-cancel" title="マジックの使用をやめて手札に戻す">✖ 使用キャンセル (Esc)</button>
+          <button class="btn-pending-cancel" id="btn-pending-cancel">✖ 取消</button>
           ${magicConfirmBtnHtml}
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span style="font-size:11px; color:#94a3b8; font-weight:700;">支払元選択:</span>
+        <span style="font-size:11px; color:#94a3b8; font-weight:700;">支払:</span>
         <div class="pending-quick-opts">
           ${payButtonsHtml}
         </div>
@@ -4587,42 +4704,41 @@ function renderPendingSummonHUD() {
       const vanishBadge = pat.vanishingIds.length > 0 ? `<span class="badge-vanish" style="font-size:9px;">⚠️消滅</span>` : "";
       return `
         <button class="btn-quick-opt ${isActive ? 'active' : ''} ${pat.vanishingIds.length > 0 ? 'has-vanish' : ''}" 
-                onclick="event.stopPropagation(); setPendingPaymentPattern(${idx});"
-                title="クリックしてこの支払元パターンを選択">
+                onclick="event.stopPropagation(); setPendingPaymentPattern(${idx});">
           <span>${pat.html}</span>${vanishBadge}
         </button>
       `;
     }).join("");
     const step1NextBtnHtml = isStep1Complete
-      ? `<button class="btn-pending-confirm" style="background:linear-gradient(135deg, #0284c7 0%, #0369a1 100%); border-color:#38bdf8; cursor:pointer;" id="btn-wizard-next" title="Space でも次へ">
+      ? `<button class="btn-pending-confirm" style="background:linear-gradient(135deg, #0284c7 0%, #0369a1 100%); border-color:#38bdf8; cursor:pointer;" id="btn-wizard-next">
           次へ ➔
         </button>`
-      : `<button class="btn-pending-confirm" style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;" id="btn-wizard-next" disabled title="不足している支払コスト(${payShortage}個)をフィールドのコアをクリックしてトラッシュに置いてください">
-          ⚠️ コスト不足 (あと ${payShortage} 個)
+      : `<button class="btn-pending-confirm" style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;" id="btn-wizard-next" disabled>
+          ⚠️ コスト -${payShortage}
         </button>`;
 
     const isBothComplete = isPendingBothComplete();
     const placeShortage = Math.max(0, reqPlace - allocatedPlace.length);
     const step1ConfirmBtnHtml = isBothComplete
-      ? `<button class="btn-pending-confirm enabled" id="btn-pending-confirm" style="background:linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-color:#4ade80; box-shadow:0 0 16px rgba(34,197,94,0.7); cursor:pointer; color:#fff;" title="Space でも確定可">✅ ${isDeploy ? '配置確定' : '召喚確定'}</button>`
+      ? `<button class="btn-pending-confirm enabled" id="btn-pending-confirm" style="background:linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-color:#4ade80; box-shadow:0 0 16px rgba(34,197,94,0.7); cursor:pointer; color:#fff;">✅ ${isDeploy ? '配置確定' : '召喚確定'}</button>`
       : (placeShortage > 0
-          ? `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;" title="${isDeploy ? 'ネクサスを配置してください' : 'スピリットに置く維持コア(最低1個)を指定してください'}">⚠️ 維持コア未指定 (あと ${placeShortage} 個)</button>`
-          : `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="opacity:0.4; cursor:not-allowed; background:#1e293b; border-color:#475569; color:#64748b;" title="配置コア選択に進むと有効になります">✅ ${isDeploy ? '配置確定' : '召喚確定'}</button>`
+          ? `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;">⚠️ コア -${placeShortage}</button>`
+          : `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="opacity:0.4; cursor:not-allowed; background:#1e293b; border-color:#475569; color:#64748b;">✅ ${isDeploy ? '配置確定' : '召喚確定'}</button>`
         );
 
     wizardContentHtml = `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:12px; font-weight:800; color:#38bdf8;">✨ ${isDeploy ? '【仮配置中】' : '【仮召喚中】'} ${esc(c.name)} (コスト: ${c.cost ?? 0})</span>
+          <span style="font-size:12px; font-weight:800; color:#38bdf8;">✨ ${esc(c.name)} (${c.cost ?? 0})</span>
         </div>
         <div class="pending-hud-actions" style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-          <button class="btn-pending-cancel" id="btn-pending-cancel" title="${isDeploy ? '配置' : '召喚'}をやめて手札に戻す">✖ ${isDeploy ? '配置' : '召喚'}キャンセル (Esc)</button>
+          <button class="btn-pending-cancel" id="btn-pending-cancel">✖ 取消</button>
           ${!isBothComplete && isStep1Complete ? step1NextBtnHtml : ''}
           ${step1ConfirmBtnHtml}
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span style="font-size:11px; color:#94a3b8; font-weight:700;">支払元選択:</span>
+        <span style="font-size:11px; color:#94a3b8; font-weight:700;">支払:</span>
         <div class="pending-quick-opts">
           ${payButtonsHtml}
         </div>
@@ -4636,10 +4752,10 @@ function renderPendingSummonHUD() {
     const placeShortage = Math.max(0, reqPlace - allocatedPlace.length);
     const payShortage = Math.max(0, pendingSummon.requiredPayCost - (pendingSummon.allocatedPayDonors ? pendingSummon.allocatedPayDonors.length : 0));
     const confirmBtnHtml = isBothComplete
-      ? `<button class="btn-pending-confirm enabled" id="btn-pending-confirm" style="background:linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-color:#4ade80; box-shadow:0 0 16px rgba(34,197,94,0.7); cursor:pointer; color:#fff;" title="Space でも確定可">✅ ${isDeploy ? '配置確定' : '召喚確定'}</button>`
+      ? `<button class="btn-pending-confirm enabled" id="btn-pending-confirm" style="background:linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-color:#4ade80; box-shadow:0 0 16px rgba(34,197,94,0.7); cursor:pointer; color:#fff;">✅ ${isDeploy ? '配置確定' : '召喚確定'}</button>`
       : (payShortage > 0
-          ? `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;" title="支払コストを指定してください">⚠️ コスト不足 (あと ${payShortage} 個)</button>`
-          : `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;" title="${isDeploy ? 'ネクサスを配置してください' : 'スピリットに置く維持コア(最低1個)を指定してください'}">⚠️ 維持コア未指定 (あと ${placeShortage} 個)</button>`
+          ? `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;">⚠️ コスト -${payShortage}</button>`
+          : `<button class="btn-pending-confirm disabled" id="btn-pending-confirm" disabled style="background:#1e293b; border-color:#f59e0b; color:#fbbf24; cursor:not-allowed; opacity:0.85;">⚠️ コア -${placeShortage}</button>`
         );
 
     let placeButtonsHtml = placePatterns.map(pat => {
@@ -4657,8 +4773,7 @@ function renderPendingSummonHUD() {
 
       return `
         <button class="btn-quick-opt ${isActive ? 'active' : ''}" 
-                onclick="event.stopPropagation(); setPendingPlacementByConfig(${pat.total}, ${pat.soul});"
-                title="クリックして配置コアを「${pat.label}」に指定">
+                onclick="event.stopPropagation(); setPendingPlacementByConfig(${pat.total}, ${pat.soul});">
           <span>${coreIcons}</span>
           <span>${pat.total}個${lvHint}</span>
         </button>
@@ -4668,26 +4783,26 @@ function renderPendingSummonHUD() {
     wizardContentHtml = `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:12px; font-weight:800; color:#38bdf8;">✨ ${isDeploy ? '【仮配置中】' : '【仮召喚中】'} ${esc(c.name)}</span>
+          <span style="font-size:12px; font-weight:800; color:#38bdf8;">✨ ${esc(c.name)}</span>
           <span style="font-size:11px; color:#cbd5e1; background:rgba(0,0,0,0.45); padding:2px 8px; border-radius:4px; border:1px solid rgba(255,255,255,0.15); display:inline-flex; align-items:center;">
             支払: ${curPaySummary}${curPayVanish}
-            <button class="secondary" style="margin-left:6px; padding:1px 6px; font-size:10px; cursor:pointer;" onclick="event.stopPropagation(); setPendingStep(1);">◀ 支払変更</button>
+            <button class="secondary" style="margin-left:6px; padding:1px 6px; font-size:10px; cursor:pointer;" onclick="event.stopPropagation(); setPendingStep(1);">◀ 支払</button>
           </span>
         </div>
         <div class="pending-hud-actions" style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-          <button class="btn-pending-cancel" id="btn-pending-cancel" title="${isDeploy ? '配置' : '召喚'}をやめて手札に戻す">✖ ${isDeploy ? '配置' : '召喚'}キャンセル (Esc)</button>
+          <button class="btn-pending-cancel" id="btn-pending-cancel">✖ 取消</button>
           ${confirmBtnHtml}
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span style="font-size:11px; color:#94a3b8; font-weight:700;">維持コア指定:</span>
+        <span style="font-size:11px; color:#94a3b8; font-weight:700;">維持:</span>
         <div class="pending-quick-opts">
           ${placeButtonsHtml}
         </div>
         <div class="pending-core-stepper" style="margin-left:4px;">
-          <button class="btn-step-core" id="btn-pending-core-dec" title="配置コアを減らす">➖</button>
-          <button class="btn-step-core" id="btn-pending-core-inc" title="配置コアを増やす">➕</button>
-          <button class="btn-step-soul" id="btn-pending-toggle-soul" title="ソウルコアと通常コアを切り替え">${allocatedPlace.some(d => d.coreType === "soul") ? '🔷 通常コア' : '🔴 ソウルコア'}</button>
+          <button class="btn-step-core" id="btn-pending-core-dec">➖</button>
+          <button class="btn-step-core" id="btn-pending-core-inc">➕</button>
+          <button class="btn-step-soul" id="btn-pending-toggle-soul">${allocatedPlace.some(d => d.coreType === "soul") ? '🔷 通常コア' : '🔴 ソウルコア'}</button>
         </div>
       </div>
     `;
@@ -4792,7 +4907,6 @@ async function startNewGameWithAnimation(fetchFn) {
   // 1. Play deck shuffle animation on both P1 & P2 decks
   playDeckShuffleAnimation("p1-deck-pile");
   playDeckShuffleAnimation("p2-deck-pile");
-  $("hand-instruction").innerHTML = `🃏 <b>デッキをシャッフル中...</b>`;
 
   // Fetch new game state
   const dataPromise = fetchFn();
@@ -4819,8 +4933,6 @@ async function startNewGameWithAnimation(fetchFn) {
   lastState = null;
   render(data);
 
-  $("hand-instruction").innerHTML = `🎴 <b>初期手札 4枚を配布中...</b>`;
-
   // 2. 初期手札 4枚の配布（P1とP2へ4枚ずつ）
   for (let i = 0; i < 4; i++) {
     const cardData = initialHandP1[i];
@@ -4832,19 +4944,16 @@ async function startNewGameWithAnimation(fetchFn) {
     renderHand($("p1-hand-row"), initialHandP1.slice(0, i + 1), data.groups, true);
     renderHand($("p2-hand-row"), Array(i + 1).fill({}), null, false);
     $("p1-hand-count-num").textContent = i + 1;
-    $("p2-name").textContent = `プレイヤー2 (${p2.deck_count}枚 / 手札${i + 1}枚)`;
     $("p1-deck-count").textContent = initialP1DeckCount - (i + 1);
   }
 
   // 初期手札4枚の状態を明示
   $("p1-hand-count-num").textContent = 4;
   $("p1-deck-count").textContent = initialP1DeckCount - 4;
-  $("hand-instruction").innerHTML = `🎴 <b>初期手札 4枚配布完了</b>`;
   await new Promise(r => setTimeout(r, 450));
 
   // 3. 【ターン1】開始 ➔ ドローステップ（1枚ドローして5枚になる）
   if (turn1DrawCard) {
-    $("hand-instruction").innerHTML = `🃏 <b>【ターン1】ドローステップ: 「${turn1DrawCard.name}」をドロー！</b>`;
     triggerDrawAnimation("p1-deck-pile", "p1-hand-row", turn1DrawCard.image_url, 4);
 
     if ($("log-console")) {
@@ -5065,8 +5174,8 @@ function renderOpenedCards(openedCards, data) {
   openedBannerTimer = setTimeout(() => { const b = $("opened-cards-banner"); if (b) b.remove(); }, 4000);
   existing.innerHTML = `
     <div class="opened-cards-title">
-      <span>👁️ オープンしたカード</span>
-      <button class="secondary" style="padding:2px 8px; font-size:11px;" onclick="$('opened-cards-banner').remove()">✕ 閉じる</button>
+      <span>👁️ オープン</span>
+      <button class="secondary" style="padding:2px 8px; font-size:11px;" onclick="$('opened-cards-banner').remove()">✕</button>
     </div>
     <div class="opened-cards-list">
       ${openedCards.map(c => `
@@ -5209,12 +5318,13 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
   } else if (c.exhausted) {
     cardDiv.classList.add("exhausted");
   }
+  if (c.soul_state) cardDiv.classList.add("soul-state");
   if (c.is_attacking || c.id === attackingCardId) cardDiv.classList.add("attacking");
 
   // Badges: Lv
   const lvBadge = document.createElement("div");
   lvBadge.className = "card-badge-lv";
-  lvBadge.textContent = `Lv${c.lv || 1}`;
+  lvBadge.textContent = c.soul_state ? "魂状態" : `Lv${c.lv || 1}`;
   cardDiv.appendChild(lvBadge);
 
   const coreInfo = parseCoreString(c.cores);
@@ -5233,13 +5343,14 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
   const remNormal = donorInfo ? Math.max(0, coreInfo.normal - (donorInfo.payNormal + donorInfo.placeNormal)) : coreInfo.normal;
   const remTotal = remSoul + remNormal;
 
+  const canDonate = !c.soul_state && !c.grandwalker;
+
   // Render core overlay if card has cores OR during pending summon (so donor can be clicked or returned)
-  if (remTotal > 0 || pendingSummon || coreInfo.total > 0) {
+  if (remTotal > 0 || (pendingSummon && canDonate) || coreInfo.total > 0) {
     const coresOverlay = document.createElement("div");
     coresOverlay.className = "card-cores-overlay";
-    if (pendingSummon) {
+    if (pendingSummon && canDonate) {
       coresOverlay.classList.add("pending-core-area");
-      coresOverlay.title = "コアエリア: クリックでこのカードからのコア選択を変更";
       coresOverlay.onclick = (e) => {
         e.stopPropagation();
         handlePendingSummonCardDonorClick(c.id, "area");
@@ -5247,7 +5358,7 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
     }
     renderCoreGems(coresOverlay, remNormal, remSoul, isMyField, (coreType) => {
       if (pendingSummon) {
-        handlePendingSummonCardDonorClick(c.id, coreType);
+        if (canDonate) handlePendingSummonCardDonorClick(c.id, coreType);
         return;
       }
       selectOrAddCoreMove(c.id, coreType);
@@ -5280,13 +5391,11 @@ function renderFieldCard(c, isMyField, groups, attackingCardId) {
     attackGroup = groups.find(g => (g.category || "").includes("アタック") && g.target_instance_id === c.id);
     if (attackGroup && !attackGroup.all_forbidden) {
       cardDiv.classList.add("attackable");
-      cardDiv.title = `⚔️ クリックして ${c.name} でアタック！`;
     }
   } else if (!isMyField && groups) {
     blockGroup = groups.find(g => (g.category || "").includes("ブロック") && g.target_instance_id === c.id);
     if (blockGroup && !blockGroup.all_forbidden) {
       cardDiv.classList.add("blockable");
-      cardDiv.title = `🛡️ クリックして ${c.name} でブロック！`;
     }
   }
 
@@ -5452,7 +5561,7 @@ function selectOrAddCoreMove(sourceId, coreType) {
   const idx = coreMoveIndex();
   // AI: この移動元からの移動・交換が1つも無い局面 (メインステップ以外など) ではパネルを開かない
   if (!idx.moves.some(m => m.from === sourceId) && !idx.swaps.some(w => w.from === sourceId)) {
-    $("hand-instruction").innerHTML = `<span style="color:#94a3b8;">ℹ️ ${esc(info.name)}: コア移動不可</span>`;
+    $("hand-instruction").innerHTML = `<span style="color:#94a3b8;">コア移動不可</span>`;
     return;
   }
   const sel = {
@@ -5567,14 +5676,14 @@ function updateCoreMoveUI() {
     const chips = [];
     for (let n = 0; n <= sel.maxNormal; n++) {
       const ok = countOk(n, sel.soulCount);
-      chips.push(`<button class="cm-chip${n === sel.normalCount ? " active" : ""}" ${ok ? "" : "disabled"} onclick="setCoreMoveCount(${n})" title="通常コア ${n} 個 (キー ${n})">${n}</button>`);
+      chips.push(`<button class="cm-chip${n === sel.normalCount ? " active" : ""}" ${ok ? "" : "disabled"} onclick="setCoreMoveCount(${n})">${n}</button>`);
     }
     countsHtml = `
-      <div class="cm-row"><span class="cm-label">${HEX_CORE_BLUE_SVG} 通常コア</span><div class="cm-chips">${chips.join("")}</div></div>
+      <div class="cm-row"><span class="cm-label">${HEX_CORE_BLUE_SVG} 通常</span><div class="cm-chips">${chips.join("")}</div></div>
       ${sel.maxSoul > 0 ? `
-      <div class="cm-row"><span class="cm-label">${HEX_CORE_RED_SVG} ソウルコア</span><div class="cm-chips">
-        <button class="cm-chip${sel.soulCount === 0 ? " active" : ""}" ${countOk(sel.normalCount, 0) || movesFromSrc.some(m => m.s === 0) ? "" : "disabled"} onclick="setCoreMoveSoul(0)">含めない</button>
-        <button class="cm-chip${sel.soulCount === 1 ? " active" : ""}" ${soulAvailable ? "" : "disabled"} onclick="setCoreMoveSoul(1)" title="キー S">含める</button>
+      <div class="cm-row"><span class="cm-label">${HEX_CORE_RED_SVG} ソウル</span><div class="cm-chips">
+        <button class="cm-chip${sel.soulCount === 0 ? " active" : ""}" ${countOk(sel.normalCount, 0) || movesFromSrc.some(m => m.s === 0) ? "" : "disabled"} onclick="setCoreMoveSoul(0)">なし</button>
+        <button class="cm-chip${sel.soulCount === 1 ? " active" : ""}" ${soulAvailable ? "" : "disabled"} onclick="setCoreMoveSoul(1)">あり</button>
       </div></div>` : ""}`;
   }
 
@@ -5582,18 +5691,18 @@ function updateCoreMoveUI() {
     ? destRows.map(r => `
         <button class="cm-dest${r.vanish ? " vanish" : ""}" onclick="executeDirectCoreMove('${r.d.from}', '${r.d.to}')">
           <span>${isSwap ? "⇄" : "➔"} ${esc(r.to ? r.to.short : r.d.to)}</span>
-          <span class="cm-dest-meta">${r.toChange ? esc(r.toChange) : ""}${r.fromChange ? ` / 移動元 ${esc(r.fromChange)}` : ""}${r.vanish ? " ⚠️消滅あり" : ""}</span>
+          <span class="cm-dest-meta">${r.toChange ? esc(r.toChange) : ""}${r.fromChange ? ` / 元 ${esc(r.fromChange)}` : ""}${r.vanish ? " ⚠️消滅" : ""}</span>
         </button>`).join("")
     : `<div class="cm-empty">移動先なし</div>`;
 
   panel.innerHTML = `
     <div class="cm-head">
-      <span>🔷 コア${isSwap ? "交換" : "移動"}: <b>${esc(info.name)}</b> <span class="cm-have">${coreIconsHtml(info.normal, info.soul)}</span></span>
-      <button class="cm-close" onclick="clearCoreMoveSelection()" title="取消 (Esc)">✕</button>
+      <span><b>${esc(info.name)}</b> <span class="cm-have">${coreIconsHtml(info.normal, info.soul)}</span></span>
+      <button class="cm-close" onclick="clearCoreMoveSelection()">✕</button>
     </div>
     <div class="cm-tabs">
       <button class="cm-tab${!isSwap ? " active" : ""}" ${movesFromSrc.length ? "" : "disabled"} onclick="setCoreMoveMode('move')">➔ 移動</button>
-      <button class="cm-tab${isSwap ? " active" : ""}" ${hasSwap ? "" : "disabled"} onclick="setCoreMoveMode('swap')" title="ソウルコアと通常コアを1個ずつ入れ替える (キー X)">⇄ 交換 (${HEX_CORE_RED_SVG}⇄${HEX_CORE_BLUE_SVG})</button>
+      <button class="cm-tab${isSwap ? " active" : ""}" ${hasSwap ? "" : "disabled"} onclick="setCoreMoveMode('swap')">⇄ 交換</button>
     </div>
     ${countsHtml}
     <div class="cm-row cm-sel"><span class="cm-label">${isSwap ? "渡す" : "動かす"}</span><span>${coreIconsHtml(shownNormal, shownSoul)}</span><span class="cm-arrow">➔</span></div>
@@ -5624,7 +5733,7 @@ function executeDirectCoreMove(fromId, toId) {
   const dest = coreMoveDestinations(sel, coreMoveIndex()).find(d => d.to === toId);
   if (!dest) {
     const to = corePlaceInfo(toId);
-    sel.message = `${to ? to.short : toId} へは、この個数${sel.mode === "swap" ? "で交換" : "で移動"}できません`;
+    sel.message = `${to ? to.short : toId} へ不可`;
     updateCoreMoveUI();
     return;
   }
@@ -5667,7 +5776,6 @@ document.addEventListener("keydown", (e) => {
 function renderHand(container, hand, groups, isPlayer) {
   container.innerHTML = "";
   if (!hand || !hand.length) {
-    container.innerHTML = `<div style="color:#64748b; font-size:12px; margin:auto;">(手札はありません)</div>`;
     return;
   }
 
@@ -5820,7 +5928,7 @@ function toggleHandPopover(cardEl, card, groups) {
 
     const summonBtn = document.createElement("button");
     summonBtn.className = "popover-btn";
-    summonBtn.innerHTML = `<span>🎴 召喚・配置の選択肢を表示</span><span>▶</span>`;
+    summonBtn.innerHTML = `<span>🎴 召喚・配置</span><span>▶</span>`;
     summonBtn.onclick = (e) => {
       e.stopPropagation();
       filterSummonActions(card.card_no);
@@ -5849,6 +5957,9 @@ function closeHandPopover() {
 // ================================================================
 function mandatoryChoiceLabel(detail) {
   const d = String(detail || "");
+  if (/魂状態/.test(d)) return "魂状態";
+  if (/真・神託/.test(d)) return "真・神託";
+  if (/ライフ/.test(d)) return "契約域";
   if (/回復/.test(d)) return "回復";
   if (/コア/.test(d) && /置く/.test(d)) return "＋コア";
   if (/重疲労/.test(d)) return "重疲労";
@@ -5882,20 +5993,18 @@ function renderMandatorySelectionOnField(data) {
     if (!el) { untargeted.push(en); continue; }
     el.classList.add("effect-choice-target");
     el._mandatoryChoices = (el._mandatoryChoices || []).concat([en]);
-    el.setAttribute("data-choice-label", mandatoryChoiceLabel(en.o.detail));
-    el.title = `🎯 クリックで選択: ${en.o.detail}`;
+    const labels = [...new Set(el._mandatoryChoices.map(x => mandatoryChoiceLabel(x.o.detail)))];
+    el.setAttribute("data-choice-label", labels.join(" / "));
   }
   const title = (data.pending_effect && data.pending_effect.description) || (entries[0] && entries[0].g.category) || "効果の選択";
+  const host = $(data.choosing_player === 2 ? "p2-mat" : "p1-mat") || document.body;
   let box = prompt;
   if (!box) {
     box = document.createElement("div");
     box.id = "mandatory-choice-prompt";
-    document.body.appendChild(box);
   }
-  const head = entries[0] ? formatActionText(entries[0].g.category || "") : "";
-  const subHtml = head && head !== esc(title) ? `<div class="mcp-sub">${head}</div>` : "";
+  if (box.parentElement !== host) host.appendChild(box);
   box.innerHTML = `<div class="mcp-title">🎯 ${esc(title)}</div>
-    ${subHtml}
     <div class="mcp-buttons"></div>`;
   const btns = box.querySelector(".mcp-buttons");
   for (const en of untargeted) {
@@ -5955,7 +6064,6 @@ function renderFlashChoiceMarks(data) {
       const b = document.createElement("div");
       b.className = "flash-choice-badge attack";
       b.textContent = "⚔ アタック";
-      b.title = "クリックしてこのスピリットでアタック";
       el.appendChild(b);
     }
     return;
@@ -5975,7 +6083,6 @@ function renderFlashChoiceMarks(data) {
     btn.innerHTML = isBlock
       ? `💔 ブロックしない`
       : `⚡ フラッシュしない`;
-    btn.title = isBlock ? "ブロックせずライフでアタックを受ける" : "フラッシュを使わずに相手へ優先権を渡す / 次へ進む";
     btn.onclick = (e) => { e.stopPropagation(); doAct(passOpt.index); };
     header.appendChild(btn);
   }
@@ -5986,7 +6093,6 @@ function renderFlashChoiceMarks(data) {
     const b = document.createElement("div");
     b.className = "flash-choice-badge" + (isBlock ? " block" : "");
     b.textContent = isBlock ? "🛡 ブロック" : `⚡ ${n}`;
-    b.title = isBlock ? "クリックしてこのスピリットでブロック" : `フラッシュの選択肢 ${n} 件 (クリックで選択)`;
     el.appendChild(b);
   };
   for (const sec of secs) {
@@ -6027,7 +6133,7 @@ function showCardEffectPopover(ev, card, type) {
   pop.className = "card-effect-popover";
   const typeLabel = type === "field" ? "フィールド" : "手札";
   const lvStr = type === "field" && card.lv != null ? ` Lv${card.lv}` : "";
-  pop.innerHTML = `<div class="cep-head"><span><span class="card-badge-type ${type}">${typeLabel}</span> ${esc(card.name || card.card_no || "")}${lvStr}</span><button class="cep-close" title="閉じる (Esc)">✕</button></div>`;
+  pop.innerHTML = `<div class="cep-head"><span><span class="card-badge-type ${type}">${typeLabel}</span> ${esc(card.name || card.card_no || "")}${lvStr}</span><button class="cep-close">✕</button></div>`;
   pop.querySelector(".cep-close").onclick = (e) => { e.stopPropagation(); closeCardEffectPopover(); };
 
   const addRow = (label, sub, onClick, extraClass = "") => {
@@ -6112,11 +6218,11 @@ document.addEventListener("click", (e) => {
 }, true);
 
 function openTrashModal(playerTitle, trashCards) {
-  $("trash-dialog-title").textContent = `🗑️ ${playerTitle}のトラッシュ (${trashCards.length}枚)`;
+  $("trash-dialog-title").textContent = `🗑️ ${playerTitle} (${trashCards.length})`;
   const gallery = $("trash-gallery");
   gallery.innerHTML = "";
   if (!trashCards.length) {
-    gallery.innerHTML = `<div style="color:#94a3b8; font-size:13px;">トラッシュにカードはありません。</div>`;
+    gallery.innerHTML = `<div style="color:#94a3b8; font-size:13px;">空</div>`;
   } else {
     for (const c of trashCards) {
       const cardEl = document.createElement("div");
@@ -6161,8 +6267,8 @@ function render(data) {
 
   // Header badges
   $("room-badge").textContent = `Room: ${TAB_ROOM}`;
-  $("turn-badge").textContent = `ターン: ${data.turn || 1}`;
-  $("active-player-badge").textContent = `手番: プレイヤー${data.active_player}`;
+  $("turn-badge").textContent = `T${data.turn || 1}`;
+  $("active-player-badge").textContent = `手番: P${data.active_player}`;
 
   const phaseBadge = $("phase-badge");
   phaseBadge.textContent = data.phase || "-";
@@ -6171,7 +6277,7 @@ function render(data) {
   if ((data.phase || "").includes("フラッシュ")) phaseBadge.classList.add("flash");
 
   // P1 (You) Info
-  $("p1-name").textContent = `プレイヤー1 (${p1.deck_count}枚 / 手札${p1.hand_count}枚)`;
+  $("p1-name").textContent = "P1";
   $("p1-turn-badge").style.display = (data.choosing_player === 1) ? "inline-block" : "none";
   $("p1-deck-count").textContent = p1.deck_count;
   $("p1-trash-count").textContent = p1.trash_cards.length;
@@ -6195,7 +6301,7 @@ function render(data) {
     p1TrashPile.onmouseenter = null;
     p1TrashPile.onmouseover = null;
   }
-  p1TrashPile.onclick = () => openTrashModal("プレイヤー1", p1.trash_cards);
+  p1TrashPile.onclick = () => openTrashModal("P1", p1.trash_cards);
 
   // P1 Life & Cores
   $("p1-life-num").textContent = p1.life;
@@ -6267,9 +6373,6 @@ function render(data) {
       const statusClass = !isPayComplete ? "is-unfulfilled is-active" : (isPayActive ? "is-completed is-active" : "is-completed");
       enclosure.className = "trash-pending-pay-enclosure " + statusClass;
       enclosure.id = "trash-pending-pay-enclosure";
-      enclosure.title = isPayActive
-        ? "【支払コスト専用トレイ: 指定中】フィールドやリザーブをクリックしてコストを仮置きしてください"
-        : "【支払コスト専用トレイ: 完了】クリックすると支払コストの指定に戻ります";
       enclosure.onclick = (e) => {
         e.stopPropagation();
         setPendingStep(1);
@@ -6283,7 +6386,7 @@ function render(data) {
         const wrap = document.createElement("div");
         wrap.className = "core-gem-wrapper trash-pending-pay-gem-slot pending-trash-gem";
         const sourceLabel = item.sourceName || item.sourceId;
-        wrap.title = `【仮支払い中: ${sourceLabel}】クリックで元の場所へ戻す`;
+        wrap.title = sourceLabel;
         wrap.innerHTML = `<div class="core-gem ${item.coreType}"></div>`;
         wrap.onclick = (e) => {
           e.stopPropagation();
@@ -6297,7 +6400,6 @@ function render(data) {
       for (let i = 0; i < shortage; i++) {
         const emptySlot = document.createElement("div");
         emptySlot.className = "core-gem-wrapper trash-pending-pay-gem-slot empty-shortage-slot";
-        emptySlot.title = `【支払コスト不足 (${allocated.length}/${reqCost})】フィールド上のカードをクリックしてコアをトラッシュに仮置きしてください`;
         enclosure.appendChild(emptySlot);
       }
 
@@ -6331,7 +6433,7 @@ function render(data) {
   renderPendingSummonHUD();
 
   // P2 (Opponent) Info
-  $("p2-name").textContent = `プレイヤー2 (${p2.deck_count}枚 / 手札${p2.hand_count}枚)`;
+  $("p2-name").textContent = "P2";
   $("p2-turn-badge").style.display = (data.choosing_player === 2) ? "inline-block" : "none";
   $("p2-deck-count").textContent = p2.deck_count;
   $("p2-trash-count").textContent = p2.trash_cards.length;
@@ -6354,7 +6456,7 @@ function render(data) {
     p2TrashPile.onmouseenter = null;
     p2TrashPile.onmouseover = null;
   }
-  p2TrashPile.onclick = () => openTrashModal("プレイヤー2", p2.trash_cards);
+  p2TrashPile.onclick = () => openTrashModal("P2", p2.trash_cards);
 
   // P2 Life & Cores
   $("p2-life-num").textContent = p2.life;
@@ -6459,7 +6561,7 @@ function render(data) {
     if (data.winner != null) {
       winnerBanner.classList.remove("hidden");
       const titleEl = $("winner-title");
-      if (titleEl) titleEl.textContent = `🏆 ゲーム終了: プレイヤー${data.winner} の勝利！`;
+      if (titleEl) titleEl.textContent = `🏆 P${data.winner} 勝利`;
       if ($("btn-step-end")) $("btn-step-end").disabled = true;
     } else {
       winnerBanner.classList.add("hidden");
@@ -6603,11 +6705,19 @@ async function autoActAs(viewer) {
 }
 
 // Global button listeners
-$("btn-new").addEventListener("click", async () => {
-  const d1 = $("deck1").value.trim() || "deck-kogyo.yaml";
-  const d2 = $("deck2").value.trim() || "deck-kogyo.yaml";
-  await startNewGameWithAnimation(() => api("/api/new", { deck1: d1, deck2: d2 }));
-});
+async function startNewGameWithSettings() {
+  const decks = loadSavedDecks();
+  const p1 = decks.find(d => d.id === $("deck1-select")?.value) || decks[0];
+  const p2 = decks.find(d => d.id === $("deck2-select")?.value) || decks[0];
+  const d1 = (p1?.text || "").trim() || "deck-kogyo.yaml";
+  const d2 = (p2?.text || "").trim() || "deck-kogyo.yaml";
+  const d1Name = (p1?.name || "").trim();
+  const d2Name = (p2?.name || "").trim();
+  const fmt = $("format")?.value || "standard";
+  await startNewGameWithAnimation(() => api("/api/new", { deck1: d1, deck2: d2, deck1Name: d1Name, deck2Name: d2Name, format: fmt }));
+}
+
+$("btn-new").addEventListener("click", startNewGameWithSettings);
 
 $("btn-restart").addEventListener("click", async () => {
   await startNewGameWithAnimation(() => api("/api/restart"));
@@ -6663,7 +6773,698 @@ for (const id of ["auto-p1", "auto-p2"]) {
   }
 }
 
-$("btn-settings").addEventListener("click", () => $("settings-dialog").showModal());
+$("btn-settings").addEventListener("click", () => {
+  renderAllDeckSelects();
+  $("settings-dialog").showModal();
+});
+
+// ================================================================
+// AI: ブラウザ複数デッキ保存 (localStorage)・単独デッキ編集ダイアログ管理
+// ================================================================
+const DECK_STORAGE_KEY = "bs_saved_decks";
+const DEFAULT_DECK_PRESETS = [
+  {
+    id: "preset_kogyo",
+    name: "甲魚 (26RSD03)",
+    text: `cards:\n  26RSD03-X01: 2 # 甲手スクィード\n  26RSD03-X02: 2 # 深巣ダンテクレオ\n  26RSD03-001: 3 # フラッティ\n  26RSD03-002: 3 # パッファー\n  26RSD03-003: 3 # ラスヘッド\n  26RSD03-004: 3 # ストラレイ\n  26RSD03-005: 3 # モラモーラ\n  26RSD03-006: 3 # 海幻コエラ＝カンサス\n  26RSD03-007: 3 # ガリザロト\n  26RSD03-008: 3 # 重顎ドロゴリアス\n  26RSD03-009: 3 # 透笠オリンディアス\n  26RSD03-010: 3 # 最奥：緑淵深\n  26RSD03-011: 3 # 水泡群域\n  26RSD03-013: 3 # ボルテクスシェイブ\n  26RSD03-014: 1 # テンタクルアタック`
+  },
+  {
+    id: "preset_rairyu",
+    name: "雷竜 (26RSD05)",
+    text: `cards:\n  26RSD05-X01: 2 # 雷噴ペールクアール\n  26RSD05-X02: 2 # 雷術ルクーナス\n  26RSD05-001: 3 # クイール\n  26RSD05-002: 3 # アマール\n  26RSD05-003: 2 # ラニラヤ\n  26RSD05-004: 3 # ディヴァエス\n  26RSD05-005: 3 # ルクアンス\n  26RSD05-006: 2 # セマローグ\n  26RSD05-007: 2 # 雷探ペルボーグ\n  26RSD05-008: 2 # 雷天拳ウィーギル\n  26RSD05-009: 3 # 雷坑道\n  26RSD05-010: 3 # 最奥：大雷山嶺\n  26RSD05-011: 3 # ファイアピラー\n  26RSD05-012: 3 # リバースサンダー\n  26RSD05-013: 2 # ネストリング\n  26RSD05-014: 2 # トリプルサンダー`
+  }
+];
+
+function safeStorageGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeStorageSet(key, val) {
+  try { localStorage.setItem(key, val); } catch (e) { /* 保存不可環境では無視 */ }
+}
+
+function countDeckTextCards(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  let inCards = false;
+  let total = 0;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.startsWith("cards:")) { inCards = true; continue; }
+    if (line.startsWith("tokens:")) { inCards = false; continue; }
+    if (inCards && line.includes(":")) {
+      const clean = line.includes("#") ? line.substring(0, line.indexOf("#")).trim() : line;
+      const parts = clean.split(":");
+      if (parts.length >= 2) {
+        const cardNo = parts[0].trim().replace(/^['"]|['"]$/g, "");
+        const n = parseInt(parts[1].trim(), 10);
+        if (cardNo) total += Number.isFinite(n) && n > 0 ? n : 1;
+      }
+    }
+  }
+  return total;
+}
+
+function setDeckSaveStatus(msg, ok = true) {
+  const el = $("deck-save-status");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.color = ok ? "#4ade80" : "#f87171";
+}
+
+function loadSavedDecks() {
+  const raw = safeStorageGet(DECK_STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.filter(d => d && typeof d.id === "string" && typeof d.name === "string" && typeof d.text === "string");
+      }
+    } catch (e) { /* 破損時は初期プリセットにフォールバック */ }
+  }
+  const initList = DEFAULT_DECK_PRESETS.map(p => ({ ...p }));
+  saveDecksList(initList);
+  return initList;
+}
+
+function saveDecksList(list) {
+  safeStorageSet(DECK_STORAGE_KEY, JSON.stringify(list));
+}
+
+function refreshDeckEditCount() {
+  const total = editorRows.reduce((sum, r) => sum + (Number.isFinite(r.count) && r.count >= 0 ? r.count : 0), 0);
+  const cntEl = $("deck-edit-count");
+  if (cntEl) {
+    cntEl.textContent = `合計 ${total}枚`;
+    cntEl.style.color = "#38bdf8";
+  }
+  const totEl = $("deck-edit-total");
+  if (totEl) totEl.textContent = String(total);
+}
+
+function parseDeckYamlToRows(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  let inCards = false;
+  const rows = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.startsWith("cards:")) { inCards = true; continue; }
+    if (line.startsWith("tokens:")) { inCards = false; continue; }
+    if (inCards && line.includes(":")) {
+      const name = line.includes("#") ? line.substring(line.indexOf("#") + 1).trim() : "";
+      const clean = line.includes("#") ? line.substring(0, line.indexOf("#")).trim() : line;
+      const parts = clean.split(":");
+      if (parts.length >= 2) {
+        const cardNo = parts[0].trim().replace(/^['"]|['"]$/g, "");
+        const parsed = parseInt(parts[1].trim(), 10);
+        const count = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+        if (cardNo) rows.push({ cardNo, name, count });
+      }
+    }
+  }
+  return rows;
+}
+
+function rowsToDeckYaml(rows) {
+  const lines = ["cards:"];
+  for (const r of rows) {
+    const no = String(r.cardNo || "").trim();
+    const count = Number.isFinite(r.count) ? Math.max(0, Math.floor(r.count)) : 0;
+    const name = String(r.name || "").trim();
+    if (!no || count <= 0) continue;
+    lines.push(`  ${no}: ${count}${name ? " # " + name : ""}`);
+  }
+  return lines.join("\n");
+}
+
+let cardCatalog = [];
+let cardCatalogMap = new Map();
+let cardCatalogLoaded = false;
+
+function buildKnownCardMap() {
+  const map = new Map();
+  for (const c of cardCatalog) {
+    if (c && c.card_no && c.name) map.set(c.card_no, c.name);
+  }
+  const sources = [...DEFAULT_DECK_PRESETS, ...loadSavedDecks()];
+  for (const d of sources) {
+    for (const r of parseDeckYamlToRows(d.text)) {
+      if (r.cardNo && r.name && !map.has(r.cardNo)) map.set(r.cardNo, r.name);
+    }
+  }
+  return map;
+}
+
+async function fetchCardCatalog() {
+  try {
+    const res = await fetch("/api/cards");
+    if (!res.ok) return;
+    const list = await res.json();
+    if (!Array.isArray(list)) return;
+    cardCatalog = list;
+    cardCatalogMap = new Map(list.map(c => [c.card_no, c]));
+    cardCatalogLoaded = true;
+    knownCardMap = buildKnownCardMap();
+    if (editorRows.length > 0) {
+      for (const r of editorRows) {
+        if (!r.name && r.cardNo && knownCardMap.get(r.cardNo)) {
+          r.name = knownCardMap.get(r.cardNo);
+        }
+      }
+      renderDeckEditorTable();
+    }
+  } catch (e) { /* 取得失敗時は既存マップのみ使用 */ }
+}
+
+function getCardSupportInfo(cardNo) {
+  const no = String(cardNo || "").trim();
+  if (!no || !cardCatalogLoaded) return { gray: false, badge: "" };
+  const entry = cardCatalogMap.get(no);
+  if (!entry) return { gray: true, badge: "未登録" };
+  if (!entry.supported) return { gray: true, badge: "未対応" };
+  return { gray: false, badge: "" };
+}
+
+function applyRowSupportState(tr, badgeEl, cardNo) {
+  const info = getCardSupportInfo(cardNo);
+  tr.classList.toggle("deck-row-unsupported", info.gray);
+  if (badgeEl) {
+    badgeEl.textContent = info.badge;
+    badgeEl.style.display = info.badge ? "inline-block" : "none";
+  }
+}
+
+function normalizeSearchText(s) {
+  return String(s || "")
+    .normalize("NFKC")
+    .replace(/[\u3041-\u3096\u309d-\u309e]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60))
+    .toLowerCase()
+    .trim();
+}
+
+function getSearchCandidates(query) {
+  const seen = new Set();
+  const pool = [];
+  for (const c of cardCatalog) {
+    seen.add(c.card_no);
+    pool.push({
+      card_no: c.card_no,
+      name: c.name,
+      cost: c.cost,
+      systems: Array.isArray(c.systems) ? c.systems : [],
+      supported: !!c.supported,
+      unregistered: false
+    });
+  }
+  for (const [no, name] of knownCardMap.entries()) {
+    if (seen.has(no)) continue;
+    pool.push({
+      card_no: no,
+      name,
+      cost: null,
+      systems: [],
+      supported: false,
+      unregistered: cardCatalogLoaded
+    });
+  }
+
+  const q = normalizeSearchText(query);
+  const filtered = q
+    ? pool.filter(c => {
+        const haystack = normalizeSearchText(`${c.name} ${c.card_no} ${c.systems.join(" ")}`);
+        return haystack.includes(q);
+      })
+    : pool.slice();
+
+  filtered.sort((a, b) => {
+    if (a.supported !== b.supported) return a.supported ? -1 : 1;
+    if (q) {
+      const aPrefix = normalizeSearchText(a.name).startsWith(q) || normalizeSearchText(a.card_no).startsWith(q);
+      const bPrefix = normalizeSearchText(b.name).startsWith(q) || normalizeSearchText(b.card_no).startsWith(q);
+      if (aPrefix !== bPrefix) return aPrefix ? -1 : 1;
+    }
+    return a.card_no.localeCompare(b.card_no);
+  });
+  return filtered;
+}
+
+let acAnchorInput = null;
+let acItems = [];
+let acActiveIndex = -1;
+let acOnPick = null;
+
+function closeDeckAutocomplete() {
+  const popup = $("deck-ac-popup");
+  if (popup) {
+    popup.style.display = "none";
+    popup.innerHTML = "";
+  }
+  acAnchorInput = null;
+  acItems = [];
+  acActiveIndex = -1;
+  acOnPick = null;
+}
+
+function updateAutocompleteActiveClass() {
+  const popup = $("deck-ac-popup");
+  if (!popup) return;
+  const nodes = popup.querySelectorAll(".deck-ac-item");
+  nodes.forEach((el, i) => {
+    const active = i === acActiveIndex;
+    el.classList.toggle("active", active);
+    if (active) el.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function openDeckAutocomplete(anchorInput, query, onPick, showWhenEmpty = false) {
+  const popup = $("deck-ac-popup");
+  if (!popup || !anchorInput) return;
+  const trimmed = String(query || "").trim();
+  if (!showWhenEmpty && !trimmed) {
+    closeDeckAutocomplete();
+    return;
+  }
+  const items = getSearchCandidates(trimmed);
+  if (items.length === 0) {
+    closeDeckAutocomplete();
+    return;
+  }
+
+  acAnchorInput = anchorInput;
+  acItems = items;
+  acActiveIndex = 0;
+  acOnPick = onPick;
+
+  popup.innerHTML = "";
+  items.forEach((item, i) => {
+    const rowEl = document.createElement("div");
+    rowEl.className = "deck-ac-item" + (item.supported ? "" : " unsupported") + (i === 0 ? " active" : "");
+    const sysText = item.systems.length > 0 ? ` [${item.systems.join("/")}]` : "";
+    const metaText = item.cost != null ? `C${item.cost}${sysText}` : "";
+    const badgeHtml = item.supported
+      ? ""
+      : `<span class="deck-unsupported-badge">${item.unregistered ? "未登録" : "未対応"}</span>`;
+    rowEl.innerHTML = `
+      <div style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        <strong>${esc(item.name)}</strong>
+        <span style="color:#94a3b8; font-family:Consolas, monospace; font-size:11px; margin-left:6px;">${esc(item.card_no)}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        ${metaText ? `<span style="font-size:11px; color:#64748b;">${esc(metaText)}</span>` : ""}
+        ${badgeHtml}
+      </div>
+    `;
+    rowEl.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      if (acOnPick) acOnPick(item);
+      closeDeckAutocomplete();
+    });
+    popup.appendChild(rowEl);
+  });
+
+  const rect = anchorInput.getBoundingClientRect();
+  const useGrid = items.length > 10 && window.innerWidth >= 680;
+  const width = useGrid
+    ? Math.min(Math.max(rect.width, 780), window.innerWidth - 16)
+    : Math.min(Math.max(rect.width, 380), window.innerWidth - 16);
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  popup.style.width = `${width}px`;
+  popup.style.left = `${left}px`;
+  popup.style.maxHeight = "none";
+  popup.style.display = (useGrid && width >= 640) ? "grid" : "block";
+  const naturalHeight = popup.scrollHeight || 0;
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const spaceAbove = rect.top - 8;
+  if (naturalHeight <= spaceBelow || spaceBelow >= spaceAbove) {
+    popup.style.maxHeight = `${Math.max(120, spaceBelow)}px`;
+    popup.style.top = `${rect.bottom + 2}px`;
+  } else {
+    const maxH = Math.max(120, spaceAbove);
+    popup.style.maxHeight = `${maxH}px`;
+    const h = Math.min(naturalHeight, maxH);
+    popup.style.top = `${Math.max(6, rect.top - h - 2)}px`;
+  }
+}
+
+function attachAutocompleteInput(inputEl, { getQuery, onPick, showWhenEmpty = false }) {
+  if (!inputEl) return;
+  const refresh = () => openDeckAutocomplete(inputEl, getQuery(), onPick, showWhenEmpty);
+  inputEl.addEventListener("input", refresh);
+  inputEl.addEventListener("compositionend", refresh);
+  inputEl.addEventListener("focus", () => {
+    if (showWhenEmpty || String(getQuery() || "").trim()) refresh();
+  });
+  inputEl.addEventListener("blur", () => {
+    setTimeout(() => {
+      if (acAnchorInput === inputEl) closeDeckAutocomplete();
+    }, 120);
+  });
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (acAnchorInput !== inputEl || acItems.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      acActiveIndex = (acActiveIndex + 1) % acItems.length;
+      updateAutocompleteActiveClass();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      acActiveIndex = (acActiveIndex - 1 + acItems.length) % acItems.length;
+      updateAutocompleteActiveClass();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const chosen = acItems[acActiveIndex >= 0 ? acActiveIndex : 0];
+      if (chosen && acOnPick) acOnPick(chosen);
+      closeDeckAutocomplete();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeDeckAutocomplete();
+    }
+  });
+}
+
+let editorRows = [];
+let knownCardMap = new Map();
+
+function syncFromEditorRows(rerenderTable = false) {
+  refreshDeckEditCount();
+  const txtEl = $("deck-edit-text");
+  if (txtEl) txtEl.value = rowsToDeckYaml(editorRows);
+  if (rerenderTable) renderDeckEditorTable();
+}
+
+function renderDeckEditorTable() {
+  const tbody = $("deck-edit-tbody");
+  if (!tbody) return;
+  closeDeckAutocomplete();
+  tbody.innerHTML = "";
+  const cellInputStyle = "width:100%; padding:4px 6px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:12px;";
+  const stepBtnStyle = "padding:2px 8px; min-width:24px; font-size:12px; line-height:1.2;";
+
+  if (editorRows.length === 0) {
+    const emptyTr = document.createElement("tr");
+    emptyTr.innerHTML = `<td colspan="4" style="padding:12px; text-align:center; color:#64748b;">カードがありません（上の検索欄または「＋ カード追加」で行を追加）</td>`;
+    tbody.appendChild(emptyTr);
+    return;
+  }
+
+  editorRows.forEach((row, idx) => {
+    const tr = document.createElement("tr");
+    tr.style.borderBottom = "1px solid #1e293b";
+
+    const tdNo = document.createElement("td");
+    tdNo.style.padding = "4px 6px";
+    const inpNo = document.createElement("input");
+    inpNo.type = "text";
+    inpNo.autocomplete = "off";
+    inpNo.value = row.cardNo || "";
+    inpNo.placeholder = "26RSD03-001";
+    inpNo.style.cssText = cellInputStyle + "font-family:Consolas, 'Courier New', monospace;";
+    tdNo.appendChild(inpNo);
+
+    const tdName = document.createElement("td");
+    tdName.style.padding = "4px 6px";
+    const nameWrap = document.createElement("div");
+    nameWrap.style.cssText = "display:flex; align-items:center; gap:4px;";
+    const inpName = document.createElement("input");
+    inpName.type = "text";
+    inpName.autocomplete = "off";
+    inpName.value = row.name || "";
+    inpName.placeholder = "カード名で検索補完...";
+    inpName.style.cssText = cellInputStyle + "flex:1; min-width:0;";
+    inpName.dataset.autoFilled = (!row.name && row.cardNo && knownCardMap.get(row.cardNo)) ? "1" : "";
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "deck-unsupported-badge";
+    badgeEl.style.display = "none";
+    nameWrap.append(inpName, badgeEl);
+    tdName.appendChild(nameWrap);
+
+    applyRowSupportState(tr, badgeEl, row.cardNo);
+
+    const pickForRow = (item) => {
+      row.cardNo = item.card_no;
+      row.name = item.name;
+      inpNo.value = item.card_no;
+      inpName.value = item.name;
+      inpName.dataset.autoFilled = "1";
+      applyRowSupportState(tr, badgeEl, row.cardNo);
+      syncFromEditorRows(false);
+    };
+
+    inpNo.addEventListener("input", () => {
+      const prevKnown = knownCardMap.get(row.cardNo);
+      row.cardNo = inpNo.value.trim();
+      const matchedName = knownCardMap.get(row.cardNo);
+      if (matchedName && (!row.name || row.name === prevKnown || inpName.dataset.autoFilled === "1")) {
+        row.name = matchedName;
+        inpName.value = matchedName;
+        inpName.dataset.autoFilled = "1";
+      }
+      applyRowSupportState(tr, badgeEl, row.cardNo);
+      syncFromEditorRows(false);
+    });
+    inpName.addEventListener("input", () => {
+      row.name = inpName.value;
+      inpName.dataset.autoFilled = "";
+      syncFromEditorRows(false);
+    });
+
+    attachAutocompleteInput(inpNo, { getQuery: () => inpNo.value, onPick: pickForRow, showWhenEmpty: false });
+    attachAutocompleteInput(inpName, { getQuery: () => inpName.value, onPick: pickForRow, showWhenEmpty: false });
+
+    const tdCount = document.createElement("td");
+    tdCount.style.padding = "4px 6px";
+    tdCount.style.textAlign = "center";
+    const countWrap = document.createElement("div");
+    countWrap.style.cssText = "display:inline-flex; align-items:center; gap:4px;";
+    const btnMinus = document.createElement("button");
+    btnMinus.type = "button";
+    btnMinus.className = "secondary";
+    btnMinus.textContent = "−";
+    btnMinus.style.cssText = stepBtnStyle;
+    const inpCount = document.createElement("input");
+    inpCount.type = "number";
+    inpCount.min = "0";
+    inpCount.step = "1";
+    inpCount.value = String(Number.isFinite(row.count) ? row.count : 0);
+    inpCount.style.cssText = "width:50px; padding:3px 4px; text-align:center; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px; font-size:12px;";
+    const btnPlus = document.createElement("button");
+    btnPlus.type = "button";
+    btnPlus.className = "secondary";
+    btnPlus.textContent = "＋";
+    btnPlus.style.cssText = stepBtnStyle;
+    btnMinus.addEventListener("click", () => {
+      row.count = Math.max(0, (Number(row.count) || 0) - 1);
+      inpCount.value = String(row.count);
+      syncFromEditorRows(false);
+    });
+    btnPlus.addEventListener("click", () => {
+      row.count = (Number(row.count) || 0) + 1;
+      inpCount.value = String(row.count);
+      syncFromEditorRows(false);
+    });
+    inpCount.addEventListener("input", () => {
+      const parsed = parseInt(inpCount.value, 10);
+      row.count = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+      syncFromEditorRows(false);
+    });
+    countWrap.append(btnMinus, inpCount, btnPlus);
+    tdCount.appendChild(countWrap);
+
+    const tdDel = document.createElement("td");
+    tdDel.style.padding = "4px 4px";
+    tdDel.style.textAlign = "center";
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.className = "secondary";
+    btnDel.textContent = "✕";
+    btnDel.title = "行を削除";
+    btnDel.style.cssText = "padding:2px 7px; font-size:11px;";
+    btnDel.addEventListener("click", () => {
+      editorRows.splice(idx, 1);
+      syncFromEditorRows(true);
+    });
+    tdDel.appendChild(btnDel);
+
+    tr.append(tdNo, tdName, tdCount, tdDel);
+    tbody.appendChild(tr);
+  });
+}
+
+function renderAllDeckSelects(overrideIds = {}) {
+  const decks = loadSavedDecks();
+  const targets = [
+    { id: "deck1-select", fallback: safeStorageGet("bs_deck1_selected") },
+    { id: "deck2-select", fallback: safeStorageGet("bs_deck2_selected") },
+    { id: "deck-edit-select", fallback: null }
+  ];
+  for (const t of targets) {
+    const sel = $(t.id);
+    if (!sel) continue;
+    const curVal = overrideIds[t.id] !== undefined ? overrideIds[t.id] : (sel.value || t.fallback);
+    sel.innerHTML = "";
+    for (const d of decks) {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = `${d.name} (${countDeckTextCards(d.text)}枚)`;
+      sel.appendChild(opt);
+    }
+    if (curVal && decks.some(d => d.id === curVal)) {
+      sel.value = curVal;
+    } else if (decks.length > 0) {
+      sel.value = decks[0].id;
+    }
+  }
+  if ($("deck1-select")) safeStorageSet("bs_deck1_selected", $("deck1-select").value);
+  if ($("deck2-select")) safeStorageSet("bs_deck2_selected", $("deck2-select").value);
+  knownCardMap = buildKnownCardMap();
+}
+
+function loadDeckIntoEditor(id) {
+  const decks = loadSavedDecks();
+  const found = decks.find(d => d.id === id) || decks[0];
+  if (!found) return;
+  if ($("deck-edit-select")) $("deck-edit-select").value = found.id;
+  if ($("deck-edit-name")) $("deck-edit-name").value = found.name;
+  editorRows = parseDeckYamlToRows(found.text).map(r => ({
+    ...r,
+    name: r.name || knownCardMap.get(r.cardNo) || ""
+  }));
+  syncFromEditorRows(true);
+}
+
+function initDeckManager() {
+  const decks = loadSavedDecks();
+  renderAllDeckSelects({
+    "deck1-select": safeStorageGet("bs_deck1_selected") || decks[0]?.id,
+    "deck2-select": safeStorageGet("bs_deck2_selected") || decks[0]?.id,
+    "deck-edit-select": safeStorageGet("bs_deck1_selected") || decks[0]?.id
+  });
+  loadDeckIntoEditor($("deck-edit-select")?.value);
+  fetchCardCatalog();
+
+  attachAutocompleteInput($("deck-card-search"), {
+    getQuery: () => $("deck-card-search")?.value || "",
+    showWhenEmpty: true,
+    onPick: (item) => {
+      const existing = editorRows.find(r => r.cardNo === item.card_no);
+      if (existing) {
+        existing.count = (Number(existing.count) || 0) + 1;
+        if (!existing.name) existing.name = item.name;
+      } else {
+        const blank = editorRows.find(r => !String(r.cardNo || "").trim() && !String(r.name || "").trim());
+        if (blank) {
+          blank.cardNo = item.card_no;
+          blank.name = item.name;
+          if (!(Number(blank.count) > 0)) blank.count = 1;
+        } else {
+          editorRows.push({ cardNo: item.card_no, name: item.name, count: 1 });
+        }
+      }
+      const searchEl = $("deck-card-search");
+      if (searchEl) searchEl.value = "";
+      syncFromEditorRows(true);
+      searchEl?.focus();
+    }
+  });
+  $("deck-table-scroll")?.addEventListener("scroll", closeDeckAutocomplete);
+  $("deck-edit-dialog")?.addEventListener("close", closeDeckAutocomplete);
+  window.addEventListener("resize", closeDeckAutocomplete);
+
+  $("deck1-select")?.addEventListener("change", (e) => {
+    safeStorageSet("bs_deck1_selected", e.target.value);
+  });
+  $("deck2-select")?.addEventListener("change", (e) => {
+    safeStorageSet("bs_deck2_selected", e.target.value);
+  });
+  $("btn-open-deck-editor")?.addEventListener("click", () => {
+    if (!cardCatalogLoaded) fetchCardCatalog();
+    const targetId = $("deck1-select")?.value || loadSavedDecks()[0]?.id;
+    renderAllDeckSelects({ "deck-edit-select": targetId });
+    loadDeckIntoEditor($("deck-edit-select")?.value);
+    if ($("deck-card-search")) $("deck-card-search").value = "";
+    setDeckSaveStatus("", true);
+    $("deck-edit-dialog")?.showModal();
+  });
+  $("deck-edit-select")?.addEventListener("change", (e) => {
+    loadDeckIntoEditor(e.target.value);
+    setDeckSaveStatus("", true);
+  });
+  $("deck-edit-text")?.addEventListener("input", () => {
+    editorRows = parseDeckYamlToRows($("deck-edit-text").value);
+    refreshDeckEditCount();
+    renderDeckEditorTable();
+  });
+  $("btn-deck-add-row")?.addEventListener("click", () => {
+    editorRows.push({ cardNo: "", name: "", count: 1 });
+    syncFromEditorRows(true);
+    const lastInput = $("deck-edit-tbody")?.querySelector("tr:last-child input[type='text']");
+    lastInput?.focus();
+  });
+  $("btn-deck-edit-new")?.addEventListener("click", () => {
+    if ($("deck-edit-name")) $("deck-edit-name").value = "";
+    editorRows = [{ cardNo: "", name: "", count: 1 }];
+    syncFromEditorRows(true);
+    setDeckSaveStatus("新規デッキを作成中", true);
+    $("deck-edit-name")?.focus();
+  });
+  $("btn-deck-edit-save")?.addEventListener("click", () => {
+    const list = loadSavedDecks();
+    const text = rowsToDeckYaml(editorRows);
+    const count = countDeckTextCards(text);
+    const rawName = ($("deck-edit-name")?.value || "").trim();
+    const name = rawName || `デッキ${list.length + 1}`;
+    const existing = list.find(d => d.name === name);
+    let savedId;
+    if (existing) {
+      existing.text = text;
+      savedId = existing.id;
+    } else {
+      savedId = "deck_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      list.push({ id: savedId, name, text });
+    }
+    saveDecksList(list);
+    if ($("deck-edit-name")) $("deck-edit-name").value = name;
+    renderAllDeckSelects({ "deck-edit-select": savedId });
+    loadDeckIntoEditor(savedId);
+    setDeckSaveStatus(`保存済: ${name} (${count}枚)`, true);
+  });
+  $("btn-deck-edit-delete")?.addEventListener("click", () => {
+    let list = loadSavedDecks();
+    const selId = $("deck-edit-select")?.value;
+    if (!selId) return;
+    if (list.length <= 1) {
+      setDeckSaveStatus("最後の1件は削除できません", false);
+      return;
+    }
+    const target = list.find(d => d.id === selId);
+    list = list.filter(d => d.id !== selId);
+    saveDecksList(list);
+    const nextId = list[0].id;
+    renderAllDeckSelects({
+      "deck1-select": ($("deck1-select")?.value === selId) ? nextId : $("deck1-select")?.value,
+      "deck2-select": ($("deck2-select")?.value === selId) ? nextId : $("deck2-select")?.value,
+      "deck-edit-select": nextId
+    });
+    loadDeckIntoEditor(nextId);
+    setDeckSaveStatus(`削除済: ${target?.name || selId}`, true);
+  });
+  $("btn-deck-restore-presets")?.addEventListener("click", () => {
+    const list = loadSavedDecks();
+    for (const p of DEFAULT_DECK_PRESETS) {
+      const cur = list.find(d => d.id === p.id || d.name === p.name);
+      if (cur) { cur.text = p.text; cur.name = p.name; }
+      else list.unshift({ ...p });
+    }
+    saveDecksList(list);
+    renderAllDeckSelects();
+    loadDeckIntoEditor($("deck-edit-select")?.value);
+    setDeckSaveStatus("初期デッキを復元しました", true);
+  });
+  $("btn-settings-new-game")?.addEventListener("click", async () => {
+    $("settings-dialog").close();
+    await startNewGameWithSettings();
+  });
+}
+initDeckManager();
 
 // ================================================================
 // AI: 盤面 JSON 編集 (2026-11-28 ユーザー指示 案b)。/api/state-json で現在の盤面を取得し、編集後 /api/load で読み込む
@@ -6674,14 +7475,14 @@ function boardEditStatus(msg, ok) {
 }
 
 async function loadBoardEditText() {
-  boardEditStatus("読み込み中...", true);
+  boardEditStatus("読込中...", true);
   try {
     const res = await fetch(`/api/state-json?room=${TAB_ROOM}&session=${TAB_SESSION}`);
     const json = await res.json();
     $("board-edit-text").value = JSON.stringify(json, null, 2);
-    boardEditStatus(`現在の盤面 (ターン${json.state?.turn ?? "?"} / ${json.state?.step ?? "?"})`, true);
+    boardEditStatus(`T${json.state?.turn ?? "?"} / ${json.state?.step ?? "?"}`, true);
   } catch (e) {
-    boardEditStatus("盤面の取得に失敗しました: " + e.message, false);
+    boardEditStatus("取得失敗: " + e.message, false);
   }
 }
 
@@ -6693,14 +7494,14 @@ $("btn-board-edit-reload").addEventListener("click", loadBoardEditText);
 $("btn-board-edit-format").addEventListener("click", () => {
   try {
     $("board-edit-text").value = JSON.stringify(JSON.parse($("board-edit-text").value), null, 2);
-    boardEditStatus("整形しました", true);
+    boardEditStatus("整形済", true);
   } catch (e) {
-    boardEditStatus("JSON の書式エラー: " + e.message, false);
+    boardEditStatus("JSONエラー: " + e.message, false);
   }
 });
 $("btn-board-edit-apply").addEventListener("click", async () => {
   const text = $("board-edit-text").value;
-  try { JSON.parse(text); } catch (e) { boardEditStatus("JSON の書式エラー: " + e.message, false); return; }
+  try { JSON.parse(text); } catch (e) { boardEditStatus("JSONエラー: " + e.message, false); return; }
   if (pendingSummon) cancelPendingSummon();
   clearCoreMoveSelection();
   closeCardEffectPopover();
@@ -6708,14 +7509,14 @@ $("btn-board-edit-apply").addEventListener("click", async () => {
     const res = await fetch(`/api/load?room=${TAB_ROOM}&session=${TAB_SESSION}&viewer=${currentViewer()}`, { method: "POST", body: text });
     const data = await res.json();
     if (!res.ok || data.status === "error") {
-      boardEditStatus("読み込みに失敗しました: " + (data.message || res.status), false);
+      boardEditStatus("読込失敗: " + (data.message || res.status), false);
       return;
     }
     render(data);
-    boardEditStatus("✅ 盤面を読み込みました (「戻る」で取り消せます)", true);
+    boardEditStatus("✅ 適用済", true);
     $("board-edit-dialog").close();
   } catch (e) {
-    boardEditStatus("読み込みに失敗しました: " + e.message, false);
+    boardEditStatus("読込失敗: " + e.message, false);
   }
 });
 
@@ -6813,6 +7614,7 @@ async function init() {
 }
 
 document.addEventListener("keydown", (e) => {
+  if ($("settings-dialog")?.open || $("deck-edit-dialog")?.open || $("board-edit-dialog")?.open || $("trash-dialog")?.open) return;
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") return;
   if (e.code === "Escape") {
     if (pendingSummon) {
@@ -6848,7 +7650,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   if (!e.target || !e.target.isConnected) return;
   // AI: 仮召喚のダイアログ (HUD) と、仮召喚の操作に使う場所 (カード・コア・リザーブ・トラッシュの支払枠・ボタン類) は除外
-  if (e.target.closest(".mat-card, .mat-card-hand, .action-item-btn, .action-filter-bar, dialog, .btn-history, button, label, input, select, .core-gem, .core-gem-wrapper, .core-tray, .card-cores-overlay, .pending-summon-hud, .trash-pending-pay-enclosure, .card-pending-place-enclosure, #card-effect-popover")) {
+  if (e.target.closest(".mat-card, .mat-card-hand, .action-item-btn, .action-filter-bar, dialog, .btn-history, button, label, input, select, textarea, .core-gem, .core-gem-wrapper, .core-tray, .card-cores-overlay, .pending-summon-hud, .trash-pending-pay-enclosure, .card-pending-place-enclosure, #card-effect-popover")) {
     return;
   }
   // AI: 仮召喚中にダイアログ以外 (盤面・右パネルの空白、セクション見出し等) をクリックしたら仮召喚を取り消す (ユーザー指示 2026-11-28)

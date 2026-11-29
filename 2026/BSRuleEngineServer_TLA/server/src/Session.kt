@@ -5,6 +5,19 @@ import kotlinx.serialization.encodeToString
 import platform.posix.*
 
 /**
+ * 新規対局リクエスト用データ構造 (複数行のデッキ定義テキストやデッキ名を受け取る)
+ */
+@Serializable
+data class NewGameRequestDto(
+    val deck1: String = "",
+    val deck2: String = "",
+    val deck1Name: String = "",
+    val deck2Name: String = "",
+    val seed: Long? = null,
+    val format: String = "STANDARD"
+)
+
+/**
  * 盤面保存用データ構造
  */
 @Serializable
@@ -13,6 +26,8 @@ data class SavedBoardDto(
     val session: String = "default",
     val deck1: String = "deck-kogyo.yaml",
     val deck2: String = "deck-kogyo.yaml",
+    val deck1Name: String = "",
+    val deck2Name: String = "",
     val savedAt: String = "",
     val state: GameState
 )
@@ -26,6 +41,8 @@ class GameSession(val id: String) {
     var state: GameState = newGame("deck-kogyo.yaml", "deck-kogyo.yaml", kotlin.random.Random.nextLong(1, 1_000_000), GameFormat.STANDARD)
     var deck1 = "deck-kogyo.yaml"
     var deck2 = "deck-kogyo.yaml"
+    var deck1Name = ""
+    var deck2Name = ""
     private val undoStack = ArrayDeque<Pair<GameState, Int>>() // 局面と、その時点の選択ログ件数
     private val redoStack = ArrayDeque<Pair<GameState, List<ReplayStepDto>>>()
     val steps = mutableListOf<ReplayStepDto>()
@@ -35,9 +52,10 @@ class GameSession(val id: String) {
     val canUndo get() = undoStack.isNotEmpty()
     val canRedo get() = redoStack.isNotEmpty()
 
-    fun reset(d1: String, d2: String, seed: Long, format: GameFormat) {
+    fun reset(d1: String, d2: String, seed: Long, format: GameFormat, d1Name: String = "", d2Name: String = "") {
         deck1 = d1; deck2 = d2
-        state = newGame(d1, d2, seed, format)
+        deck1Name = d1Name; deck2Name = d2Name
+        state = newGame(d1, d2, seed, format, d1Name, d2Name)
         undoStack.clear(); redoStack.clear(); steps.clear()
     }
 
@@ -83,6 +101,8 @@ class GameSession(val id: String) {
             val dto = laxJson.decodeFromString<SavedBoardDto>(jsonStr)
             dto.deck1.let { if (it.isNotBlank()) deck1 = it }
             dto.deck2.let { if (it.isNotBlank()) deck2 = it }
+            deck1Name = dto.deck1Name
+            deck2Name = dto.deck2Name
             dto.state
         } catch (_: Exception) {
             try {
@@ -103,8 +123,8 @@ class GameSession(val id: String) {
     companion object {
         const val MAX_HISTORY = 500
 
-        fun newGame(d1: String, d2: String, seed: Long, format: GameFormat): GameState =
-            createInitialGameState(d1, d2, seed, format).also { it.visitedPositions.add(positionHash(it)) }
+        fun newGame(d1: String, d2: String, seed: Long, format: GameFormat, d1Name: String = "", d2Name: String = ""): GameState =
+            createInitialGameState(d1, d2, seed, format, d1Name, d2Name).also { it.visitedPositions.add(positionHash(it)) }
 
         @OptIn(ExperimentalForeignApi::class)
         fun timestamp(): String = memScoped {

@@ -47,9 +47,10 @@ object PlaymatEval {
     private fun identityOf(state: GameState): String =
         listOf(state.player1, state.player2).joinToString("/") { p ->
             p.hand.joinToString(",") { it.cardNo } + "|" + p.field.joinToString(",") {
-                "${it.instanceId}=${it.cores.normal}.${it.cores.soul}.${if (it.isHeavyExhausted) 2 else if (it.isExhausted) 1 else 0}"
+                "${it.instanceId}=${it.cores.normal}.${it.cores.soul}.${if (it.isHeavyExhausted) 2 else if (it.isExhausted) 1 else 0}.${if (it.isSoulState) 1 else 0}.${it.tenshinBp}"
             }
-        } + "|${state.attackingCardId}|${state.blockingCardId}|${state.mustBlockInstanceId}|${state.pendingEffect?.cardInstanceId}:${state.pendingEffect?.effectType}"
+        } + "|${state.attackingCardId}|${state.blockingCardId}|${state.mustBlockInstanceId}|" +
+            state.allPendingEffects().joinToString(",") { "${it.cardInstanceId}:${it.effectType}" }
 
     private fun canEndStep(state: GameState, acts: List<GameAction>): Boolean =
         canSelectStepEnd(state) && acts.none { it.type == "STEP_START_EFFECT" }

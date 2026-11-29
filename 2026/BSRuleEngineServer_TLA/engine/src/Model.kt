@@ -130,6 +130,8 @@ data class CardData(
     val lvBps: List<Int> = emptyList(),
     /** 《真界放》: Lv2 に必要な数のコアを置くか、ソウルコアが置かれていれば Lv2 になる (総合ルール 3-2-5-5 / 3-3-3-4) */
     val shinkai: Boolean = false,
+    /** 契約カードか (初期手札1枚確定・相手による離脱時に魂状態にできる) */
+    val isContract: Boolean = false,
     /**
      * AI: 効果の使用タイミング (構造化データ)。マジックの [メイン] / [フラッシュ] 効果の有無を表す。
      * AI: 既定は効果テキスト行頭のタイミング記号から1度だけ導出する ([parseEffectTimings])。
@@ -203,8 +205,20 @@ data class FieldCard(
     /** 《真界放》 (ソウルコアが置かれていれば Lv2) */
     var shinkai: Boolean = false,
     /** 一時的なBP増減修正値 */
-    var bpModifier: Int = 0
+    var bpModifier: Int = 0,
+    /** 契約カードか */
+    var isContract: Boolean = false,
+    /** 魂状態か (シンボル・Lvなし、通常効果の対象外、【復活】等で参照) */
+    var isSoulState: Boolean = false,
+    /** 【転神】中のスピリットとしての基本BP (>0 の間はスピリットとしても扱い、創界神ネクサス以外では破壊されない) */
+    var tenshinBp: Int = 0
 ) {
+    /** 系統：「創界神」を持つ創界神ネクサスか */
+    val isGrandwalker: Boolean get() = "創界神" in systems
+
+    /** 現在スピリットとして扱うか (元スピリットまたは【転神】中で魂状態ではない) */
+    val isSpirit: Boolean get() = !isSoulState && (category == CardCategory.SPIRIT || tenshinBp > 0)
+
     /** 重疲労させる (疲労かつ重疲労) */
     fun heavyExhaust() {
         isExhausted = true
@@ -223,6 +237,8 @@ data class FieldCard(
     /** 現在のLvに対応する基本BP (修正なし) */
     val baseBp: Int
         get() {
+            if (isSoulState) return 0
+            if (tenshinBp > 0) return tenshinBp
             if (lvBps.isEmpty()) return 0
             val idx = (level - 1).coerceIn(0, lvBps.size - 1)
             return lvBps[idx]
@@ -237,7 +253,7 @@ data class FieldCard(
      */
     fun effectiveBp(state: GameState? = null, isAttackingHypothetical: Boolean = false): Int = currentBp
 
-    val level: Int get() = levelFor(lvCosts, cores.total, cores.soul, shinkai)
+    val level: Int get() = if (isSoulState) 0 else levelFor(lvCosts, cores.total, cores.soul, shinkai)
 
     val symbols: List<CardColor>
         get() = if (level > 0) baseSymbols else emptyList()
@@ -309,6 +325,8 @@ data class GameState(
     var flashPassCount: Int = 0,
     /** 未解決の効果（召喚時効果等の対象選択）がある場合の情報 */
     var pendingEffect: PendingEffect? = null,
+    /** 同時・連鎖発生した未解決効果の待機キュー */
+    var pendingQueue: MutableList<PendingEffect> = mutableListOf(),
     /** AI: このバトル中だけアタッカーへ付与している BP 修正値 (endBattle で元に戻す) */
     var battleBpBonus: Int = 0,
     /** AI: アタッカーがバトル終了時に生き残っていれば実行する TLA+ 汎用効果命令 */
@@ -317,19 +335,45 @@ data class GameState(
     val activePlayer: PlayerState get() = if (activePlayerId == 1) player1 else player2
     val opponentPlayer: PlayerState get() = if (activePlayerId == 1) player2 else player1
 
+    fun allPendingEffects(): List<PendingEffect> = listOfNotNull(pendingEffect) + pendingQueue
+
+    fun ownerOfPending(pe: PendingEffect): Int {
+        pe.playerId?.let { return it }
+        if (player1.field.any { it.instanceId == pe.cardInstanceId }) return player1.playerId
+        if (player2.field.any { it.instanceId == pe.cardInstanceId }) return player2.playerId
+        return activePlayerId
+    }
+
+    fun choosingPlayerPendingEffects(): List<PendingEffect> {
+        val pid = choosingPlayerId
+        return allPendingEffects().filter { ownerOfPending(it) == pid }
+    }
+
+    fun removePendingEffect(cardInstanceId: String?, effectType: String?): PendingEffect? {
+        val list = allPendingEffects().toMutableList()
+        if (list.isEmpty()) return null
+        val idx = list.indexOfFirst {
+            (cardInstanceId == null || it.cardInstanceId == cardInstanceId) &&
+                (effectType == null || it.effectType == effectType)
+        }.let { if (it >= 0) it else 0 }
+        val removed = list.removeAt(idx)
+        pendingEffect = list.firstOrNull()
+        pendingQueue = if (list.size > 1) list.drop(1).toMutableList() else mutableListOf()
+        return removed
+    }
+
     /**
      * いま選択を行うプレイヤー。通常はターンプレイヤーだが、
      * フラッシュタイミングは防御側から優先権を得て交互に行い (総合ルール 8-1-2-1)、
      * ブロック宣言はアタックされている側が行う (総合ルール 8-1-3-1)。
-     * 未解決の効果がある場合はそのカードの持ち主が行う。
+     * 未解決の効果がある場合はターンプレイヤー側から順に解決する (総合ルール 8-1)。
      */
     val choosingPlayerId: Int
         get() {
-            if (pendingEffect != null) {
-                pendingEffect!!.playerId?.let { return it }
-                val instId = pendingEffect!!.cardInstanceId
-                if (player1.field.any { it.instanceId == instId }) return player1.playerId
-                if (player2.field.any { it.instanceId == instId }) return player2.playerId
+            val allP = allPendingEffects()
+            if (allP.isNotEmpty()) {
+                if (allP.any { ownerOfPending(it) == activePlayerId }) return activePlayerId
+                return ownerOfPending(allP.first())
             }
             return when (step) {
                 Step.FLASH_TIMING -> flashPriorityPlayerId ?: opponentPlayer.playerId

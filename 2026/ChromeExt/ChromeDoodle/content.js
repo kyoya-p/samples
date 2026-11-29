@@ -116,6 +116,10 @@
   // DOM Elements inside ShadowRoot
   let hostEl = null;
   let shadow = null;
+  let topLayerEl = null;
+  let topLayerObserver = null;
+  let isSyncingTopLayer = false;
+  let bringToFrontRaf = 0;
   let canvasWrapEl = null;
   let canvas = null;
   let ctx = null;
@@ -157,7 +161,7 @@
   function init() {
     hostEl = document.createElement('div');
     hostEl.id = 'chrome-doodle-host';
-    hostEl.style.cssText = 'all: initial; position: absolute; top: 0; left: 0; z-index: 2147483647;';
+    hostEl.style.cssText = 'all: initial; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 2147483647;';
     
     shadow = hostEl.attachShadow({ mode: 'open' });
 
@@ -165,6 +169,20 @@
     const style = document.createElement('style');
     style.textContent = getShadowStyles();
     shadow.appendChild(style);
+
+    // Top-layer container (<dialog>.showModal() / popover="manual") so Doodle UI stays above page modals
+    topLayerEl = document.createElement('dialog');
+    topLayerEl.className = 'cd-top-layer';
+    topLayerEl.setAttribute('tabindex', '-1');
+    topLayerEl.setAttribute('autofocus', '');
+    topLayerEl.addEventListener('cancel', (e) => {
+      e.preventDefault();
+    });
+    topLayerEl.addEventListener('close', () => {
+      if (isActive && !isSyncingTopLayer && currentTool !== 'edit') {
+        syncTopLayer(false);
+      }
+    });
 
     // Canvas container
     canvasWrapEl = document.createElement('div');
@@ -174,39 +192,41 @@
     canvas.className = 'cd-main-canvas';
     ctx = canvas.getContext('2d');
     canvasWrapEl.appendChild(canvas);
-    shadow.appendChild(canvasWrapEl);
+    topLayerEl.appendChild(canvasWrapEl);
 
     // Text Editor overlay (hidden by default)
     textEditorEl = document.createElement('textarea');
     textEditorEl.className = 'cd-text-editor';
     textEditorEl.placeholder = 'テキストを入力 (Shift+Enterで改行、Escで完了)';
-    shadow.appendChild(textEditorEl);
+    topLayerEl.appendChild(textEditorEl);
 
     // HTML Edit Mode Hover Highlight
     htmlHoverBoxEl = document.createElement('div');
     htmlHoverBoxEl.className = 'cd-html-hover-box';
-    shadow.appendChild(htmlHoverBoxEl);
+    topLayerEl.appendChild(htmlHoverBoxEl);
 
     // Crop UI Container
     cropOverlayEl = document.createElement('div');
     cropOverlayEl.className = 'cd-crop-overlay';
-    shadow.appendChild(cropOverlayEl);
+    topLayerEl.appendChild(cropOverlayEl);
 
     // Toolbar
     toolbarEl = document.createElement('div');
     toolbarEl.className = 'cd-toolbar';
     toolbarEl.innerHTML = buildToolbarHTML();
-    shadow.appendChild(toolbarEl);
+    topLayerEl.appendChild(toolbarEl);
 
     // Capture Result / Fallback Modal
     captureModalEl = document.createElement('div');
     captureModalEl.className = 'cd-capture-modal';
-    shadow.appendChild(captureModalEl);
+    topLayerEl.appendChild(captureModalEl);
 
     // Toast Container
     toastEl = document.createElement('div');
     toastEl.className = 'cd-toast';
-    shadow.appendChild(toastEl);
+    topLayerEl.appendChild(toastEl);
+
+    shadow.appendChild(topLayerEl);
 
     document.querySelectorAll('#chrome-doodle-host').forEach(el => el.remove());
     document.documentElement.appendChild(hostEl);
@@ -219,6 +239,7 @@
     setupResizeHandler();
     setupHtmlEditHighlightEvents();
     setupPageLock();
+    setupTopLayerWatchers();
 
     applyPageZoom(currentPageZoom);
     syncPageZoom();
@@ -232,6 +253,7 @@
     if (hostEl) {
       hostEl.style.setProperty('--cd-inv-zoom', String(inv));
     }
+    topLayerEl?.style.setProperty('--cd-inv-zoom', String(inv));
     clampToolbarToViewport();
     if (currentTool === 'crop' && cropRect) {
       updateCropOverlay();
@@ -299,6 +321,175 @@
     }, { signal: lifecycleSignal });
   }
 
+  // --- Top Layer Frontmost Management ---
+  function getActivePageModalDialog() {
+    try {
+      const modals = document.querySelectorAll('dialog:modal');
+      for (let i = modals.length - 1; i >= 0; i--) {
+        const d = modals[i];
+        if (d !== hostEl && !hostEl?.contains(d)) {
+          return d;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function getDesiredHostParent() {
+    if (isActive && currentTool === 'edit') {
+      const modal = getActivePageModalDialog();
+      if (modal) return modal;
+    }
+    const fs = document.fullscreenElement;
+    if (fs && fs !== hostEl && !hostEl?.contains(fs) && !/^(VIDEO|IMG|CANVAS|IFRAME|OBJECT|EMBED|AUDIO)$/i.test(fs.tagName)) {
+      return fs;
+    }
+    return document.documentElement;
+  }
+
+  function syncTopLayer(forceReopen = false) {
+    if (!hostEl || !topLayerEl || isDisposed || isSyncingTopLayer) return;
+    if (forceReopen && hostEl.style.visibility === 'hidden') return;
+
+    isSyncingTopLayer = true;
+    try {
+      if (!isActive) {
+        topLayerEl.classList.add('cd-inactive');
+        try {
+          if (topLayerEl.matches?.(':popover-open')) topLayerEl.hidePopover();
+        } catch (_) {}
+        topLayerEl.removeAttribute('popover');
+        try {
+          if (topLayerEl.open) topLayerEl.close();
+        } catch (_) {}
+        if (document.documentElement && hostEl.parentNode !== document.documentElement) {
+          document.documentElement.appendChild(hostEl);
+        }
+        return;
+      }
+
+      topLayerEl.classList.remove('cd-inactive');
+      const prevShadowFocus = shadow?.activeElement;
+      const desiredParent = getDesiredHostParent();
+      const parentChanged = desiredParent && hostEl.parentNode !== desiredParent;
+
+      if (parentChanged) {
+        try {
+          if (topLayerEl.matches?.(':popover-open')) topLayerEl.hidePopover();
+        } catch (_) {}
+        try {
+          if (topLayerEl.open) topLayerEl.close();
+        } catch (_) {}
+        desiredParent.appendChild(hostEl);
+      }
+
+      if (currentTool === 'edit') {
+        if (topLayerEl.open) {
+          try { topLayerEl.close(); } catch (_) {}
+        }
+        if (typeof topLayerEl.showPopover === 'function') {
+          if (topLayerEl.getAttribute('popover') !== 'manual') {
+            topLayerEl.setAttribute('popover', 'manual');
+          }
+          const isOpenPopover = topLayerEl.matches?.(':popover-open');
+          if (!isOpenPopover) {
+            try { topLayerEl.showPopover(); } catch (_) {}
+          } else if (forceReopen) {
+            try {
+              topLayerEl.hidePopover();
+              topLayerEl.showPopover();
+            } catch (_) {}
+          }
+        }
+      } else {
+        if (topLayerEl.hasAttribute('popover')) {
+          try {
+            if (topLayerEl.matches?.(':popover-open')) topLayerEl.hidePopover();
+          } catch (_) {}
+          topLayerEl.removeAttribute('popover');
+        }
+        const isModal = topLayerEl.open && topLayerEl.matches?.(':modal');
+        if (!isModal) {
+          if (topLayerEl.open) {
+            try { topLayerEl.close(); } catch (_) {}
+          }
+          if (typeof topLayerEl.showModal === 'function') {
+            try { topLayerEl.showModal(); } catch (_) {}
+          }
+        } else if (forceReopen) {
+          try {
+            topLayerEl.close();
+            topLayerEl.showModal();
+          } catch (_) {}
+        }
+      }
+
+      if (parentChanged) {
+        render();
+      }
+      if (prevShadowFocus && prevShadowFocus !== topLayerEl && typeof prevShadowFocus.focus === 'function') {
+        try { prevShadowFocus.focus({ preventScroll: true }); } catch (_) {}
+      }
+    } finally {
+      isSyncingTopLayer = false;
+    }
+  }
+
+  function scheduleBringToFront() {
+    if (!isActive || isDisposed || bringToFrontRaf) return;
+    bringToFrontRaf = requestAnimationFrame(() => {
+      bringToFrontRaf = 0;
+      if (isActive && !isDisposed) {
+        syncTopLayer(true);
+      }
+    });
+  }
+
+  function setupTopLayerWatchers() {
+    document.addEventListener('toggle', (e) => {
+      if (!isActive || isSyncingTopLayer) return;
+      const path = e.composedPath?.() || [];
+      if (path.includes(hostEl)) return;
+      scheduleBringToFront();
+    }, { capture: true, signal: lifecycleSignal });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!isActive || isSyncingTopLayer) return;
+      scheduleBringToFront();
+    }, { signal: lifecycleSignal });
+
+    topLayerObserver = new MutationObserver((mutations) => {
+      if (!isActive || isSyncingTopLayer) return;
+      for (const m of mutations) {
+        if (m.target === hostEl || hostEl?.contains(m.target)) continue;
+        if (m.type === 'attributes' && m.attributeName === 'open' && m.target.tagName === 'DIALOG') {
+          if (m.target.open || (hostEl && m.target.contains(hostEl))) {
+            scheduleBringToFront();
+            return;
+          }
+        } else if (m.type === 'childList' && m.addedNodes.length > 0) {
+          for (const node of m.addedNodes) {
+            if (node === hostEl || node.nodeType !== 1) continue;
+            if (
+              (node.tagName === 'DIALOG' && node.open) ||
+              node.matches?.(':popover-open') ||
+              node.querySelector?.('dialog[open], :popover-open')
+            ) {
+              scheduleBringToFront();
+              return;
+            }
+          }
+        }
+      }
+    });
+    topLayerObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open']
+    });
+  }
+
   // --- Activation / Toggle ---
   function setActive(active) {
     isActive = active;
@@ -307,6 +498,7 @@
         init();
       }
       hostEl.style.display = 'block';
+      syncTopLayer(true);
       document.body.classList.add('cd-doodle-active-body');
       if (currentTool === 'edit') {
         document.designMode = 'on';
@@ -323,15 +515,23 @@
       }
       if (canvasWrapEl) canvasWrapEl.style.pointerEvents = 'auto';
       if (canvas) canvas.style.pointerEvents = 'auto';
+      if (topLayerEl) {
+        topLayerEl.classList.add('cd-inactive');
+      }
       if (hostEl) {
         hostEl.style.display = 'none';
         closeTextEditor();
       }
       document.body.classList.remove('cd-doodle-active-body');
       notifyState(false);
-      if (isExtensionContextInvalidated()) {
-        dispose();
-      }
+      setTimeout(() => {
+        if (!isActive && !isDisposed) {
+          syncTopLayer(false);
+          if (isExtensionContextInvalidated()) {
+            dispose();
+          }
+        }
+      }, 0);
     }
   }
 
@@ -1362,6 +1562,7 @@
         e.stopPropagation();
         const t = e.composedPath()[0];
         if (type === 'wheel' && (t === canvas || t === canvasWrapEl)) e.preventDefault(); // 描画面上のホイールでページをスクロールさせない
+        if (isPlainKey(e) && !t?.closest?.('textarea, input, select')) e.preventDefault();
       }, { passive: false, signal: lifecycleSignal });
     }
   }
@@ -3212,7 +3413,7 @@
       if (link) {
         e.preventDefault();
       }
-    }, true);
+    }, { capture: true, signal: lifecycleSignal });
 
     // Ctrl(Cmd) 押下中 = 貼付画像のフレーミングモード (隠れ部分を半透明表示)
     const setFramingMode = (on) => {
@@ -3226,7 +3427,7 @@
     ownOn('keyup', (e) => {
       if (e.key === 'Control' || e.key === 'Meta') setFramingMode(false);
     });
-    window.addEventListener('blur', () => setFramingMode(false));
+    window.addEventListener('blur', () => setFramingMode(false), { signal: lifecycleSignal });
 
     ownOn('keydown', (e) => {
       if (!isActive) return;
@@ -3238,6 +3439,7 @@
 
       // Escape key: cancel scroll capture, close modal, exit text editor, exit edit mode, cancel crop, or close
       if (e.key === 'Escape') {
+        e.preventDefault();
         if (isScrollCapturing) {
           scrollCaptureCancelled = true;
           return;
@@ -3422,9 +3624,17 @@
       if (canvasWrapEl) canvasWrapEl.style.pointerEvents = 'auto';
       if (canvas) canvas.style.pointerEvents = 'auto';
     }
+    if (tool === 'edit' || prevTool === 'edit') {
+      syncTopLayer(false);
+    }
 
     // Handle eyedropper mode
     if (tool === 'eyedropper') {
+      if (isExtensionContextInvalidated()) {
+        currentTool = prevTool;
+        showToast(CONTEXT_INVALIDATED_MSG, 'warning');
+        return;
+      }
       if (prevTool !== 'eyedropper') {
         previousTool = prevTool;
       }
@@ -3728,9 +3938,43 @@
     }, 3000);
   }
 
+  function dispose() {
+    if (isDisposed) return;
+    isDisposed = true;
+    isActive = false;
+    isScrollCapturing = false;
+    scrollCaptureCancelled = true;
+    clearTimeout(toastTimer);
+    if (bringToFrontRaf) {
+      cancelAnimationFrame(bringToFrontRaf);
+      bringToFrontRaf = 0;
+    }
+    try {
+      topLayerObserver?.disconnect();
+      topLayerObserver = null;
+    } catch (_) {}
+    try { clearHtmlHoverHighlight(); } catch (_) {}
+    try {
+      if (document.designMode === 'on') {
+        document.designMode = 'off';
+      }
+    } catch (_) {}
+    try { closeCaptureResultModal(); } catch (_) {}
+    try { document.body?.classList.remove('cd-doodle-active-body'); } catch (_) {}
+    try { lifecycleController.abort(); } catch (_) {}
+    if (hostEl) {
+      try { hostEl.remove(); } catch (_) {}
+      hostEl = null;
+    }
+    if (window.__CHROME_DOODLE_INSTANCE__ === instanceApi) {
+      delete window.__CHROME_DOODLE_INSTANCE__;
+    }
+  }
+
   // --- Listen to Runtime Messages from Background or Popup ---
-  if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+  if (isRuntimeAvailable() && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (isDisposed) return false;
       if (message.type === 'CHROME_DOODLE_TOGGLE') {
         setActive(!isActive);
         sendResponse({ active: isActive });
@@ -3887,6 +4131,39 @@
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       }
 
+      .cd-top-layer {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        outline: none !important;
+        background: transparent !important;
+        color: inherit !important;
+        overflow: visible !important;
+        visibility: inherit !important;
+        pointer-events: none;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        box-sizing: border-box !important;
+      }
+      .cd-top-layer.cd-inactive,
+      .cd-top-layer:not([open]):not(:popover-open) {
+        display: none !important;
+      }
+      .cd-top-layer::backdrop {
+        display: none !important;
+        background: transparent !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        pointer-events: none !important;
+      }
+
       .cd-canvas-wrap {
         position: fixed;
         top: 0;
@@ -3913,7 +4190,8 @@
         right: auto;
         transform-origin: top center;
         transform: translateX(-50%) scale(var(--cd-inv-zoom, 1));
-        z-index: 2147483645;
+        z-index: 2147483646;
+        pointer-events: auto;
         width: max-content;
         max-width: calc(100vw / var(--cd-inv-zoom, 1) - 16px);
         background: rgba(24, 24, 27, 0.92);
@@ -4168,7 +4446,10 @@
       .cd-text-editor {
         display: none;
         position: fixed;
-        z-index: 2147483646;
+        z-index: 2147483645;
+        pointer-events: auto;
+        user-select: text;
+        -webkit-user-select: text;
         background: rgba(0, 0, 0, 0.7);
         backdrop-filter: blur(8px);
         border: 2px dashed #6366f1;
@@ -4279,6 +4560,7 @@
         position: fixed;
         inset: 0;
         z-index: 2147483647;
+        pointer-events: auto;
         background: rgba(0, 0, 0, 0.65);
         backdrop-filter: blur(6px);
         align-items: center;
@@ -4382,8 +4664,12 @@
   }
 
   // Mark instance initialized (ready to be toggled on-demand)
-  window.__CHROME_DOODLE_INSTANCE__ = {
+  const instanceApi = {
     setActive,
-    toggle: () => setActive(!isActive)
+    toggle: () => setActive(!isActive),
+    isValid: () => !isDisposed && (!wasExtensionEnv || isRuntimeAvailable()),
+    dispose
   };
+  window.__CHROME_DOODLE_INSTANCE__ = instanceApi;
+  document.addEventListener(DISPOSE_EVENT, dispose, { signal: lifecycleSignal });
 })();

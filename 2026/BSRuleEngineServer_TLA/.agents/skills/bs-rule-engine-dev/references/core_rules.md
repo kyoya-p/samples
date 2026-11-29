@@ -40,7 +40,7 @@
   ```
 
 ### Step Start Effects & Simultaneous Trigger Resolution (ステップ開始時効果・同時発揮 / 総合ルール 8-1)
-- Cards with "At the start of step" triggers (e.g. `[Lv2]『自分のメインステップ開始時』...`) are enumerated via `CardScript.enumerateStepStartActions`.
+- Cards with "At the start of step" triggers (e.g. `[Lv2]『自分のメインステップ開始時』...`) are enumerated by TLA+ (`CARD_STEP_START_EFFECT` in `BSCard_*.tla`; 🤖 旧 `CardScript.enumerateStepStartActions` は削除済み).
 - **Preemption Rule**: When pending step-start effects exist, normal step actions (Summon, Core Move, End Step) are blocked, and only the pending trigger actions are enumerated.
 - **Simultaneous Resolution (8-1)**: When multiple effects trigger at the same time, the turn player chooses which effect to resolve first. Each resolution consumes one trigger (recorded in `state.usedOncePerTurnEffects`), and remaining unconsumed triggers remain enumerated until all are resolved.
 
@@ -101,7 +101,7 @@ Sources: [ルールマニュアル［スタンダード］](https://www.battlesp
 | B | `onDestroy(isVanished=false)` called before trash; turn player's side first (`destroySpirits`); vanish does not call it | `Rules.kt` destroySpirit(s) | `testOnDestroyCalledOnBattleDestructionOnly` |
 | 6 | Blocker's `onBattleEnd` also called (`endBattle`); Squeed checks `attackingCardId` for 『アタック中』 | `Rules.kt` endBattle / `26RSD03-X01.kt` | `testBlockerBattleEndEffectTriggers`, `testSqueedBlockingDoesNotRefresh` |
 | 7 | `CardData.timings` (`EffectTiming.MAIN/FLASH`) parsed once from line-leading `[フラッシュ]`/`［フラッシュ］`/`【フラッシュ】` | `Model.kt` parseEffectTimings | `testEffectTimingsAreStructured` |
-| D | `canSelectStepEnd` / `hasMandatoryPendingEffects`: no step end while pendingEffect / step-start effects remain (server `/api/act` 999 also rejected) | `Rules.kt`, `server/src/Evaluation.kt` / `WebBoard.kt` / `main.kt`, `rl/src/Agents.kt` | `testStepEndBlockedWhileMandatoryEffectsRemain` |
+| D | `canSelectStepEnd` / `hasMandatoryPendingEffects`: no step end while pendingEffect / step-start effects remain (server `/api/act` 999 also rejected) | `Rules.kt`, `server/src/Evaluation.kt` / `WebBoard.kt` / `main.kt` (🤖 旧 `rl/src/Agents.kt` は削除済み) | `testStepEndBlockedWhileMandatoryEffectsRemain` |
 
 ### Verified Compliant
 - Initial state (life 5, reserve 3+1 soul, hand 4); 8-step Standard / 7-step Eternal; turn-1 skips Core/Attack/Main2 but draws.

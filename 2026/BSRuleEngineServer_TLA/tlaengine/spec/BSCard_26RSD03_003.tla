@@ -2,12 +2,27 @@
 \* AI: [26RSD03-003] ラスヘッド のカード固有ルール (TLA+ 単独定義)。AI 生成。
 \*   [Lv1-2]『召喚時』コスト4以下の相手のスピリット1体を指定できる。それを疲労させる。
 \*   [Lv2]《真界放》『アタック中』このスピリットをBP+2000する。
-EXTENDS BSCardCommon
+EXTENDS BSCardCommon, BSCardSchema
 
-RasheadNo == "26RSD03-003"
+\* 券面情報 (出典: engine/src/cards/26RSD03-003.kt)
+CardInfo == [
+  cardNo           |-> "26RSD03-003",
+  name             |-> "ラスヘッド",
+  category         |-> "SPIRIT",
+  colors           |-> {"GREEN"},
+  cost             |-> 3,
+  reductionSymbols |-> <<"GREEN">>,
+  symbols          |-> <<"GREEN">>,
+  systems          |-> {"海緑", "甲魚"},
+  lvCosts          |-> <<1, 3>>,
+  lvBps            |-> <<3000, 5000>>,
+  timings          |-> {},
+  keywords         |-> {"真界放"}
+]
+Invariant == CardInfoInvariant(CardInfo)
+ASSUME Invariant
 
-RasheadPendingCard ==
-  PendingCard # "NONE" /\ PendingCard \in { f.id : f \in P.field } /\ CardOf(P, PendingCard).cardNo = RasheadNo
+RasheadNo == CardInfo.cardNo
 
 RasheadSummonTrigger ==
   IF { o \in O.field : o.kind = "spirit" /\ o.cost <= 4 } # {}
@@ -19,11 +34,13 @@ RasheadAttackTriggers ==
   THEN { <<"ATTACK", f.id, "BP_BATTLE:2000">> : f \in { x \in Ready(P) : x.cardNo = RasheadNo /\ Level(x) >= 2 } }
   ELSE {}
 
-RasheadTriggers == RasheadSummonTrigger \cup RasheadAttackTriggers
+Triggers == RasheadSummonTrigger \cup RasheadAttackTriggers
 
-RasheadPending ==
-  IF RasheadPendingCard /\ PendingType = "ON_SUMMON_EXHAUST_C4"
-  THEN { <<"CARD_PENDING_EFFECT", PendingCard, t.id, "EXHAUST">> : t \in { o \in O.field : o.kind = "spirit" /\ o.cost <= 4 } }
-       \cup { <<"CARD_PENDING_EFFECT", PendingCard, "NONE", "NONE">> }
-  ELSE {}
+Pending ==
+  UNION {
+    { <<"CARD_PENDING_EFFECT", pe.card, pe.type, t.id, "EXHAUST">> : t \in { o \in O.field : o.kind = "spirit" /\ o.cost <= 4 } }
+    \cup { <<"CARD_PENDING_EFFECT", pe.card, pe.type, "NONE", "NONE">> }
+    : pe \in FieldPendingsOf(RasheadNo, "ON_SUMMON_EXHAUST_C4")
+  }
+
 ====

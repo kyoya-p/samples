@@ -2,7 +2,7 @@
 kotlin = "2.4"
 # AI: --actions tla (TLA+ 選択肢列挙) と照合テストで TLC を使うため java と tla2tools.jar を導入
 java = "latest"
-"http:tla2tools" = { version = "1.7.4", url = "https://github.com/tlaplus/tlaplus/releases/download/v{{ version }}/tla2tools.jar" }
+"http:tla2tools" = { version = "1.8.0", url = "https://github.com/tlaplus/tlaplus/releases/download/v{{ version }}/tla2tools.jar" }
 
 # ビルド実行ファイルは build/ (Debug) または build-release/ (Release) 配下に出力
 [tasks.build]
@@ -19,7 +19,7 @@ run = '.\kotlin.bat test -m tlaengine'
 
 [tasks."test-ui-tla"]
 description = "AI: playmat2 UI 状態機械 (tlaengine/spec/BSPlaymatUI.tla) を TLC でモデル検査"
-run = 'powershell -NoProfile -Command "& { $jar = Join-Path (mise where http:tla2tools) \"tla2tools.jar\"; Push-Location tlaengine/spec; java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -cp $jar tlc2.TLC -nowarning -workers 1 -cleanup -metadir (Join-Path $env:TEMP \"bs_ui_tla\") BSPlaymatUI.tla; $ec=$LASTEXITCODE; Pop-Location; exit $ec }"'
+run = 'powershell -NoProfile -Command "& { $jar = Join-Path (mise where http:tla2tools) \"tla2tools.jar\"; Push-Location tlaengine/spec; java \"-Dfile.encoding=UTF-8\" \"-Dstdout.encoding=UTF-8\" \"-Dstderr.encoding=UTF-8\" -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -cp $jar tlc2.TLC -nowarning -workers 1 -cleanup -metadir (Join-Path $env:TEMP \"bs_ui_tla\") BSPlaymatUI.tla; $ec=$LASTEXITCODE; Pop-Location; exit $ec }"'
 
 [tasks."build-server"]
 description = "Build BS Rule Engine Server (release)"

@@ -1,4 +1,5 @@
 import bstools.model.*
+import bstools.tla.TlaChoiceEngine
 import kotlinx.cinterop.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -81,6 +82,24 @@ fun indexOfHeaderEnd(data: ByteArray): Int {
 
 private fun jsonField(body: String, field: String): String? =
     if (body.contains("\"$field\"")) body.substringAfter("\"$field\"").substringAfter(":").substringAfter("\"").substringBefore("\"").trim() else null
+
+/** AI: BSCard_*.tla を毎回再読込し、全カードカタログと対応状況を動的に返す (サーバー再起動不要で新規 .tla 反映) */
+private fun buildCardCatalog(): List<CardCatalogEntryDto> {
+    val tlaMap = CardLoader.tlaCardMap(refresh = true)
+    return CardLoader.allCards().values
+        .sortedBy { it.cardNo }
+        .map { c ->
+            val hasTla = c.cardNo in tlaMap
+            CardCatalogEntryDto(
+                card_no = c.cardNo,
+                name = c.name,
+                cost = c.cost,
+                category = c.category.name,
+                systems = c.systems,
+                supported = hasTla || c.effect.isBlank()
+            )
+        }
+}
 
 @OptIn(ExperimentalForeignApi::class)
 fun runPlaymatServer(port: Int) {
@@ -223,14 +242,18 @@ fun runPlaymatServer(port: Int) {
                     cleanPath == "/api/new" || cleanPath == "/api/restart" -> {
                         val s = session(sid)
                         val restart = cleanPath == "/api/restart"
-                        val d1 = if (restart) s.deck1 else (jsonField(body, "deck1") ?: "").ifBlank { "deck-kogyo.yaml" }
-                        val d2 = if (restart) s.deck2 else (jsonField(body, "deck2") ?: "").ifBlank { "deck-kogyo.yaml" }
-                        val seed = if (restart) s.state.seed else {
-                            body.substringAfter("\"seed\"", "").substringAfter(":", "").trim().removePrefix("\"")
-                                .takeWhile { it.isDigit() || it == '-' }.toLongOrNull() ?: kotlin.random.Random.nextLong(1, 1_000_000)
+                        val req = if (!restart && body.isNotBlank()) {
+                            runCatching { laxJson.decodeFromString<NewGameRequestDto>(body) }.getOrNull() ?: NewGameRequestDto()
+                        } else {
+                            NewGameRequestDto()
                         }
-                        val format = if (restart) s.state.format else GameFormat.fromString(jsonField(body, "format") ?: "STANDARD")
-                        s.reset(d1, d2, seed, format)
+                        val d1 = if (restart) s.deck1 else req.deck1.trim().ifBlank { "deck-kogyo.yaml" }
+                        val d2 = if (restart) s.deck2 else req.deck2.trim().ifBlank { "deck-kogyo.yaml" }
+                        val d1Name = if (restart) s.deck1Name else req.deck1Name.trim()
+                        val d2Name = if (restart) s.deck2Name else req.deck2Name.trim()
+                        val seed = if (restart) s.state.seed else (req.seed ?: kotlin.random.Random.nextLong(1, 1_000_000))
+                        val format = if (restart) s.state.format else GameFormat.fromString(req.format.ifBlank { "STANDARD" })
+                        s.reset(d1, d2, seed, format, d1Name, d2Name)
                         responseBody = jsonFormat.encodeToString(s.dto(viewer))
                         broadcast(s)
                     }
@@ -268,11 +291,14 @@ fun runPlaymatServer(port: Int) {
                             session = s.id,
                             deck1 = s.deck1,
                             deck2 = s.deck2,
+                            deck1Name = s.deck1Name,
+                            deck2Name = s.deck2Name,
                             savedAt = GameSession.timestamp(),
                             state = s.state
                         )
                         responseBody = jsonFormat.encodeToString(dto)
                     }
+                    cleanPath == "/api/cards" -> responseBody = compactJson.encodeToString(buildCardCatalog())
                     cleanPath == "/api/status" -> responseBody = """{"status":"ok","service":"BS Rule Engine Server","sessions":${sessions.size},"subscribers":${sessions.values.sumOf { it.subscribers.size }}}"""
                     else -> { statusCode = "404 Not Found"; responseBody = """{"error":"Not Found"}""" }
                 }

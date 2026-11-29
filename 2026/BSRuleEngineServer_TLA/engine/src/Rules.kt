@@ -48,7 +48,7 @@ fun requiredCoresOnSummon(card: CardData): Int = card.lvCosts.firstOrNull() ?: 0
 
 /** アタック宣言できるスピリットがいるか (回復状態・Lv1以上) */
 fun hasAttackableSpirit(p: PlayerState): Boolean =
-    p.field.any { !it.isExhausted && it.level > 0 && it.category == CardCategory.SPIRIT }
+    p.field.any { !it.isExhausted && it.level > 0 && it.isSpirit }
 
 /**
  * 先攻プレイヤーの最初のターンか。
@@ -105,7 +105,8 @@ fun coreSources(p: PlayerState): List<CoreSource> {
         CoreSource("Reserve", "R", p.reserve.normal, p.reserve.soul, p.reserve.total, keep = 0)
     )
     for (fc in p.field) {
-        if (fc.cores.total <= 0) continue
+        // 創界神ネクサス上のコアおよび魂状態のカードは通常のコア移動・コスト支払いに使えない
+        if (fc.cores.total <= 0 || fc.isGrandwalker || fc.isSoulState) continue
         sources.add(
             CoreSource(
                 id = fc.instanceId,
@@ -161,7 +162,9 @@ data class GameAction(
      */
     val rearrangeKey: String? = null,
     /** AI: TLA+ 仕様が宣言した汎用効果命令 (例: "PENDING:MAGIC_EXHAUST", "EXHAUST", "HEAVY_EXHAUST", "REFRESH") */
-    val tlaEffect: String? = null
+    val tlaEffect: String? = null,
+    /** AI: 解決する未解決効果の種類 (同時誘発時にどの未解決効果を解決したか識別するため) */
+    val pendingEffectType: String? = null
 )
 
 /**
@@ -226,6 +229,8 @@ fun positionHash(state: GameState): Long {
             h = h * 31L + fc.cores.normal
             h = h * 31L + fc.cores.soul
             h = h * 31L + (if (fc.isHeavyExhausted) 2 else if (fc.isExhausted) 1 else 0)
+            h = h * 31L + (if (fc.isSoulState) 1 else 0)
+            h = h * 31L + fc.tenshinBp
             h
         }
         fieldHashes.sort()
@@ -236,9 +241,8 @@ fun positionHash(state: GameState): Long {
     }
     mixInt(state.flashPriorityPlayerId ?: -1)
     mixInt(state.flashPassCount)
-    if (state.pendingEffect != null) {
-        mixStr(state.pendingEffect!!.cardInstanceId)
-        mixStr(state.pendingEffect!!.effectType)
+    for (peKey in state.allPendingEffects().map { "${it.cardInstanceId}:${it.effectType}" }.sorted()) {
+        mixStr(peKey)
     }
     return hash
 }
@@ -269,6 +273,7 @@ fun GameState.snapshot(): GameState = GameState(
     flashPriorityPlayerId = flashPriorityPlayerId,
     flashPassCount = flashPassCount,
     pendingEffect = pendingEffect,
+    pendingQueue = pendingQueue.toMutableList(),
     battleBpBonus = battleBpBonus,
     battleEndEffect = battleEndEffect
 )
@@ -490,9 +495,18 @@ fun buildBlockAction(state: GameState, fc: FieldCard, forced: Boolean): GameActi
     val attackerName = attacker?.displayName ?: "相手"
     val blockerBp = fc.effectiveBp(state)
     val outcome = when {
-        blockerBp > attackerBp -> "${attackerName}を破壊"
-        blockerBp < attackerBp -> "${fc.displayName}が破壊される"
-        else -> "相打ち"
+        blockerBp > attackerBp -> if (!attacker!!.isGrandwalker || fc.isGrandwalker) "${attackerName}を破壊" else "BP勝敗 (破壊耐性)"
+        blockerBp < attackerBp -> if (!fc.isGrandwalker || (attacker?.isGrandwalker == true)) "${fc.displayName}が破壊される" else "BP勝敗 (破壊耐性)"
+        else -> {
+            val aDest = attacker != null && (!attacker.isGrandwalker || fc.isGrandwalker)
+            val bDest = !fc.isGrandwalker || (attacker?.isGrandwalker == true)
+            when {
+                aDest && bDest -> "相打ち"
+                aDest -> "${attackerName}を破壊"
+                bDest -> "${fc.displayName}が破壊される"
+                else -> "引き分け (双方破壊耐性)"
+            }
+        }
     }
     return if (forced) {
         GameAction(
@@ -629,10 +643,17 @@ fun resolveBattle(state: GameState, messages: MutableList<String>) {
         val blockerBp = blocker.effectiveBp(state)
         messages.add("⚔️ バトル解決 (BP勝負): 「${attacker.name}」(BP$attackerBp) vs 「${blocker.name}」(BP$blockerBp)")
         // AI: 破壊されるスピリットの『破壊時』効果はターンプレイヤー側から順に解決し、その後まとめてトラッシュへ置く
-        when {
-            attackerBp > blockerBp -> destroySpirits(state, listOf(blockerOwner to blocker), messages)
-            attackerBp < blockerBp -> destroySpirits(state, listOf(attackerOwner to attacker), messages)
-            else -> destroySpirits(state, listOf(attackerOwner to attacker, blockerOwner to blocker), messages)
+        // AI: 【転神】等の創界神ネクサスは「創界神ネクサス以外では破壊されない」
+        val canDestroyAttacker = !attacker.isGrandwalker || blocker.isGrandwalker
+        val canDestroyBlocker = !blocker.isGrandwalker || attacker.isGrandwalker
+        val toDestroy = buildList {
+            if (attackerBp <= blockerBp && canDestroyAttacker) add(attackerOwner to attacker)
+            if (blockerBp <= attackerBp && canDestroyBlocker) add(blockerOwner to blocker)
+        }
+        if (toDestroy.isNotEmpty()) {
+            destroySpirits(state, toDestroy, messages)
+        } else {
+            messages.add("🛡️ 双方とも破壊耐性により破壊されなかった")
         }
     } else if (attacker != null && blocker == null) {
         messages.add("ℹ️ ブロッカーがフィールドを離れたためBP比べをスキップ (ブロック成立のためライフは減らない)")
@@ -721,6 +742,13 @@ fun advanceStep(state: GameState, messages: MutableList<String>) {
         }
         Step.MAIN_2 -> state.step = Step.END
         Step.END -> {
+            // AI: 「このターンの間」持続する効果 (【転神】等) をターン終了時に解除する
+            for (pl in listOf(state.player1, state.player2)) {
+                for (fc in pl.field) {
+                    fc.tenshinBp = 0
+                    fc.bpModifier = 0
+                }
+            }
             state.turn++
             state.activePlayerId = if (state.activePlayerId == 1) 2 else 1
             messages.add("【ターン ${state.turn}】 手番: プレイヤー${state.activePlayerId}")
@@ -760,7 +788,7 @@ fun takeCores(p: PlayerState, allocs: List<CoreAlloc>): Boolean {
  *  例外効果が存在することから、既定の行き先はリザーブ)。
  */
 fun resolveVanish(p: PlayerState, messages: MutableList<String>) {
-    val vanished = p.field.filter { it.level <= 0 }
+    val vanished = p.field.filter { !it.isSoulState && it.level <= 0 }
     for (fc in vanished) {
         if (fc.cores.total > 0) {
             p.reserve.add(fc.cores.normal, fc.cores.soul)
@@ -797,19 +825,64 @@ fun destroySpirit(state: GameState, owner: PlayerState, fc: FieldCard, messages:
     destroySpirits(state, listOf(owner to fc), messages)
 }
 
+/** AI: 未解決効果を優先順キューへ積む (先頭が空なら即 pendingEffect にセット) */
+fun enqueuePendingEffect(state: GameState, pe: PendingEffect) {
+    if (state.pendingEffect == null) state.pendingEffect = pe else state.pendingQueue.add(pe)
+}
+
 /**
  * AI: 複数スピリットの同時破壊。[targets] の並び (ターンプレイヤー側を先に渡す) の順で『破壊時』効果を解決し、
  * AI: その後すべてをまとめてトラッシュへ置く。消滅 ([resolveVanish]) は破壊ではないため、ここを通らない。
  */
 fun destroySpirits(state: GameState, targets: List<Pair<PlayerState, FieldCard>>, messages: MutableList<String>) {
     for ((owner, fc) in targets) {
+        if (fc.isContract && !fc.isSoulState) {
+            enqueuePendingEffect(
+                state,
+                PendingEffect(
+                    cardInstanceId = fc.instanceId,
+                    effectType = "CONTRACT_LEAVE_FIELD",
+                    description = "${fc.name}: 魂状態にするか選択",
+                    cardNo = fc.cardNo,
+                    playerId = owner.playerId
+                )
+            )
+            messages.add("✨ 契約カード「${fc.name}」が破壊された: 魂状態にするか選択")
+            continue
+        }
         if (fc.cores.total > 0) {
             owner.reserve.add(fc.cores.normal, fc.cores.soul)
             fc.cores = Cores(0, 0)
         }
         owner.field.remove(fc)
-        owner.trashCards.add(CardData(fc.cardNo, fc.name, 0, fc.colors, category = fc.category))
+        val trashCard = OFFICIAL_CARDS[fc.cardNo] ?: CardData(fc.cardNo, fc.name, fc.cost, fc.colors, category = fc.category)
+        owner.trashCards.add(trashCard)
         messages.add("💥 「${fc.name}」が破壊された (コアはリザーブへ)")
+    }
+}
+
+/**
+ * AI: 宣言型カード条件式 (`KIND=SPIRIT&SYS=遊精/眷属/締皇&COST_GE=3|KIND=NEXUS&NAME=サラスヴァティー` 等) の評価。
+ * AI: 特定のカード固有処理を Kotlin 側に書かず、TLA+ 仕様からの汎用効果命令で条件判定するために使う。
+ */
+private fun matchesCardFilterExpr(card: CardData, expr: String): Boolean {
+    if (expr.isBlank()) return true
+    return expr.split('|').any { clause ->
+        clause.split('&').all { atom ->
+            val a = atom.trim()
+            when {
+                a.isEmpty() -> true
+                a.startsWith("KIND=") -> a.removePrefix("KIND=").split('/').any { it == card.category.name }
+                a.startsWith("SYS=") -> {
+                    val allowed = a.removePrefix("SYS=").split('/').toSet()
+                    card.systems.any { it in allowed }
+                }
+                a.startsWith("COST_GE=") -> card.cost >= (a.removePrefix("COST_GE=").toIntOrNull() ?: 0)
+                a.startsWith("COST_LE=") -> card.cost <= (a.removePrefix("COST_LE=").toIntOrNull() ?: Int.MAX_VALUE)
+                a.startsWith("NAME=") -> card.name.contains(a.removePrefix("NAME="))
+                else -> false
+            }
+        }
     }
 }
 
@@ -833,13 +906,56 @@ private fun applyTlaEffects(
             op.startsWith("PENDING:") -> {
                 val effType = op.removePrefix("PENDING:")
                 val cid = sourceInstanceId ?: action.targetInstanceId ?: "magic_${sourceCardNo ?: "unknown"}"
-                state.pendingEffect = PendingEffect(
-                    cardInstanceId = cid,
-                    effectType = effType,
-                    description = "${sourceName ?: sourceCardNo ?: cid}: 対象を選択",
-                    cardNo = sourceCardNo,
-                    playerId = p.playerId
+                enqueuePendingEffect(
+                    state,
+                    PendingEffect(
+                        cardInstanceId = cid,
+                        effectType = effType,
+                        description = "${sourceName ?: sourceCardNo ?: cid}: 対象を選択",
+                        cardNo = sourceCardNo,
+                        playerId = p.playerId
+                    )
                 )
+            }
+            op.startsWith("PENDING_ON:") -> {
+                val rest = op.removePrefix("PENDING_ON:")
+                val targetId = rest.substringBefore(':')
+                val effType = rest.substringAfter(':', "")
+                val fc = p.field.find { !it.isSoulState && it.instanceId == targetId }
+                if (fc != null && effType.isNotEmpty()) {
+                    enqueuePendingEffect(
+                        state,
+                        PendingEffect(
+                            cardInstanceId = fc.instanceId,
+                            effectType = effType,
+                            description = "${fc.displayName}: 効果を選択",
+                            cardNo = fc.cardNo,
+                            playerId = p.playerId
+                        )
+                    )
+                }
+            }
+            op.startsWith("PENDING_CARDNO:") -> {
+                val rest = op.removePrefix("PENDING_CARDNO:")
+                val targetNo = rest.substringBefore(':')
+                val effType = rest.substringAfter(':', "")
+                val ownerPlayer = listOf(p, opp).firstOrNull { pl -> pl.field.any { !it.isSoulState && it.cardNo == targetNo } }
+                val fc = ownerPlayer?.field?.firstOrNull { !it.isSoulState && it.cardNo == targetNo && it.cores.normal >= 3 }
+                    ?: ownerPlayer?.field?.firstOrNull { !it.isSoulState && it.cardNo == targetNo }
+                val alreadyQueued = (state.pendingEffect?.cardNo == targetNo && state.pendingEffect?.effectType == effType) ||
+                    state.pendingQueue.any { it.cardNo == targetNo && it.effectType == effType }
+                if (ownerPlayer != null && fc != null && effType.isNotEmpty() && !alreadyQueued) {
+                    enqueuePendingEffect(
+                        state,
+                        PendingEffect(
+                            cardInstanceId = fc.instanceId,
+                            effectType = effType,
+                            description = "${fc.displayName}: 効果を選択",
+                            cardNo = fc.cardNo,
+                            playerId = ownerPlayer.playerId
+                        )
+                    )
+                }
             }
             op == "EXHAUST" -> {
                 val target = opp.field.find { it.instanceId == action.effectTargetId }
@@ -860,7 +976,7 @@ private fun applyTlaEffects(
             op == "REFRESH" -> {
                 val target = p.field.find { it.instanceId == action.effectTargetId }
                     ?: opp.field.find { it.instanceId == action.effectTargetId }
-                if (target != null) {
+                if (target != null && (target.isExhausted || target.isHeavyExhausted)) {
                     target.refresh()
                     messages.add("✨ 「${target.displayName}」を回復させた")
                 }
@@ -870,6 +986,98 @@ private fun applyTlaEffects(
                 if (target != null) {
                     state.mustBlockInstanceId = target.instanceId
                     messages.add("🌀 「${target.displayName}」を疲労ブロック強制対象に指定")
+                }
+            }
+            op.startsWith("CORE_TO_VOID:") -> {
+                val parts = op.split(':')
+                val who = parts.getOrNull(1) ?: "SELF"
+                val n = parts.getOrNull(2)?.toIntOrNull() ?: 1
+                val tid = if (who == "TARGET") action.effectTargetId else (sourceInstanceId ?: action.targetInstanceId)
+                val target = p.field.find { it.instanceId == tid && !it.isSoulState }
+                if (target != null && target.cores.normal >= n) {
+                    target.cores.sub(n, 0)
+                    messages.add("🌀 「${target.displayName}」のコア${n}個をボイドに置いた")
+                }
+            }
+            op.startsWith("TENSHIN:") -> {
+                val bp = op.removePrefix("TENSHIN:").toIntOrNull() ?: 3000
+                val srcId = sourceInstanceId ?: action.targetInstanceId
+                val src = p.field.find { it.instanceId == srcId && !it.isSoulState }
+                if (src != null) {
+                    src.tenshinBp = bp
+                    messages.add("🔥 【転神】「${src.displayName}」はこのターンの間 Lv1 BP${bp} のスピリットとしても扱う")
+                }
+            }
+            op.startsWith("MILL_CHARGE:") -> {
+                val body = op.removePrefix("MILL_CHARGE:")
+                val count = body.substringBefore(':').toIntOrNull() ?: 3
+                val filterExpr = body.substringAfter(':', "")
+                val srcId = sourceInstanceId ?: action.targetInstanceId
+                val srcCard = p.field.find { it.instanceId == srcId && !it.isSoulState }
+                val hasOpenPending = state.allPendingEffects().any { it.effectType.contains("OPEN") }
+                if (!hasOpenPending) {
+                    state.openedCards.clear()
+                }
+                val milled = mutableListOf<CardData>()
+                repeat(minOf(count, p.deck.size)) {
+                    val c = p.deck.removeAt(0)
+                    milled.add(c)
+                    p.trashCards.add(c)
+                    if (!hasOpenPending) state.openedCards.add(c)
+                }
+                p.deckCount = p.deck.size
+                val hits = if (filterExpr.isBlank()) 0 else milled.count { matchesCardFilterExpr(it, filterExpr) }
+                if (srcCard != null && hits > 0) {
+                    srcCard.cores.add(hits)
+                }
+                val milledDesc = if (milled.isEmpty()) "0枚" else milled.joinToString(", ") { it.name }
+                messages.add("🔮 《真・神託》デッキ上${milled.size}枚をトラッシュ ($milledDesc) ➔ 対象${hits}枚 (コア+${hits})")
+            }
+            op.startsWith("OPP_LIFE_TO_RESERVE:") -> {
+                val n = op.removePrefix("OPP_LIFE_TO_RESERVE:").toIntOrNull() ?: 1
+                val lost = minOf(n, opp.life)
+                if (lost > 0) {
+                    opp.life -= lost
+                    opp.reserve.add(lost)
+                    messages.add("💥 相手のライフ-${lost} (コア${lost}個をリザーブへ)")
+                    if (opp.life <= 0) {
+                        state.winner = p.playerId
+                        messages.add("🏁 プレイヤー${opp.playerId} のライフが0になりました")
+                    }
+                }
+            }
+            op == "ENTER_SOUL_STATE" -> {
+                val tid = action.effectTargetId ?: sourceInstanceId
+                val fc = p.field.find { it.instanceId == tid }
+                if (fc != null) {
+                    if (fc.cores.total > 0) {
+                        if (fc.category == CardCategory.NEXUS) {
+                            if (fc.cores.soul > 0) p.reserve.add(0, fc.cores.soul)
+                        } else {
+                            p.reserve.add(fc.cores.normal, fc.cores.soul)
+                        }
+                        fc.cores = Cores(0, 0)
+                    }
+                    fc.isSoulState = true
+                    fc.isExhausted = false
+                    fc.isHeavyExhausted = false
+                    fc.tenshinBp = 0
+                    fc.bpModifier = 0
+                    messages.add("👻 「${fc.name}」を魂状態にしてフィールドに残した")
+                }
+            }
+            op == "SEND_TO_TRASH" -> {
+                val tid = action.effectTargetId ?: sourceInstanceId
+                val fc = p.field.find { it.instanceId == tid }
+                if (fc != null) {
+                    if (fc.cores.total > 0) {
+                        p.reserve.add(fc.cores.normal, fc.cores.soul)
+                        fc.cores = Cores(0, 0)
+                    }
+                    p.field.remove(fc)
+                    val trashCard = OFFICIAL_CARDS[fc.cardNo] ?: CardData(fc.cardNo, fc.name, fc.cost, fc.colors, category = fc.category)
+                    p.trashCards.add(trashCard)
+                    messages.add("💥 「${fc.name}」をトラッシュに置いた")
                 }
             }
             op.startsWith("VOID_CORE:") -> {
@@ -952,7 +1160,8 @@ private fun applyTlaEffects(
                         instanceId = "fc_${c.cardNo}_$seq", cardNo = c.cardNo, name = c.name,
                         category = c.category, colors = c.colors, cores = placedCores,
                         lvCosts = c.lvCosts, baseSymbols = c.symbols, lvBps = c.lvBps,
-                        systems = c.systems, seq = seq, cost = c.cost, shinkai = c.shinkai
+                        systems = c.systems, seq = seq, cost = c.cost, shinkai = c.shinkai,
+                        isContract = c.isContract
                     )
                     p.field.add(fc)
                     messages.add("🎴 オープンした「${c.name}」をフィールドに出した")
@@ -977,7 +1186,8 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
     val p = state.choosingPlayer
     // AI: オープン (公開) されたカードの記録は、それを公開した手の直後だけ有効。
     // AI: ただしオープンしたカードから選んで出す効果 (DEPLOY_OPENED / RETURN_OPENED) の実行時は処理内でクリアする
-    if (action.tlaEffect?.contains("OPENED") != true) {
+    val hasOpenPending = state.allPendingEffects().any { it.effectType.contains("OPEN") }
+    if (action.tlaEffect?.contains("OPENED") != true && !hasOpenPending) {
         state.openedCards.clear()
     }
     // コアの再配置は対象のキーを記録する (同じ対象の再配置を続けて列挙しないため)。ほかの手を指したら空に戻す
@@ -1013,7 +1223,8 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
                 systems = card.systems,
                 seq = seq,
                 cost = card.cost,
-                shinkai = card.shinkai
+                shinkai = card.shinkai,
+                isContract = card.isContract
             )
             p.field.add(newFieldCard)
 
@@ -1155,11 +1366,30 @@ fun applyAction(state: GameState, action: GameAction, messages: MutableList<Stri
         }
 
         "RESOLVE_PENDING_EFFECT" -> {
-            val pending = state.pendingEffect
-            state.pendingEffect = null
+            val pending = state.removePendingEffect(action.targetInstanceId, action.pendingEffectType)
             if (pending != null && action.tlaEffect != null) {
                 val card = p.field.find { it.instanceId == pending.cardInstanceId }
                 applyTlaEffects(state, p, action, pending.cardInstanceId, card?.cardNo ?: pending.cardNo, card?.name, messages)
+            }
+        }
+
+        "REVIVE_DEPLOY" -> {
+            val fc = p.field.find { it.instanceId == action.targetInstanceId && it.isSoulState } ?: return
+            if (!takeCores(p, action.payFrom) || !takeCores(p, action.placeFrom)) {
+                messages.add("⚠️ コアが不足しているため「${fc.name}」を復活配置できません")
+                return
+            }
+            p.trash.add(action.payFrom.sumOf { it.normal }, action.payFrom.sumOf { it.soul })
+            fc.isSoulState = false
+            fc.cores = Cores(action.placeFrom.sumOf { it.normal }, action.placeFrom.sumOf { it.soul })
+            fc.isExhausted = false
+            fc.isHeavyExhausted = false
+            fc.tenshinBp = 0
+            fc.bpModifier = 0
+            messages.add("🌟 【復活】魂状態の「${fc.name}」を配置 (コスト${action.costToPay}をトラッシュへ)")
+            resolveVanish(p, messages)
+            if (fc.level >= 1 && action.tlaEffect != null) {
+                applyTlaEffects(state, p, action, fc.instanceId, fc.cardNo, fc.name, messages)
             }
         }
 

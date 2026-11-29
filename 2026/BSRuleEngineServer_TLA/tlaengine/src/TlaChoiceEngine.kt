@@ -117,9 +117,10 @@ object TlaChoiceEngine {
 
     private const val SPEC = "BSEngineChoices"
     private const val STATE = "BSEngineState"
+    private const val CARD_RULES = "BSCardRules"
     /**
      * AI: 仕様ディレクトリの .tla / .cfg 一式 (トップ・基本ルール・カード共通・カードごとのルール BSCard_*.tla・TLC 設定)。
-     * AI: カードのルールファイルを追加しても Kotlin 側の変更は不要
+     * AI: BSCardRules.tla と BSEngineState.tla は実行時に動的生成するためコピー対象から除外する。
      */
     private fun specFiles(dir: String): List<String> {
         val d = opendir(dir) ?: throw TlaException("仕様ディレクトリを開けません: $dir")
@@ -134,34 +135,35 @@ object TlaChoiceEngine {
             closedir(d)
         }
         if ("$SPEC.tla" !in names) throw TlaException("$SPEC.tla がありません: $dir")
-        return names.filter { it != "$STATE.tla" }.sorted()
+        return names.filter { it != "$STATE.tla" && it != "$CARD_RULES.tla" }.sorted()
     }
 
     // ---------------- 局面 → TLA+ モジュール ----------------
 
-    /** AI: TLA+ の文字列リテラル。ASCII 以外の文字は "_u<16進>" に置き換える (TLA+ の文字列は ASCII で扱う) */
+    /** AI: TLA+ 1.8.0 の文字列リテラル (UTF-8 直接表現。'\', '"', 制御文字のみエスケープ) */
     private fun q(s: String): String {
         val sb = StringBuilder("\"")
         for (ch in s) {
             when {
                 ch == '\\' -> sb.append("\\\\")
                 ch == '"' -> sb.append("\\\"")
-                ch.code in 0x20..0x7e -> sb.append(ch)
-                else -> sb.append("_u").append(ch.code.toString(16))
+                ch == '\n' -> sb.append("\\n")
+                ch == '\r' -> sb.append("\\r")
+                ch == '\t' -> sb.append("\\t")
+                ch.code < 0x20 -> sb.append(' ')
+                else -> sb.append(ch)
             }
         }
         return sb.append('"').toString()
     }
-
-    /** AI: 系統名の ASCII 表現 ("sys:" + 各文字の16進コード)。例: 甲魚 → "sys:7532,9b5a" (BSCardRules.tla の Kogyo) */
-    fun systemTag(name: String): String = "sys:" + name.map { it.code.toString(16) }.joinToString(",")
 
     private fun bool(b: Boolean): String = if (b) "TRUE" else "FALSE"
 
     private fun colorRecord(colors: List<CardColor>): String =
         CardColor.entries.joinToString(", ", "[", "]") { c -> "${c.name} |-> ${colors.count { it == c }}" }
 
-    private fun systemsSet(systems: List<String>): String = systems.joinToString(", ", "{", "}") { q(systemTag(it)) }
+    /** AI: 系統名集合 (TLA+ 1.8.0 UTF-8 日本語文字列をそのまま書き出す) */
+    private fun systemsSet(systems: List<String>): String = systems.joinToString(", ", "{", "}") { q(it) }
 
     private fun kindOf(category: CardCategory): String = when (category) {
         CardCategory.SPIRIT -> "spirit"
@@ -171,10 +173,15 @@ object TlaChoiceEngine {
         CardCategory.ULTIMATE -> "ultimate"
     }
 
-    private fun fieldRecord(f: FieldCard, pos: Int): String =
-        "[id |-> ${q(f.instanceId)}, pos |-> $pos, cardNo |-> ${q(f.cardNo)}, kind |-> ${q(kindOf(f.category))}, " +
-            "cost |-> ${f.cost}, cores |-> [n |-> ${f.cores.normal}, s |-> ${f.cores.soul}], lvCosts |-> ${f.lvCosts.joinToString(", ", "<<", ">>")}, " +
-            "shinkai |-> ${bool(f.shinkai)}, sym |-> ${colorRecord(f.baseSymbols)}, exh |-> ${bool(f.isExhausted)}, systems |-> ${systemsSet(f.systems)}]"
+    private fun fieldRecord(f: FieldCard, pos: Int): String {
+        val redColors = OFFICIAL_CARDS[f.cardNo]?.reductionSymbols ?: emptyList()
+        return "[id |-> ${q(f.instanceId)}, pos |-> $pos, cardNo |-> ${q(f.cardNo)}, name |-> ${q(f.name)}, kind |-> ${q(kindOf(f.category))}, " +
+            "cost |-> ${f.cost}, red |-> ${colorRecord(redColors)}, minPlace |-> ${f.lvCosts.firstOrNull() ?: 0}, " +
+            "cores |-> [n |-> ${f.cores.normal}, s |-> ${f.cores.soul}], lvCosts |-> ${f.lvCosts.joinToString(", ", "<<", ">>")}, " +
+            "shinkai |-> ${bool(f.shinkai)}, sym |-> ${colorRecord(f.baseSymbols)}, exh |-> ${bool(f.isExhausted)}, " +
+            "soulState |-> ${bool(f.isSoulState)}, tenshin |-> ${bool(f.tenshinBp > 0)}, contract |-> ${bool(f.isContract)}, " +
+            "systems |-> ${systemsSet(f.systems)}]"
+    }
 
     /** AI: 選択するプレイヤー P (と相手 O) 視点の局面を BSEngineState モジュールとして書き出す */
     fun stateModule(state: GameState): String {
@@ -183,13 +190,13 @@ object TlaChoiceEngine {
         val firstIdx = p.hand.indices.distinctBy { p.hand[it].cardNo }.toSet()
         val hand = p.hand.indices.map { idx ->
             val c = p.hand[idx]
-            "[hidx |-> $idx, first |-> ${bool(idx in firstIdx)}, cardNo |-> ${q(c.cardNo)}, kind |-> ${q(kindOf(c.category))}, " +
+            "[hidx |-> $idx, first |-> ${bool(idx in firstIdx)}, cardNo |-> ${q(c.cardNo)}, name |-> ${q(c.name)}, kind |-> ${q(kindOf(c.category))}, " +
                 "cost |-> ${c.cost}, red |-> ${colorRecord(c.reductionSymbols)}, minPlace |-> ${c.lvCosts.firstOrNull() ?: 0}, " +
                 "flash |-> ${bool(EffectTiming.FLASH in c.timings)}, systems |-> ${systemsSet(c.systems)}]"
         }
         val opened = state.openedCards.indices.map { idx ->
             val c = state.openedCards[idx]
-            "[oidx |-> $idx, cardNo |-> ${q(c.cardNo)}, kind |-> ${q(kindOf(c.category))}, " +
+            "[oidx |-> $idx, cardNo |-> ${q(c.cardNo)}, name |-> ${q(c.name)}, kind |-> ${q(kindOf(c.category))}, " +
                 "cost |-> ${c.cost}, systems |-> ${systemsSet(c.systems)}]"
         }
         val field = p.field.mapIndexed { i, f -> fieldRecord(f, i) }
@@ -203,10 +210,19 @@ object TlaChoiceEngine {
             appendLine("ActiveIsP == ${bool(state.activePlayerId == p.playerId)}")
             appendLine("PIdStr == ${q(p.playerId.toString())}")
             appendLine("PDeckSize == ${p.deck.size}")
+            appendLine("OLife == ${o.life}")
+            val pendings = state.choosingPlayerPendingEffects()
+            val firstPe = pendings.firstOrNull()
+            val firstPeCardNo = firstPe?.let { pe -> pe.cardNo ?: p.field.find { it.instanceId == pe.cardInstanceId }?.cardNo }
+            val pendingSetStr = pendings.joinToString(", ") { pe ->
+                val cno = pe.cardNo ?: p.field.find { it.instanceId == pe.cardInstanceId }?.cardNo ?: "NONE"
+                "[card |-> ${q(pe.cardInstanceId)}, cardNo |-> ${q(cno)}, type |-> ${q(pe.effectType)}]"
+            }
             appendLine("UsedOnce == ${state.usedOncePerTurnEffects.sorted().joinToString(", ", "{", "}") { q(it) }}")
-            appendLine("PendingCard == ${q(state.pendingEffect?.cardInstanceId ?: "NONE")}")
-            appendLine("PendingCardNo == ${q(state.pendingEffect?.cardNo ?: "NONE")}")
-            appendLine("PendingType == ${q(state.pendingEffect?.effectType ?: "NONE")}")
+            appendLine("PendingCard == ${q(firstPe?.cardInstanceId ?: "NONE")}")
+            appendLine("PendingCardNo == ${q(firstPeCardNo ?: "NONE")}")
+            appendLine("PendingType == ${q(firstPe?.effectType ?: "NONE")}")
+            appendLine("Pendings == {$pendingSetStr}")
             appendLine("Opened == ${opened.joinToString(",\n            ", "{", "}")}")
             appendLine("P == [reserve |-> [n |-> ${p.reserve.normal}, s |-> ${p.reserve.soul}],")
             appendLine("      hand |-> ${hand.joinToString(",\n               ", "{", "}")},")
@@ -301,19 +317,97 @@ object TlaChoiceEngine {
         return dir
     }
 
+    /**
+     * AI: `specDir` 内の全 `BSCard_*.tla` を自動発見して [CARD_RULES] モジュールを生成する。
+     * AI: 新規カードは `BSCard_<cardNo>.tla` を1ファイル置くだけで自動的に組み込まれる。
+     */
+    fun generateCardRulesModule(specDir: String): String {
+        val d = opendir(specDir) ?: throw TlaException("仕様ディレクトリを開けません: $specDir")
+        val cardFiles = mutableListOf<String>()
+        try {
+            while (true) {
+                val ent = readdir(d) ?: break
+                val name = ent.pointed.d_name.toKString()
+                if (name.startsWith("BSCard_") && name.endsWith(".tla")) cardFiles.add(name)
+            }
+        } finally {
+            closedir(d)
+        }
+        val mods = cardFiles.sorted()
+        val instances = mutableListOf<String>()
+        val cardInfoRefs = mutableListOf<String>()
+        val pendingRefs = mutableListOf<String>()
+        val stepStartRefs = mutableListOf<String>()
+        val choiceRefs = mutableListOf<String>()
+        val replacedRefs = mutableListOf<String>()
+        val triggerRefs = mutableListOf<String>()
+
+        val pendingRe = Regex("(?m)^Pending\\s*==")
+        val stepStartRe = Regex("(?m)^StepStart\\s*==")
+        val choicesRe = Regex("(?m)^Choices\\s*==")
+        val replacedRe = Regex("(?m)^Replaced\\s*==")
+        val triggersRe = Regex("(?m)^Triggers\\s*==")
+
+        mods.forEachIndexed { idx, file ->
+            val modName = file.removeSuffix(".tla")
+            val alias = "M$idx"
+            val src = readText("$specDir\\$file") ?: readText("$specDir/$file")
+                ?: throw TlaException("読めません: $specDir\\$file")
+            val clean = CardLoader.stripTlaComments(src)
+            instances.add("LOCAL $alias == INSTANCE $modName")
+            cardInfoRefs.add("$alias!CardInfo")
+            if (pendingRe.containsMatchIn(clean)) pendingRefs.add("$alias!Pending")
+            if (stepStartRe.containsMatchIn(clean)) stepStartRefs.add("$alias!StepStart")
+            if (choicesRe.containsMatchIn(clean)) choiceRefs.add("$alias!Choices")
+            if (replacedRe.containsMatchIn(clean)) replacedRefs.add("$alias!Replaced")
+            if (triggersRe.containsMatchIn(clean)) triggerRefs.add("$alias!Triggers")
+        }
+
+        val infoSet = if (cardInfoRefs.isEmpty()) "{}" else cardInfoRefs.joinToString(", ", "{ ", " }")
+        val pendingExpr = (listOf("ContractLeaveChoices") + pendingRefs).joinToString(" \\cup ")
+        val stepStartExpr = stepStartRefs.ifEmpty { listOf("{}") }.joinToString(" \\cup ")
+        val choicesExpr = choiceRefs.ifEmpty { listOf("{}") }.joinToString(" \\cup ")
+        val replacedExpr = replacedRefs.ifEmpty { listOf("{}") }.joinToString(" \\cup ")
+        val triggersExpr = triggerRefs.ifEmpty { listOf("{}") }.joinToString(" \\cup ")
+
+        return buildString {
+            appendLine("---- MODULE $CARD_RULES ----")
+            appendLine("\\* AI: tlaengine が BSCard_*.tla を走査して自動生成するモジュール")
+            appendLine("EXTENDS BSCardCommon, BSCardSchema")
+            appendLine()
+            instances.forEach { appendLine(it) }
+            appendLine()
+            appendLine("AllCardInfos == $infoSet")
+            appendLine("CardInfoOf(no) == CHOOSE c \\in AllCardInfos : c.cardNo = no")
+            appendLine("CardSchemaValid ==")
+            appendLine("  /\\ \\A c \\in AllCardInfos : CardInfoInvariant(c)")
+            appendLine("  /\\ Cardinality({ c.cardNo : c \\in AllCardInfos }) = ${mods.size}")
+            appendLine("ASSUME CardSchemaValid")
+            appendLine()
+            appendLine("PendingChoices == $pendingExpr")
+            appendLine("StepStartChoices == $stepStartExpr")
+            appendLine("CardChoices == $choicesExpr")
+            appendLine("CardReplaced == $replacedExpr")
+            appendLine("CardTriggers == $triggersExpr")
+            appendLine("====")
+        }
+    }
+
     /** AI: TLC を実行し、その出力を返す */
     fun runTlc(state: GameState): String {
         val jar = resolveJar() ?: throw TlaException("tla2tools.jar が見つかりません (TLA2TOOLS_JAR を設定するか mise で http:tla2tools を導入)")
         val spec = resolveSpecDir() ?: throw TlaException("$SPEC.tla が見つかりません (BS_TLA_SPEC_DIR を設定)")
         val wd = resolveWorkDir()
-        // AI: トップモジュールと、基本ルール・カード固有ルール (カードごとのファイル) のモジュールを作業ディレクトリへ写す
+        // AI: トップモジュールと、基本ルール・カード共通・カードごとのルール BSCard_*.tla を作業ディレクトリへ写す
         for (file in specFiles(spec)) {
             writeText("$wd\\$file", readText("$spec\\$file") ?: throw TlaException("読めません: $spec\\$file"))
         }
+        writeText("$wd\\$CARD_RULES.tla", generateCardRulesModule(spec))
         writeText("$wd\\$STATE.tla", stateModule(state))
         // AI: 作業ディレクトリへ移動して相対名で起動 (設定は既定の BSEngineChoices.cfg)。
         // AI: TLC のメタディレクトリ名は秒単位の時刻なので、連続実行で衝突しないよう実行ごとに親ディレクトリを分ける
-        val cmd = "cd /d \"$wd\" && \"$javaCommand\" -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss16m -cp \"$jar\" tlc2.TLC " +
+        val cmd = "cd /d \"$wd\" && \"$javaCommand\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
+            "-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss16m -cp \"$jar\" tlc2.TLC " +
             "-nowarning -workers 1 -cleanup -metadir m$runCount $SPEC.tla 2>&1"
         val mark = kotlin.time.TimeSource.Monotonic.markNow()
         val out = runCommand(cmd)
@@ -424,11 +518,34 @@ fun cardChoiceToAction(
         op.contains("VOID_CORE:Reserve") -> "ボイドからコアをリザーブに置く"
         op.contains("DEPLOY_OPENED") -> "オープンしたカードを召喚/配置する"
         op.contains("RETURN_OPENED") -> "召喚/配置せずデッキ下に戻す"
+        op.contains("TENSHIN:") -> "【転神】このターンの間、コア3個をボイドに置き BP3000 のスピリットとしても扱う"
+        op.contains("MILL_CHARGE:") -> "《真・神託》デッキ上3枚をトラッシュに置き、対象カードにつきコア+1"
+        op.contains("OPP_LIFE_TO_RESERVE:") -> "コア3個をボイドに置き、相手のライフ1個をリザーブへ"
+        op == "ENTER_SOUL_STATE" -> "魂状態にしてフィールドに残す"
+        op == "SEND_TO_TRASH" -> "トラッシュに置く"
         op == "NONE" -> "指定しない"
         else -> op
     }
 
     return when (tag) {
+        "CARD_REVIVE_DEPLOY" -> {
+            val fc = fieldCard(e[1].str)
+            val cardData = OFFICIAL_CARDS[fc.cardNo] ?: CardData(
+                cardNo = fc.cardNo, name = fc.name, cost = fc.cost, colors = fc.colors,
+                category = fc.category, lvCosts = fc.lvCosts, symbols = fc.baseSymbols,
+                systems = fc.systems, lvBps = fc.lvBps, shinkai = fc.shinkai, isContract = fc.isContract
+            )
+            val sources = coreSources(p)
+            val take = e[4].elems.associate { it.elems[0].str to it.elems[1].int }
+            val dist = sources.map { take[it.id] ?: 0 }
+            val prefix = if (state.step == Step.MAIN_2) "[第2メイン] " else ""
+            val base = buildPlayAction(
+                cardData, -1, "🌟【${prefix}復活配置】 ${fc.displayName}", "REVIVE_DEPLOY",
+                e[2].int, e[3].int, sources, dist, target(e[5]), e[6].str == "place"
+            ).copy(targetInstanceId = fc.instanceId)
+            val combined = joinTriggers(triggers, "SUMMON", fc.cardNo, e[7].str)
+            if (combined != null) base.copy(tlaEffect = combined) else base
+        }
         "CARD_FLASH_SUMMON" -> {
             // リザーブのコアのみでフラッシュ召喚
             val handIdx = e[1].int
@@ -503,6 +620,9 @@ fun cardChoiceToAction(
             val self = fieldCard(e[1].str)
             val tid = target(e[2])
             val op = e[3].str
+            val combinedOp = if (tid != null && op.contains("REFRESH")) {
+                joinTriggers(triggers, "REFRESH", tid, op) ?: op
+            } else op
             val tgt = tid?.let { id -> p.field.find { it.instanceId == id } ?: opp.field.find { it.instanceId == id } }
             GameAction(
                 index = 0,
@@ -511,18 +631,32 @@ fun cardChoiceToAction(
                 detail = if (tgt != null) "「${tgt.displayName}」を${opLabel(op)}" else opLabel(op),
                 targetInstanceId = self.instanceId,
                 effectTargetId = tid,
-                tlaEffect = op
+                tlaEffect = combinedOp
             )
         }
         "CARD_PENDING_EFFECT" -> {
-            val pending = state.pendingEffect ?: throw TlaException("$tag: 未解決効果がありません")
-            val fieldSrc = p.field.find { it.instanceId == pending.cardInstanceId }
+            val srcId = e[1].str
+            val pType = e[2].str
+            val activePendings = state.choosingPlayerPendingEffects()
+            val pending = activePendings.find { it.cardInstanceId == srcId && it.effectType == pType }
+                ?: activePendings.firstOrNull()
+                ?: throw TlaException("$tag: 未解決効果がありません ($srcId:$pType)")
+            val fieldSrc = p.field.find { it.instanceId == srcId }
             val cardName = fieldSrc?.displayName
                 ?: pending.cardNo?.let { OFFICIAL_CARDS[it]?.name }
                 ?: pending.cardNo
-                ?: pending.cardInstanceId
-            val tid = target(e[2])
-            val op = e[3].str
+                ?: srcId
+            val tid = target(e[3])
+            val op = e[4].str
+            val combinedOp = when {
+                tid != null && op.contains("REFRESH") -> joinTriggers(triggers, "REFRESH", tid, op) ?: op
+                op == "DEPLOY_OPENED" -> {
+                    val oidx = tid?.toIntOrNull()
+                    val oc = oidx?.let { state.openedCards.getOrNull(it) }
+                    oc?.let { joinTriggers(triggers, "SUMMON", it.cardNo, op) } ?: op
+                }
+                else -> op
+            }
             val detail = when {
                 op == "DEPLOY_OPENED" -> {
                     val oidx = tid?.toIntOrNull()
@@ -530,7 +664,14 @@ fun cardChoiceToAction(
                     "オープンした「${oc?.name ?: tid}」を召喚/配置する"
                 }
                 op == "RETURN_OPENED" -> "召喚/配置せずデッキ下に戻す"
-                tid == null -> "指定しない"
+                op == "ENTER_SOUL_STATE" -> "魂状態にしてフィールドに残す"
+                op == "SEND_TO_TRASH" -> "トラッシュに置く"
+                op.contains("MILL_CHARGE:") -> "《真・神託》デッキ上3枚をトラッシュに置き、対象カード1枚につきコア+1"
+                op.contains("OPP_LIFE_TO_RESERVE:") -> {
+                    val payCard = tid?.let { id -> p.field.find { it.instanceId == id } }
+                    "${payCard?.displayName ?: cardName} のコア3個をボイドに置き、相手ライフ1個をリザーブへ"
+                }
+                tid == null -> if (activePendings.size > 1) "${cardName}: 指定しない" else "指定しない"
                 else -> {
                     val targetCard = opp.field.find { it.instanceId == tid } ?: p.field.find { it.instanceId == tid }
                     "${targetCard?.displayName ?: tid} を${opLabel(op)}"
@@ -541,9 +682,10 @@ fun cardChoiceToAction(
                 type = "RESOLVE_PENDING_EFFECT",
                 category = "✨【効果解決】 $cardName",
                 detail = detail,
-                targetInstanceId = pending.cardInstanceId,
+                targetInstanceId = srcId,
                 effectTargetId = tid,
-                tlaEffect = op
+                tlaEffect = combinedOp,
+                pendingEffectType = pType
             )
         }
         else -> throw TlaException("未知の選択肢: $choice")
@@ -551,11 +693,13 @@ fun cardChoiceToAction(
 }
 
 /** AI: 表示順 (Kotlin エンジンの列挙順に合わせる): 未解決/開始時効果 → プレイ → コア移動 → コア交換 → 起動効果 → アタック → ブロック → フラッシュ効果 → パス */
-private fun orderKey(choice: TlaValue): List<Int> {
+private fun orderKey(choice: TlaValue, fieldPos: Map<String, Int>): List<Int> {
     val e = choice.elems
     return when (e[0].str) {
-        "CARD_PENDING", "CARD_PENDING_EFFECT", "CARD_STEP_START", "CARD_STEP_START_EFFECT" -> listOf(0, 0, 0)
+        "CARD_PENDING", "CARD_STEP_START", "CARD_STEP_START_EFFECT" -> listOf(0, 0, 0)
+        "CARD_PENDING_EFFECT" -> listOf(0, fieldPos[e[1].str] ?: 999, if (e[3].str != "NONE") 0 else 1)
         "PLAY" -> listOf(1, e[1].int, e[3].int)
+        "CARD_REVIVE_DEPLOY" -> listOf(1, 1, e[3].int)
         "CARD_SOUL_MAGIC" -> listOf(1, e[1].int, 0)
         "MOVE" -> listOf(2, 0, 0)
         "SWAP" -> listOf(3, 0, 0)
@@ -581,14 +725,27 @@ private val orderComparator = Comparator<List<Int>> { a, b ->
 fun enumerateTlaActions(state: GameState): List<GameAction> {
     if (state.winner != null) return emptyList()
     val enumerable = setOf(Step.MAIN, Step.MAIN_2, Step.ATTACK_DECLARATION, Step.FLASH_TIMING, Step.BLOCK_DECLARATION)
-    if (state.step !in enumerable && state.pendingEffect == null) return emptyList()
+    if (state.step !in enumerable && state.allPendingEffects().isEmpty()) return emptyList()
 
-    val (rawChoices, triggers) = TlaChoiceEngine.choicesAndTriggers(state)
-    val choices = rawChoices.sortedWith(compareBy(orderComparator) { orderKey(it) })
-    // AI: 未解決効果があるのにカードの選択肢が無い場合は、Kotlin エンジンと同じく未解決効果を破棄する
-    if (state.pendingEffect != null && choices.none { it.elems[0].str == "CARD_PENDING" || it.elems[0].str == "CARD_PENDING_EFFECT" }) {
-        state.pendingEffect = null
+    var pair = TlaChoiceEngine.choicesAndTriggers(state)
+    // AI: 選択肢が0件になった無効な未解決効果は除外し、残りが無ければ通常選択肢を再列挙する
+    val activePendings = state.choosingPlayerPendingEffects()
+    if (activePendings.isNotEmpty()) {
+        val produced = pair.first.filter { it.elems[0].str == "CARD_PENDING_EFFECT" }
+            .map { it.elems[1].str to it.elems[2].str }
+            .toSet()
+        for (pe in activePendings) {
+            if ((pe.cardInstanceId to pe.effectType) !in produced) {
+                state.removePendingEffect(pe.cardInstanceId, pe.effectType)
+            }
+        }
+        if (state.choosingPlayerPendingEffects().isEmpty()) {
+            pair = TlaChoiceEngine.choicesAndTriggers(state)
+        }
     }
+    val (rawChoices, triggers) = pair
+    val fieldPos = state.choosingPlayer.field.withIndex().associate { it.value.instanceId to it.index }
+    val choices = rawChoices.sortedWith(compareBy(orderComparator) { orderKey(it, fieldPos) })
     val acts = choices.map { tlaChoiceToAction(state, it, triggers) }
     return markRepetitions(state, acts.mapIndexed { i, a -> a.copy(index = i + 1) })
 }

@@ -30,6 +30,7 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
 
 ### 1. Shadow DOM 隔離と 4行固定ダイアログ型ツールバー・UI統一規約
 - `#chrome-doodle-host` に `attachShadow({ mode: 'open' })` で UI・スタイルを完全隔離する。
+- **Top Layer 最前面化**: ページ側が `<dialog>.showModal()` や `[popover]` を開いていても常に最前面に表示・操作できるよう、Shadow DOM 内の全 UI を `<dialog class="cd-top-layer">` でラップする。通常モードは `.showModal()`、HTML 編集モード（`edit`）はページ側を `inert` にしないため `popover="manual"`＋`.showPopover()`（ページ側 `dialog:modal` 開帳中はその内部へ一時マウント）で Top Layer に載せ、`toggle` / `fullscreenchange` / `MutationObserver` で後発モーダル・Popover を検知して自動再昇格する。`::backdrop` は非表示、`visibility: inherit !important` で撮影時のUI非表示を維持する。
 - ツールバー（`.cd-toolbar`）は 4行（1: ツール9種（スポイトは2行目のみ、編集は `</>` アイコン、選択ショートカットは `M`）、2: スポイト+9色+カスタム色、3: 太さ4種+塗り3種+フォントサイズ、4: 全消去/貼付/Undo/Redo/コピー/全範囲/Desk-Win/保存/閉じる）の固定カード形状（`flex-direction: column`、`flex-wrap: nowrap`）で表示し、ウィンドウ幅による崩れを防ぎつつレイアウトを勝手に作り変えない。
 - 上部のドラッグハンドル要素は廃止し、ダイアログ全体のどこからでもドラッグ移動できる（`select` / `input[type="color"]` を除く。移動距離 4px 以上でドラッグ確定＋直後の `click` をキャプチャフェーズで抑止）。
 - ダイアログ左側に上から下まで続く縦長の `.cd-toolbar-min`（グリップ SVG ハンドル。旧 `_` ボタンは廃止）を置く。`.cd-toolbar` は横並び（ハンドル + `.cd-toolbar-body` に 4 行を縦積み）。ハンドルをクリックすると最小化＝`.cd-toolbar-body` を隠してハンドルだけ残し、画面左端（`left:0`、`.minimized` は右側のみ角丸）へ移動。最小化中のハンドルは上下方向のみドラッグ移動可（`left:0` 固定、`clampToolbarToViewport` も同様）。再クリックで展開（左右は最小化前の位置、上下は最小化中に動かした高さを維持し、`clampToolbarToViewport` で画面内に収める）。ドラッグ移動は全面ドラッグと共通。
@@ -81,4 +82,4 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
   node --check desktop_capture.js
   node --check clipboard_helper.js
   ```
-- **拡張機能の反映**: `background.js` や `content.js` を更新したら、`chrome://extensions/` で「更新（リロード）」を押し、**対象タブもリロード**してから `Alt+Shift+D` 等で動作確認する（旧 content script が残ったタブでは新メッセージや修正が反映されない）。
+- **拡張機能の反映**: `background.js` や `content.js` を更新したら、`chrome://extensions/` で「更新（リロード）」を押す。既注入タブで拡張コンテキストが失効（`wasExtensionEnv && !chrome.runtime?.id`）した場合、`content.js` は白紙撮影やエラー記録を避けて再起動案内トーストを出し、`Alt+Shift+D` / アイコンクリックによる動的再注入時に `__chrome_doodle_dispose__`（`AbortController`）で旧インスタンス（DOM・`setupPageLock`）を破棄して切り替える（ただし旧方式で注入済みの既存タブは初回のみリロード推奨）。

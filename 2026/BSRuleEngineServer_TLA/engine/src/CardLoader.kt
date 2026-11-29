@@ -6,6 +6,277 @@ import platform.posix.*
 @OptIn(ExperimentalForeignApi::class)
 object CardLoader {
     private val cardCache = mutableMapOf<String, CardData>()
+    private var cachedTlaCards: Map<String, CardData>? = null
+    private var cachedAllCards: Map<String, CardData>? = null
+
+    /** AI: テスト等で TLA+ 仕様ディレクトリを切り替えるための上書き先 (変更時にキャッシュを再読込) */
+    var specDirOverride: String? = null
+        set(value) {
+            field = value
+            cachedTlaCards = null
+            cachedAllCards = null
+            cardCache.clear()
+            deckCache.clear()
+        }
+
+    /** AI: TLA+ 文字列リテラル ("...") を壊さずに `\*` 行コメントと `(* ... *)` ブロックコメントを取り除く */
+    fun stripTlaComments(src: String): String {
+        val sb = StringBuilder(src.length)
+        var i = 0
+        var blockDepth = 0
+        var inString = false
+        while (i < src.length) {
+            val ch = src[i]
+            if (inString) {
+                sb.append(ch)
+                if (ch == '\\' && i + 1 < src.length) {
+                    sb.append(src[i + 1])
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+                i++
+                continue
+            }
+            if (blockDepth > 0) {
+                if (i + 1 < src.length && ch == '(' && src[i + 1] == '*') {
+                    blockDepth++
+                    i += 2
+                } else if (i + 1 < src.length && ch == '*' && src[i + 1] == ')') {
+                    blockDepth--
+                    i += 2
+                } else {
+                    if (ch == '\n' || ch == '\r') sb.append(ch)
+                    i++
+                }
+                continue
+            }
+            if (ch == '"') {
+                inString = true
+                sb.append(ch)
+                i++
+            } else if (i + 1 < src.length && ch == '\\' && src[i + 1] == '*') {
+                while (i < src.length && src[i] != '\n' && src[i] != '\r') i++
+            } else if (i + 1 < src.length && ch == '(' && src[i + 1] == '*') {
+                blockDepth = 1
+                i += 2
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    private sealed class TlaInfoVal {
+        data class Str(val v: String) : TlaInfoVal()
+        data class Num(val v: Int) : TlaInfoVal()
+        data class ListV(val items: List<TlaInfoVal>) : TlaInfoVal()
+        data class Rec(val fields: Map<String, TlaInfoVal>) : TlaInfoVal()
+    }
+
+    private fun parseTlaVal(text: String, pos0: Int): Pair<TlaInfoVal, Int> {
+        fun skipWs(idx0: Int): Int {
+            var idx = idx0
+            while (idx < text.length && text[idx].isWhitespace()) idx++
+            return idx
+        }
+        var i = skipWs(pos0)
+        return when {
+            text.getOrNull(i) == '[' -> {
+                i = skipWs(i + 1)
+                val map = linkedMapOf<String, TlaInfoVal>()
+                if (text.getOrNull(i) == ']') return TlaInfoVal.Rec(map) to i + 1
+                while (i < text.length) {
+                    val kStart = i
+                    while (i < text.length && (text[i].isLetterOrDigit() || text[i] == '_')) i++
+                    val key = text.substring(kStart, i)
+                    i = skipWs(i)
+                    if (!text.startsWith("|->", i)) break
+                    val (v, next) = parseTlaVal(text, i + 3)
+                    map[key] = v
+                    i = skipWs(next)
+                    if (text.getOrNull(i) == ',') { i = skipWs(i + 1); continue }
+                    if (text.getOrNull(i) == ']') { i++; break }
+                    break
+                }
+                TlaInfoVal.Rec(map) to i
+            }
+            text.getOrNull(i) == '{' -> {
+                i = skipWs(i + 1)
+                val items = mutableListOf<TlaInfoVal>()
+                if (text.getOrNull(i) == '}') return TlaInfoVal.ListV(items) to i + 1
+                while (i < text.length) {
+                    val (v, next) = parseTlaVal(text, i)
+                    items.add(v)
+                    i = skipWs(next)
+                    if (text.getOrNull(i) == ',') { i = skipWs(i + 1); continue }
+                    if (text.getOrNull(i) == '}') { i++; break }
+                    break
+                }
+                TlaInfoVal.ListV(items) to i
+            }
+            text.startsWith("<<", i) -> {
+                i = skipWs(i + 2)
+                val items = mutableListOf<TlaInfoVal>()
+                if (text.startsWith(">>", i)) return TlaInfoVal.ListV(items) to i + 2
+                while (i < text.length) {
+                    val (v, next) = parseTlaVal(text, i)
+                    items.add(v)
+                    i = skipWs(next)
+                    if (text.getOrNull(i) == ',') { i = skipWs(i + 1); continue }
+                    if (text.startsWith(">>", i)) { i += 2; break }
+                    break
+                }
+                TlaInfoVal.ListV(items) to i
+            }
+            text.getOrNull(i) == '"' -> {
+                val sb = StringBuilder()
+                i++
+                while (i < text.length && text[i] != '"') {
+                    if (text[i] == '\\' && i + 1 < text.length) {
+                        when (val esc = text[i + 1]) {
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            '\\', '"' -> sb.append(esc)
+                            else -> sb.append(esc)
+                        }
+                        i += 2
+                    } else {
+                        sb.append(text[i])
+                        i++
+                    }
+                }
+                TlaInfoVal.Str(sb.toString()) to (if (i < text.length) i + 1 else i)
+            }
+            else -> {
+                val nStart = i
+                if (text.getOrNull(i) == '-') i++
+                while (i < text.length && text[i].isDigit()) i++
+                val num = text.substring(nStart, i).toIntOrNull() ?: 0
+                TlaInfoVal.Num(num) to i
+            }
+        }
+    }
+
+    /** AI: `BSCard_*.tla` 内の `CardInfo == [ ... ]` を単一情報源として解析し [CardData] を生成する */
+    fun parseTlaCardInfo(tlaSource: String): CardData? {
+        val clean = stripTlaComments(tlaSource)
+        val match = Regex("(?m)^\\s*CardInfo\\s*==\\s*\\[").find(clean) ?: return null
+        val bracketIdx = clean.indexOf('[', match.range.first)
+        if (bracketIdx < 0) return null
+        val rec = (parseTlaVal(clean, bracketIdx).first as? TlaInfoVal.Rec)?.fields ?: return null
+        val cardNo = (rec["cardNo"] as? TlaInfoVal.Str)?.v?.takeIf { it.isNotEmpty() } ?: return null
+        val name = (rec["name"] as? TlaInfoVal.Str)?.v?.takeIf { it.isNotEmpty() } ?: return null
+        val catStr = (rec["category"] as? TlaInfoVal.Str)?.v ?: "SPIRIT"
+        val category = CardCategory.entries.find { it.name == catStr } ?: CardCategory.SPIRIT
+        fun colorList(key: String): List<CardColor> =
+            (rec[key] as? TlaInfoVal.ListV)?.items
+                ?.mapNotNull { (it as? TlaInfoVal.Str)?.v }
+                ?.mapNotNull { s -> CardColor.entries.find { it.name == s } }
+                ?: emptyList()
+        fun strList(key: String): List<String> =
+            (rec[key] as? TlaInfoVal.ListV)?.items?.mapNotNull { (it as? TlaInfoVal.Str)?.v } ?: emptyList()
+        fun intList(key: String): List<Int> =
+            (rec[key] as? TlaInfoVal.ListV)?.items?.mapNotNull { (it as? TlaInfoVal.Num)?.v } ?: emptyList()
+        val colors = colorList("colors").ifEmpty { listOf(CardColor.GREEN) }
+        val reductionSymbols = colorList("reductionSymbols")
+        val symbols = colorList("symbols")
+        val cost = (rec["cost"] as? TlaInfoVal.Num)?.v ?: 0
+        val systems = strList("systems")
+        val rawLvCosts = intList("lvCosts")
+        val lvCosts = if (rawLvCosts.isEmpty() && category == CardCategory.MAGIC) listOf(0) else rawLvCosts
+        val lvBps = intList("lvBps")
+        val timings = strList("timings").mapNotNull { s -> EffectTiming.entries.find { it.name == s } }.toSet()
+        val keywords = strList("keywords").toSet()
+        return CardData(
+            cardNo = cardNo,
+            name = name,
+            cost = cost,
+            colors = colors,
+            reductionSymbols = reductionSymbols,
+            category = category,
+            lvCosts = lvCosts,
+            symbols = symbols,
+            systems = systems,
+            effect = "",
+            lvBps = lvBps,
+            shinkai = "真界放" in keywords,
+            isContract = "契約カード" in keywords,
+            timings = timings
+        )
+    }
+
+    /** AI: `tlaengine/spec` ディレクトリを探索する */
+    fun resolveSpecDir(): String? {
+        specDirOverride?.let { if (access("$it\\BSEngineChoices.tla", F_OK) == 0 || access("$it/BSEngineChoices.tla", F_OK) == 0) return it }
+        getenv("BS_TLA_SPEC_DIR")?.toKString()?.takeIf { it.isNotBlank() }?.let {
+            if (access("$it\\BSEngineChoices.tla", F_OK) == 0 || access("$it/BSEngineChoices.tla", F_OK) == 0) return it
+        }
+        val cwd = memScoped {
+            val buf = allocArray<ByteVar>(1024)
+            getcwd(buf, 1024)?.toKString()
+        } ?: "."
+        var dir = cwd.replace('/', '\\')
+        repeat(6) {
+            for (cand in listOf("$dir\\tlaengine\\spec", "$dir\\spec", "$dir\\BSRuleEngineServer_TLA\\tlaengine\\spec")) {
+                if (access("$cand\\BSEngineChoices.tla", F_OK) == 0) return cand
+            }
+            val parent = dir.substringBeforeLast('\\', "")
+            if (parent.isEmpty() || parent == dir) return null
+            dir = parent
+        }
+        return null
+    }
+
+    /** AI: `BSCard_*.tla` を全件スキャンして [cachedTlaCards] と [cachedAllCards] を最新化する */
+    fun reloadTlaCards(): Map<String, CardData> {
+        val tlaMap = linkedMapOf<String, CardData>()
+        val dir = resolveSpecDir()
+        if (dir != null) {
+            val d = opendir(dir)
+            if (d != null) {
+                val files = mutableListOf<String>()
+                try {
+                    while (true) {
+                        val ent = readdir(d) ?: break
+                        val name = ent.pointed.d_name.toKString()
+                        if (name.startsWith("BSCard_") && name.endsWith(".tla")) files.add(name)
+                    }
+                } finally {
+                    closedir(d)
+                }
+                for (name in files.sorted()) {
+                    val src = readFileText("$dir\\$name") ?: readFileText("$dir/$name") ?: continue
+                    val card = parseTlaCardInfo(src) ?: continue
+                    tlaMap[card.cardNo] = card
+                }
+            }
+        }
+        val merged = linkedMapOf<String, CardData>()
+        for (def in LEGACY_CARD_DEFINITIONS) {
+            merged[def.cardNo] = def.data
+        }
+        merged.putAll(tlaMap)
+        if (cachedTlaCards != tlaMap) {
+            cardCache.clear()
+            deckCache.clear()
+        }
+        cachedTlaCards = tlaMap
+        cachedAllCards = merged
+        return tlaMap
+    }
+
+    fun tlaCardMap(refresh: Boolean = false): Map<String, CardData> {
+        if (refresh || cachedTlaCards == null) return reloadTlaCards()
+        return cachedTlaCards!!
+    }
+
+    fun allCards(refresh: Boolean = false): Map<String, CardData> {
+        if (refresh || cachedAllCards == null) reloadTlaCards()
+        return cachedAllCards!!
+    }
 
     @OptIn(ExperimentalForeignApi::class)
     private fun readFileText(path: String): String? {
@@ -29,6 +300,13 @@ object CardLoader {
     fun loadCard(cardNo: String): CardData {
         if (cardCache.containsKey(cardNo)) {
             return cardCache[cardNo]!!
+        }
+
+        // 1. TLA+ 単独定義 (BSCard_*.tla の CardInfo) を最優先で参照 (未ロード・新規追加時は再スキャン)
+        val tlaCard = tlaCardMap()[cardNo] ?: tlaCardMap(refresh = true)[cardNo]
+        if (tlaCard != null) {
+            cardCache[cardNo] = tlaCard
+            return tlaCard
         }
 
         // 探索パス: ~/.bscards/yaml/$cardNo.yaml
@@ -181,6 +459,7 @@ object CardLoader {
     private val deckCache = mutableMapOf<String, List<CardData>>()
 
     fun loadDeck(deckPath: String): List<CardData> {
+        reloadTlaCards()
         deckCache[deckPath]?.let { return it }
 
         val candidates = listOf(
@@ -204,6 +483,16 @@ object CardLoader {
             return emptyList()
         }
 
+        val deckCards = parseDeckText(text)
+        val immutableDeck = deckCards.toList()
+        deckCache[deckPath] = immutableDeck
+        return immutableDeck
+    }
+
+    /**
+     * AI: 現在の YAML 形式 (`cards:` セクション配下の `<カード番号>: <枚数> # <カード名>`, 任意で `tokens:`) のテキストを解析する。
+     */
+    fun parseDeckText(text: String): List<CardData> {
         val deckCards = mutableListOf<CardData>()
         var inCards = false
 
@@ -225,7 +514,7 @@ object CardLoader {
                 if (parts.size >= 2) {
                     val cardNo = parts[0].trim().trim('"', '\'')
                     val count = parts[1].trim().toIntOrNull() ?: 1
-                    if (cardNo.isNotEmpty()) {
+                    if (cardNo.isNotEmpty() && count > 0) {
                         var card = loadCard(cardNo)
                         if (commentName.isNotEmpty() && (card.name == cardNo || card.name.isEmpty())) {
                             card = card.copy(name = commentName)
@@ -238,9 +527,19 @@ object CardLoader {
                 }
             }
         }
+        return deckCards.toList()
+    }
 
-        val immutableDeck = deckCards.toList()
-        deckCache[deckPath] = immutableDeck
-        return immutableDeck
+    /**
+     * AI: デッキ指定文字列からカードリストを解決する (YAML定義テキストまたは YAMLファイルパス)。
+     */
+    fun resolveDeck(spec: String): List<CardData> {
+        reloadTlaCards()
+        val trimmed = spec.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.startsWith("cards:") || trimmed.contains('\n') || trimmed.contains('\r')) {
+            return parseDeckText(trimmed)
+        }
+        return loadDeck(trimmed)
     }
 }
