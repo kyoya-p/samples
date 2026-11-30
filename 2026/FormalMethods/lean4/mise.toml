@@ -1,0 +1,3 @@
+# 🤖 AI生成: Lean 4実行環境(elan経由でtoolchainを管理)
+[tools]
+"github:leanprover/elan" = "4.4.0"

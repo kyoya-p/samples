@@ -1,0 +1,3 @@
+# 🤖 AI生成: CBMC実行環境
+[tools]
+"github:diffblue/cbmc" = "cbmc-6.11.0"

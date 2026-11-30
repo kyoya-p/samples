@@ -1,0 +1,28 @@
+# 🤖 AI生成: Quint実行環境(Apalache利用のためJava要)
+[tools]
+node = "lts"
+java = "temurin-21"
+"npm:@informalsystems/quint" = "0.35.0"
+
+[tasks]
+# MemoryLeak.md 用(memleak.qnt)
+mem-typecheck = "quint typecheck memleak_props.qnt"
+mem-random = 'quint run memleak_props.qnt --init init --step step --invariant {{arg(name="inv")}} --max-steps 100 --max-samples 2000'
+mem-random-M1 = 'mise run mem-random M1'
+mem-random-M2 = 'mise run mem-random M2'
+mem-random-M3 = 'mise run mem-random M3'
+mem-random-M4 = 'mise run mem-random M4'
+mem-random-M5 = 'mise run mem-random M5'
+mem-verify = 'quint verify memleak_props.qnt --init init --step step --invariant {{arg(name="inv")}} --max-steps 20'
+mem-verify-M1 = 'mise run mem-verify M1'
+mem-verify-M2 = 'mise run mem-verify M2'
+mem-verify-M3 = 'mise run mem-verify M3'
+mem-verify-M4 = 'mise run mem-verify M4'
+mem-verify-M5 = 'mise run mem-verify M5'
+mem-verify-all = """
+mise run mem-verify M1 || true
+mise run mem-verify M2 || true
+mise run mem-verify M3 || true
+mise run mem-verify M4 || true
+mise run mem-verify M5 || true
+"""

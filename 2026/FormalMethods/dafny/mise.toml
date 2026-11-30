@@ -1,0 +1,3 @@
+# 🤖 AI生成: Dafny実行環境
+[tools]
+"github:dafny-lang/dafny" = "4.11.0"

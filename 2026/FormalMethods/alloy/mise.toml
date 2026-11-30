@@ -1,0 +1,4 @@
+# 🤖 AI生成: Alloy実行環境(JARはJavaで実行)
+[tools]
+java = "temurin-21"
+"github:AlloyTools/org.alloytools.alloy" = "6.2.0"

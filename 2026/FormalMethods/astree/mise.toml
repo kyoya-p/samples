@@ -1,0 +1,7 @@
+# 🤖 AI生成: Astrée(AbsInt社の商用ツール)はmise非対応。ツール定義なし。
+# 別途インストールしたPATH上のastreeを呼ぶタスクのみ置く想定
+[tools]
+
+[tasks.check-astree]
+description = "astreeがPATH上にあるか確認"
+run = "astree --version"
