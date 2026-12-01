@@ -1,6 +1,5 @@
-# 🤖 AI生成: Lean 4実行環境(Lean本体・lakeをGitHubリリースから導入。elanは使わない)
 [tools]
-coreutils = "latest"
+#coreutils = "latest"
 "github:leanprover/lean4" = "4.36.0"
 
 [tasks.lean-check]
@@ -14,6 +13,10 @@ usage = 'arg "[file]" default="Memleak/Runner.lean" help="実行する .lean フ
 run = 'lake build "{{usage.file}}:deps" && lake env lean --run "{{usage.file}}"'
 
 [tasks]
-# 分割モデル(Memleak/Model, Props, Proof, Runner)の一括検証・ネイティブ高速実行
+# 定理証明による検証 (Proof.lean を含む全モジュールを検証)
 check-memleak = "lake build Memleak"
-run-memleak = "lake exe memleak"
+
+# 有界網羅実行による反例探索 (バグ版のみ / 修正版のみ / 両モデル比較)
+run-memleak-buggy = "lake exe memleak buggy"
+run-memleak-fixed = "lake exe memleak fixed"
+run-memleak       = "lake exe memleak"

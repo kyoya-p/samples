@@ -1,5 +1,5 @@
--- 🤖 AI生成: 検証性質 M1〜M5 (quint/memleak_props.qnt と同じ定義)
-import Memleak.Model
+-- 検証性質 M1〜M5 (quint/memleak_props.qnt と同じ定義)
+import Memleak.Common
 
 namespace Memleak
 
