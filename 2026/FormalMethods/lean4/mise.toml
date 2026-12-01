@@ -1,3 +1,19 @@
-# 🤖 AI生成: Lean 4実行環境(elan経由でtoolchainを管理)
+# 🤖 AI生成: Lean 4実行環境(Lean本体・lakeをGitHubリリースから導入。elanは使わない)
 [tools]
-"github:leanprover/elan" = "4.4.0"
+coreutils = "latest"
+"github:leanprover/lean4" = "4.36.0"
+
+[tasks.lean-check]
+description = "証明・モデルファイルの検証。日常的な形式検証。エラー無ければ、定理の数学的正しさ、型安全と関数の停止性が保証される"
+usage = 'arg "[file]" default="Memleak/Proof.lean" help="検証する .lean ファイル"'
+run = 'lake lean "{{usage.file}}"'
+
+[tasks.lean-run]
+description = "ツールとしての使用。モデル実行。反例を探す場合等"
+usage = 'arg "[file]" default="Memleak/Runner.lean" help="実行する .lean ファイル"'
+run = 'lake build "{{usage.file}}:deps" && lake env lean --run "{{usage.file}}"'
+
+[tasks]
+# 分割モデル(Memleak/Model, Props, Proof, Runner)の一括検証・ネイティブ高速実行
+check-memleak = "lake build Memleak"
+run-memleak = "lake exe memleak"

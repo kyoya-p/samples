@@ -1,6 +1,18 @@
 // 🤖 AI: getDisplayMedia(画面+システム音)を MediaRecorder で録画し、1 秒ごとにファイルへ逐次書き込む。
 // 保存先は初回に選んだフォルダ。フォルダのハンドルを IndexedDB に記憶し、2 回目以降はダイアログなしで保存する。
 // 逐次書き込み(File System Access API)により、途中でタブを閉じても、それまでの分は残る。
+if (location.search.includes("compact=1")) {
+  document.body.classList.add("compact");
+  // 🤖 AI: コンパクトポップアップはコンテンツ全体が収まるようウィンドウ高さを自動調整
+  const fitPopup = () => {
+    if (window.top !== window) return;
+    const chromeH = window.outerHeight - window.innerHeight;
+    const targetH = Math.min(screen.availHeight - 40, Math.ceil(document.querySelector("main").getBoundingClientRect().height) + chromeH);
+    if (Math.abs(window.outerHeight - targetH) > 2) window.resizeTo(window.outerWidth, targetH);
+  };
+  new ResizeObserver(fitPopup).observe(document.querySelector("main"));
+  window.addEventListener("load", fitPopup);
+}
 const $ = (id) => document.getElementById(id);
 const logEl = $("log");
 const log = (m) => { logEl.textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`; logEl.scrollTop = logEl.scrollHeight; }; // 🤖 AI: 最新行へスクロール
@@ -31,7 +43,7 @@ async function showDir() {
 
 // 保存フォルダを選んで記憶する
 async function pickDir() {
-  const dir = await window.showDirectoryPicker({ id: "chrome-recorder", mode: "readwrite", startIn: "downloads" });
+  const dir = await window.showDirectoryPicker({ id: "chrome-recorder", mode: "readwrite", startIn: "documents" });
   await saveDir({ dir });
   await showDir();
   log(`保存フォルダ: ${dir.name}`);
@@ -86,20 +98,24 @@ function renderSources() {
       el("span", "badge", s.stream.getAudioTracks().length ? "音声あり" : "音声なし"));
     const x = el("button", "ghost", "×");
     x.title = "削除 (共有を終了)";
-    x.disabled = !!composite || !!s.temp;
+    x.disabled = !!session || !!s.temp;
     x.onclick = () => removeSource(s);
     li.appendChild(x);
     ul.appendChild(li);
   }
 }
 
-function removeSource(s) {
+async function removeSource(s) {
+  const wasArmed = armed && !session;
+  if (wasArmed) disarm();
   detachMeter(s);
   s.stream.getTracks().forEach((t) => t.stop());
   const i = sources.indexOf(s);
   if (i >= 0) sources.splice(i, 1);
   renderSources();
   refreshPreview();
+  if (wasArmed && $("autoStart").checked && sources.length) await arm();
+  else if (wasArmed && !sources.length) $("autoStart").checked = false;
 }
 
 // 🤖 AI: 音声レベル表示 (2026-11-11)。画面ごとの横棒メーターと、全画面を合わせた直近 30 秒の推移グラフ。
@@ -115,7 +131,7 @@ let soundLv = (() => {
   return (SOUND_DB + 60) / 60;
 })();
 let hasSound = false, runAbove = 0, runBelow = 0;
-let mctx, master, masterBuf, history = new Array(LEVEL_N).fill(0), states = new Array(LEVEL_N).fill(false), meterTimer;
+let mctx, master, masterBuf, history = new Array(LEVEL_N).fill(0), states = new Array(LEVEL_N).fill(false), recStates = new Array(LEVEL_N).fill(false), meterTimer;
 // 🤖 AI: 画面の変化量 (2026-11-12 ユーザー指示: 音量の棒グラフに重ねて折れ線で % 表示)。
 // 録画対象の映像 (合成 canvas、1 画面録画なら #preview) を 96x54 に縮小し、250ms ごとに前回と比べて「変化した画素の割合」(%) を出す。
 // 画素の変化 = RGB の差の合計が 48 超 (1 チャンネル平均 16/255)。マウスポインタ・時計・動画の再生も変化に数える。
@@ -125,7 +141,7 @@ const sampleCv = document.createElement("canvas"); sampleCv.width = CHANGE_W; sa
 const sampleG = sampleCv.getContext("2d", { willReadFrequently: true });
 let prevPx = null, change = 0, sampleTick = 0;
 // 🤖 AI: 画面の「動きあり」判定 (g3): 変化量が changeLv 以上を 1 秒 (4 サンプル) 続けると「動きあり」、未満を 30 秒 (120 サンプル) 続けると「動きなし」。
-// 自動開始・自動終了は「音声または動き」で判定する。グラフの縦軸は小さな変化を見やすくするため平方根スケール (表示値は実際の %)。
+// 自動開始・自動停止は「音声または動き」で判定する。グラフの縦軸は小さな変化を見やすくするため平方根スケール (表示値は実際の %)。
 const MOTION_ON = 4, MOTION_OFF = 120;
 let changeLv = (() => { // 動き判定のしきい値 (変化した画素の割合)。数値入力で変更・記憶
   try { const v = Number(localStorage.getItem("chrome-recorder.changeLv")); if (v > 0 && v <= 1) return v; } catch {}
@@ -182,6 +198,7 @@ function attachMeter(s) {
     const src = mctx.createMediaStreamSource(new MediaStream(tracks)), an = mctx.createAnalyser();
     an.fftSize = 1024;
     src.connect(an); src.connect(master);
+    if (s.playback) src.connect(mctx.destination);
     s.meter = { src, an, buf: new Float32Array(an.fftSize) };
   }
   drawLevel();
@@ -190,7 +207,7 @@ function detachMeter(s) {
   if (s.meter) { s.meter.src.disconnect(); s.meter = null; }
   if ([...sources, ...(tempSrc ? [tempSrc] : [])].some((x) => x !== s)) return;
   clearInterval(meterTimer); meterTimer = null; master = null;
-  history.fill(0); states.fill(false); chHist.fill(0); mStates.fill(false); prevPx = null; change = 0;
+  history.fill(0); states.fill(false); recStates.fill(false); chHist.fill(0); mStates.fill(false); prevPx = null; change = 0;
   hasMotion = false; mAbove = mBelow = 0;
   hasSound = false; runAbove = runBelow = 0; $("levelPanel").hidden = true;
 }
@@ -214,6 +231,7 @@ function tickMeter() {
   if (!hasSound && runAbove >= ON_TICKS) hasSound = true;
   else if (hasSound && runBelow >= OFF_TICKS) hasSound = false;
   history.push(lv); history.shift(); states.push(hasSound); states.shift();
+  recStates.push(!!session && !session.stopping); recStates.shift();
   if (armed && !session && pre && (hasSound || hasMotion)) beginArmed(true);
   if (session) session.quiet = (lv >= soundLv || change >= changeLv) ? 0 : (session.quiet || 0) + 1; // 録画開始 (またはファイル切替) 以降の連続の無音・静止
   if (session && $("autoStop").checked && !session.stopping && session.quiet >= OFF_TICKS) requestStop(true); // 無音・静止 30 秒で保存 (自動開始が ON なら待機へ)
@@ -223,8 +241,20 @@ function drawLevel() {
   const c = $("level"), g = c.getContext("2d"), cs = getComputedStyle(document.documentElement);
   const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio;
   g.clearRect(0, 0, w, h);
+  const bw = w / LEVEL_N;
+  // 🤖 AI: 録画中の時間帯をグラフ上にオレンジ帯で表示 (直近 30 秒のタイムライン)
+  g.fillStyle = "rgba(249, 115, 22, 0.22)";
+  recStates.forEach((on, i) => { if (on) g.fillRect(i * bw, 0, Math.ceil(bw), h); });
+  g.fillStyle = "#f97316";
+  const bh = 2 * devicePixelRatio;
+  recStates.forEach((on, i) => {
+    if (!on) return;
+    const x = i * bw, cw = Math.ceil(bw);
+    g.fillRect(x, 0, cw, bh);
+    g.fillRect(x, h - bh, cw, bh);
+  });
   g.strokeStyle = cs.getPropertyValue("--line"); g.lineWidth = 1;
-  const bw = w / LEVEL_N, ty = h * (1 - soundLv), th = 3 * devicePixelRatio; // ty: しきい値の y 座標
+  const ty = h * (1 - soundLv), th = 3 * devicePixelRatio; // ty: しきい値の y 座標
   g.fillStyle = cs.getPropertyValue("--audio"); // 「音あり」判定中は、しきい値の線に重ねて太線にする
   states.forEach((on, i) => { if (on) g.fillRect(i * bw, ty - th / 2, Math.ceil(bw), th); });
   // 🤖 AI: しきい値 (破線から細い実線へ変更。ドラッグでレベル変更可)
@@ -311,8 +341,8 @@ function audioHint(surface) {
 // 🤖 AI: 共有中のストリームを一覧に登録 (画面の追加時、および 1 画面録画の停止後に共有を維持するとき)
 let sourceSeq = 0;
 let tempSrc; // 🤖 AI: 画面を追加せずに録画した 1 画面録画のストリーム。録画中だけ一覧・音声レベルの対象にする
-function registerSource(stream) {
-  const s = { name: `screen${++sourceSeq}`, stream };
+function registerSource(stream, opts = {}) {
+  const s = { name: `screen${++sourceSeq}`, stream, playback: !!opts.playback };
   sources.push(s);
   attachMeter(s);
   stream.getTracks().forEach((t) => t.addEventListener("ended", () => {
@@ -323,14 +353,34 @@ function registerSource(stream) {
   return s;
 }
 
+// 🤖 AI: ポップアップ起動時に渡された tabCapture streamId があればデフォルトの録画対象として自動追加
+(async () => {
+  const streamId = new URLSearchParams(location.search).get("streamId");
+  if (!streamId) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } },
+      video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } },
+    });
+    const s = registerSource(stream, { playback: true });
+    log(`デフォルト画面を追加: ${s.name} (video=${stream.getVideoTracks().length} audio=${stream.getAudioTracks().length})`);
+  } catch (e) {
+    log(`デフォルト画面の取得に失敗: ${e.name}: ${e.message}`);
+  }
+})();
+
 const addSource = (kind, get) => async () => {
   try {
     const stream = await get();
+    // 🤖 AI: 自動開始の待機中に画面追加されたら、一度待機を解除して再構築する
+    const wasArmed = armed && !session;
+    if (wasArmed) disarm();
     const s = registerSource(stream);
     const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface; // monitor / window / browser
     log(`ソース追加: ${s.name} (${surface}) video=${stream.getVideoTracks().length} audio=${stream.getAudioTracks().length}`);
     // 🤖 AI: 音声が付かなかった場合は追加の時点で知らせる
     if (withAudio() && !stream.getAudioTracks().length) log(`警告: ${s.name} は音声なし。${audioHint(surface)}`);
+    if (wasArmed && $("autoStart").checked) await arm();
   } catch (e) {
     log(`エラー: ${e.name}: ${e.message}`);
   }
@@ -474,12 +524,12 @@ function rotatePre() {
 async function arm() {
   if (armed || session) return;
   if (!sources.length) { log("自動録画: 画面を追加してください"); $("autoStart").checked = false; return; }
-  armed = true; $("addScreen").disabled = true;
+  armed = true;
   armTime = Date.now();
   try {
     stream = await buildComposite();
   } catch (e) {
-    log(`エラー: ${e.name}: ${e.message}`); armed = false; $("addScreen").disabled = false; $("autoStart").checked = false; return;
+    log(`エラー: ${e.name}: ${e.message}`); armed = false; $("autoStart").checked = false; return;
   }
   renderSources();
   startPre(); preTimer = setInterval(rotatePre, 1000);
@@ -526,7 +576,7 @@ $("autoStart").onchange = () => ($("autoStart").checked ? arm() : disarm());
 let session; // 録画中のみ { dir, busy, stopping }
 
 function setRecordingUI(on) {
-  $("fps").disabled = $("rotate").disabled = on;
+  $("fps").disabled = $("rotate").disabled = $("addScreen").disabled = on;
   $("stop").disabled = !on;
   $("start").disabled = false;
   $("start").title = on ? "ここまでを保存し、新しいファイルで録画を続ける" : "録画開始";
@@ -552,7 +602,7 @@ function afterStart(dir) {
   setRecordingUI(true);
   setStatus(true);
   renderSources();
-  if (rotateMs()) log(`自動分割: ${$("rotate").value} 分ごと`);
+  if (rotateMs()) log(`分割: ${$("rotate").value} 分ごと`);
   scheduleRotate();
 }
 
@@ -690,7 +740,7 @@ async function requestStop(rearm = false) {
   armed = false; $("addScreen").disabled = false;
   setRecordingUI(false);
   setStatus(false);
-  if (rearm && $("autoStart").checked) arm(); // 無音で自動終了した場合は待機へ戻る
+  if (rearm && $("autoStart").checked) arm(); // 無音で自動停止した場合は待機へ戻る
   else if ($("autoStart").checked) { $("autoStart").checked = false; log("自動録画: 解除 (手動で停止したため)"); }
 }
 $("stop").onclick = () => requestStop(); // 引数 (MouseEvent) を rearm と取り違えないよう明示

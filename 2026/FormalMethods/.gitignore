@@ -1,2 +1,4 @@
 # Apalache(quint verify)の出力
 _apalache-out/
+# Lean 4(lake)のビルド出力
+.lake/
