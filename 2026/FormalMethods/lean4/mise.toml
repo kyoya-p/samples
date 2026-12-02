@@ -1,24 +1,24 @@
-# 🤖 AI生成: Lean 4実行環境(Lean本体・lakeをGitHubリリースから導入。elanは使わない)
+# 🤖 AI生成: Lean 4実行環境(Lean本体をGitHubリリースから導入。elan / lake は使わない)
 [tools]
 coreutils = "latest"
 "github:leanprover/lean4" = "4.36.0"
 
-[tasks.lean-check]
-description = "証明・モデルファイルの検証。日常的な形式検証。エラー無ければ、定理の数学的正しさ、型安全と関数の停止性が保証される"
-usage = 'arg "[file]" default="Memleak/Proof.lean" help="検証する .lean ファイル"'
-run = 'lake lean "{{usage.file}}"'
+[tasks.check-stdlib]
+description = "汎用リスト補題ライブラリ(StdLib.lean)の単体検証を実行"
+run = 'lean StdLib.lean'
 
-[tasks.lean-run]
-description = "ツールとしての使用。モデル実行。反例を探す場合等"
-usage = 'arg "[file]" default="Memleak/Runner.lean" help="実行する .lean ファイル"'
-run = 'lake build "{{usage.file}}:deps" && lake env lean --run "{{usage.file}}"'
+[tasks.check-memleak-buggy]
+description = "バグ版モデル(ModelBuggy)を cat 連結して定理証明を実行 (バグにより検証エラーになることを確認)"
+run = 'cat StdLib.lean Common.lean ModelBuggy.lean Props.lean Proof.lean | lean --stdin'
 
-[tasks.check-memleak]
-description = "Proof.lean の先頭 import を引数モデル(Fixed | Buggy)に差し替え、lean --stdin で定理証明を実行"
-usage = 'arg "[model]" default="Fixed" help="検証対象モデル (Fixed | Buggy)"'
-run = 'lake build Memleak.Props Memleak.Model{{usage.model | capitalize}} && (printf "import Memleak.Model{{usage.model | capitalize}}\nimport Memleak.Props\nopen Memleak Memleak.{{usage.model | capitalize}}\n" && tail -n +4 Memleak/Proof.lean) | lake env lean --stdin'
+[tasks.check-memleak-fixed]
+description = "修正版モデル(ModelFixed)を cat 連結して定理証明を実行 (合格することを確認)"
+run = 'cat StdLib.lean Common.lean ModelFixed.lean Props.lean Proof.lean | lean --stdin'
 
-[tasks.run-memleak]
-description = "有界網羅実行による反例探索 (引数: Buggy | Fixed | 省略時は両方比較)"
-usage = 'arg "[model]" default="all" help="実行対象モデル (Buggy | Fixed | all)"'
-run = "lake exe memleak {{usage.model}}"
+[tasks.run-memleak-buggy]
+description = "バグ版モデル(ModelBuggy)の有界網羅検査を実行して反例を検出"
+run = 'cat StdLib.lean Common.lean ModelBuggy.lean Props.lean Runner.lean | lean --stdin'
+
+[tasks.run-memleak-fixed]
+description = "修正版モデル(ModelFixed)の有界網羅検査を実行"
+run = 'cat StdLib.lean Common.lean ModelFixed.lean Props.lean Runner.lean | lean --stdin'
