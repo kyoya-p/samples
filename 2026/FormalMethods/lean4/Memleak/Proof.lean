@@ -1,21 +1,15 @@
--- 定理証明: バグ版(ModelBuggy)での反例存在確認と、修正版(ModelFixed)の全ステップ帰納法証明
-import Memleak.ModelBuggy
 import Memleak.ModelFixed
 import Memleak.Props
+open Memleak Memleak.Fixed
+-- ↑ 先頭3行は mise タスク (lean --stdin) 実行時に引数モデル (Fixed / Buggy) へ動的差し替え可能
 
-open Memleak
+-- ===== 1. 具体例による検証 (decide) =====
+namespace Memleak.Verify
 
--- ===== 1. バグ版モデル: 4種類目のキー要求(追い出し発生)で M1・M5 が破綻する =====
-theorem buggy_violates_M1 : ∃ ks, M1 (Buggy.run ks) = false := ⟨[1, 2, 3, 4], by decide⟩
-theorem buggy_violates_M5 : ∃ ks, M5 (Buggy.run ks) = false := ⟨[1, 2, 3, 4], by decide⟩
+example : M1 (run [1, 2, 3, 4]) = true := by decide
+example : M5 (run [1, 2, 3, 4]) = true := by decide
 
--- 同じ要求列でも修正版モデルは M1・M5 を満たす
-example : M1 (Fixed.run [1, 2, 3, 4]) = true := by decide
-example : M5 (Fixed.run [1, 2, 3, 4]) = true := by decide
-
--- ===== 2. 修正版モデル: 帰納法により到達可能な全状態(無限ステップ)で M1〜M5 を証明 =====
-namespace Memleak.Fixed
-
+-- ===== 2. 帰納法による全到達状態(無限ステップ)での証明 =====
 def reach (t : List Entry) : List Nat := t.flatMap (fun e => [e.ent, e.ptr])
 
 theorem reachable_eq (s : State) : reachable s = reach s.table := rfl
@@ -134,7 +128,7 @@ theorem filter_ne_perm (H rest : List Nat) (p : Nat)
     simpa using this
   rwa [h2] at h1
 
--- ミス(満杯=3件): 先頭に追加し、末尾 c の構造体と値を両方freeする(修正版)
+-- ミス(満杯=3件): 先頭に追加し、末尾 c の構造体と値を両方freeする
 theorem inv_evict (s : State) (h : Inv s) (a b c : Entry) (req : Nat)
     (htab : s.table = [a, b, c]) (hnone : ∀ x ∈ s.table, x.key ≠ req) :
     let s1 := { s with heap := s.heap ++ [s.nid] ++ [s.nid + 1],
@@ -221,7 +215,7 @@ theorem inv_evict (s : State) (h : Inv s) (a b c : Entry) (req : Nat)
     have hm2 : c.ptr ∈ s.heap := hheap.mem_iff.mpr (by simp)
     simp [hd, hm1, hm2, hcne.symm]
 
--- 1ステップで不変条件が保たれる(修正版)
+-- 1ステップで不変条件が保たれる
 theorem inv_step (s : State) (h : Inv s) (k : Nat) : Inv (request s k) := by
   unfold request alloc
   dsimp only
@@ -280,7 +274,7 @@ theorem count_key (t : List Entry) (hnd : (t.map Entry.key).Nodup) (e : Entry) (
     · have hne : a.key ≠ e.key := fun h => ha ⟨e, het, h.symm⟩
       simp [hne, ih hnd' het]
 
--- 到達可能な状態の定義(修正版)
+-- 到達可能な状態の定義
 inductive Reach : State → Prop
   | init : Reach init
   | step (s : State) (k : Nat) : Reach s → Reach (request s k)
@@ -290,26 +284,26 @@ theorem reach_inv {s : State} (h : Reach s) : Inv s := by
   | init => exact inv_init
   | step s k _ ih => exact inv_step s ih k
 
--- 修正版は、到達可能な全ての状態でM1〜M5を満たす(要求列の長さに上限なし)
-theorem fixed_M1 {s : State} (h : Reach s) : M1 s = true := by
+-- 到達可能な全ての状態でM1〜M5を満たす(要求列の長さに上限なし)
+theorem holds_M1 {s : State} (h : Reach s) : M1 s = true := by
   obtain ⟨_, _, hheap, _⟩ := reach_inv h
   simp only [M1, reachable_eq, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
   exact ⟨fun b hb => hheap.mem_iff.mp hb, fun b hb => hheap.mem_iff.mpr hb⟩
 
-theorem fixed_M2 {s : State} (h : Reach s) : M2 s = true := by
+theorem holds_M2 {s : State} (h : Reach s) : M2 s = true := by
   obtain ⟨hlen, hkeys, _⟩ := reach_inv h
   simp only [M2, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq]
   exact ⟨hlen, fun e he => count_key s.table hkeys e he⟩
 
-theorem fixed_M3 {s : State} (h : Reach s) : M3 s = true := by
+theorem holds_M3 {s : State} (h : Reach s) : M3 s = true := by
   obtain ⟨_, _, _, _, _, _, hd, _⟩ := reach_inv h
   simp [M3, hd]
 
-theorem fixed_M4 {s : State} (h : Reach s) : M4 s = true := by
+theorem holds_M4 {s : State} (h : Reach s) : M4 s = true := by
   obtain ⟨_, _, _, _, _, _, _, hu⟩ := reach_inv h
   simp [M4, hu]
 
-theorem fixed_M5 {s : State} (h : Reach s) : M5 s = true := by
+theorem holds_M5 {s : State} (h : Reach s) : M5 s = true := by
   obtain ⟨hlen, _, hheap, _⟩ := reach_inv h
   have := hheap.length_eq
   rw [reach_length] at this
@@ -317,4 +311,4 @@ theorem fixed_M5 {s : State} (h : Reach s) : M5 s = true := by
   simp [CACHE_MAX] at hlen ⊢
   omega
 
-end Memleak.Fixed
+end Memleak.Verify

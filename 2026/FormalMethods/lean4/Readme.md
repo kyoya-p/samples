@@ -62,10 +62,8 @@ flowchart BT
 
 | タスク | 実行コマンド | 用途・ユースケース |
 | :--- | :--- | :--- |
-| **`check-memleak`** | `mise run check-memleak` | `Proof.lean` を含む全モジュールの型検査・定理証明を一括検証 |
-| **`run-memleak-buggy`** | `mise run run-memleak-buggy` | バグ版モデルの有界網羅検査を実行し、反例を出力 |
-| **`run-memleak-fixed`** | `mise run run-memleak-fixed` | 修正版モデルの有界網羅検査を実行 |
-| **`run-memleak`** | `mise run run-memleak` | バグ版・修正版の両方を連続実行して結果を比較 |
+| **`check-memleak`** | `mise run check-memleak [Fixed\|Buggy]` | `Proof.lean` の先頭 `import` を引数モデルに動的差し替え（`lean --stdin`）して定理証明を実行（省略時 `Fixed`） |
+| **`run-memleak`** | `mise run run-memleak [Buggy\|Fixed]` | 有界網羅検査を実行して反例を探索（省略時はバグ版・修正版の両方を比較実行） |
 | **`lean-check`** | `mise run lean-check [file]` | 任意の `.lean` ファイル（省略時 `Memleak/Proof.lean`）を依存先ごと検証 |
 | **`lean-run`** | `mise run lean-run [file]` | 任意の `.lean` ファイル（省略時 `Memleak/Runner.lean`）の `main` 関数を実行 |
 

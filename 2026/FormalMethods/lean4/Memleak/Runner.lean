@@ -33,11 +33,11 @@ end Memleak
 
 open Memleak
 
--- 引数: "buggy" | "fixed" | 省略時は両方実行 (長さ7以下、キー5種。約97,000通り)
+-- 引数: "Buggy" | "Fixed" | 省略時は両方実行 (大文字小文字不問。長さ7以下、キー5種)
 def main (args : List String) : IO Unit := do
   let keys := [1, 2, 3, 4, 5]
   let depth := 7
-  match args.head? with
+  match args.head?.map String.toLower with
   | some "buggy" => reportModel "バグ版" Buggy.run keys depth
   | some "fixed" => reportModel "修正版" Fixed.run keys depth
   | _ =>

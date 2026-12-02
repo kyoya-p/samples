@@ -1,5 +1,6 @@
+# 🤖 AI生成: Lean 4実行環境(Lean本体・lakeをGitHubリリースから導入。elanは使わない)
 [tools]
-#coreutils = "latest"
+coreutils = "latest"
 "github:leanprover/lean4" = "4.36.0"
 
 [tasks.lean-check]
@@ -12,11 +13,12 @@ description = "ツールとしての使用。モデル実行。反例を探す�
 usage = 'arg "[file]" default="Memleak/Runner.lean" help="実行する .lean ファイル"'
 run = 'lake build "{{usage.file}}:deps" && lake env lean --run "{{usage.file}}"'
 
-[tasks]
-# 定理証明による検証 (Proof.lean を含む全モジュールを検証)
-check-memleak = "lake build Memleak"
+[tasks.check-memleak]
+description = "Proof.lean の先頭 import を引数モデル(Fixed | Buggy)に差し替え、lean --stdin で定理証明を実行"
+usage = 'arg "[model]" default="Fixed" help="検証対象モデル (Fixed | Buggy)"'
+run = 'lake build Memleak.Props Memleak.Model{{usage.model | capitalize}} && (printf "import Memleak.Model{{usage.model | capitalize}}\nimport Memleak.Props\nopen Memleak Memleak.{{usage.model | capitalize}}\n" && tail -n +4 Memleak/Proof.lean) | lake env lean --stdin'
 
-# 有界網羅実行による反例探索 (バグ版のみ / 修正版のみ / 両モデル比較)
-run-memleak-buggy = "lake exe memleak buggy"
-run-memleak-fixed = "lake exe memleak fixed"
-run-memleak       = "lake exe memleak"
+[tasks.run-memleak]
+description = "有界網羅実行による反例探索 (引数: Buggy | Fixed | 省略時は両方比較)"
+usage = 'arg "[model]" default="all" help="実行対象モデル (Buggy | Fixed | all)"'
+run = "lake exe memleak {{usage.model}}"
