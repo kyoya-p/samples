@@ -67,7 +67,7 @@ structure Heap where
   nid    : Nat        := 0     -- 次に確保するブロックID
   freed  : List Nat   := []    -- 解放済みID (検証用)
   dfree  : Bool       := false -- 二重解放フラグ (検証用)
-  uaf    : Bool       := false -- 解放後使用フラグ (検証用)
+  uaf    : Bool       := false -- 解放後使用(Use After Free)フラグ (検証用)
 
 -- H1: 新規ブロックを確保し、更新後のヒープとブロックIDを返す
 def Heap.alloc (h : Heap) : Prod Heap Nat :=

@@ -4,21 +4,9 @@ coreutils = "latest"
 "github:leanprover/lean4" = "4.36.0"
 
 [tasks.check-stdlib]
-description = "汎用リスト補題ライブラリ(StdLib.lean)の単体検証を実行"
+description = "汎用ライブラリ(StdLib.lean)の単体検証を実行"
 run = 'lean StdLib.lean'
 
-[tasks.check-memleak-buggy]
-description = "バグ版モデル(ModelBuggy)を cat 連結して定理証明を実行 (バグにより検証エラーになることを確認)"
-run = 'cat StdLib.lean Common.lean ModelBuggy.lean Props.lean Proof.lean | lean --stdin'
-
-[tasks.check-memleak-fixed]
-description = "修正版モデル(Model)を cat 連結して定理証明を実行 (合格することを確認)"
-run = 'cat StdLib.lean Common.lean Model.lean Props.lean Proof.lean | lean --stdin'
-
-[tasks.run-memleak-buggy]
-description = "バグ版モデル(ModelBuggy)の有界網羅検査を実行して反例を検出"
-run = 'cat StdLib.lean Common.lean ModelBuggy.lean Props.lean Runner.lean | lean --stdin'
-
-[tasks.run-memleak-fixed]
-description = "修正版モデル(Model)の有界網羅検査を実行"
-run = 'cat StdLib.lean Common.lean Model.lean Props.lean Runner.lean | lean --stdin'
+[tasks.check-memleak]
+description = "StdLib/Model/Props/Proof を cat 連結して定理証明を実行 (M1/M3/M4 成立、M2 は反例で不成立を証明)"
+run = 'cat StdLib.lean Model.lean Props.lean Proof.lean | lean --stdin'
