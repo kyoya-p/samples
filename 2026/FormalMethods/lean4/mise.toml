@@ -12,13 +12,13 @@ description = "バグ版モデル(ModelBuggy)を cat 連結して定理証明を
 run = 'cat StdLib.lean Common.lean ModelBuggy.lean Props.lean Proof.lean | lean --stdin'
 
 [tasks.check-memleak-fixed]
-description = "修正版モデル(ModelFixed)を cat 連結して定理証明を実行 (合格することを確認)"
-run = 'cat StdLib.lean Common.lean ModelFixed.lean Props.lean Proof.lean | lean --stdin'
+description = "修正版モデル(Model)を cat 連結して定理証明を実行 (合格することを確認)"
+run = 'cat StdLib.lean Common.lean Model.lean Props.lean Proof.lean | lean --stdin'
 
 [tasks.run-memleak-buggy]
 description = "バグ版モデル(ModelBuggy)の有界網羅検査を実行して反例を検出"
 run = 'cat StdLib.lean Common.lean ModelBuggy.lean Props.lean Runner.lean | lean --stdin'
 
 [tasks.run-memleak-fixed]
-description = "修正版モデル(ModelFixed)の有界網羅検査を実行"
-run = 'cat StdLib.lean Common.lean ModelFixed.lean Props.lean Runner.lean | lean --stdin'
+description = "修正版モデル(Model)の有界網羅検査を実行"
+run = 'cat StdLib.lean Common.lean Model.lean Props.lean Runner.lean | lean --stdin'

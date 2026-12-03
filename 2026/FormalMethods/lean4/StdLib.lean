@@ -3,60 +3,62 @@
 -- ===== 1. 汎用リスト補題 =====
 
 -- キーが一意なリストで要素 e を先頭へ移動した結果は、元のリストの並べ替え(Perm)になる
-theorem move_front {α β : Type} [BEq β] [LawfulBEq β]
-    (key : α → β) (t : List α) (e : α) (req : β)
-    (hnd : (t.map key).Nodup) (he : e ∈ t) (hk : key e = req) :
+theorem move_front {A B : Type} [BEq B] [LawfulBEq B]
+    (key : A -> B) (t : List A) (e : A) (req : B)
+    (hnd : (t.map key).Nodup) (he : Membership.mem t e) (hk : key e = req) :
     t.Perm (e :: t.filter (fun x => key x != req)) := by
   induction t with
   | nil => simp at he
   | cons a t ih =>
     simp only [List.map_cons, List.nodup_cons, List.mem_map] at hnd
-    obtain ⟨ha, hnd'⟩ := hnd
+    have ha := hnd.1
+    have hnd' := hnd.2
     rcases List.mem_cons.mp he with rfl | het
-    · have : t.filter (fun x => key x != req) = t := by
+    { have : t.filter (fun x => key x != req) = t := by
         apply List.filter_eq_self.mpr
         intro x hx
-        have hne : key x ≠ key e := fun h => ha ⟨x, hx, h⟩
+        have hne : Ne (key x) (key e) := fun h => ha (Exists.intro x (And.intro hx h))
         simpa [hk] using hne
-      simp [hk, this]
-    · have hne : key a ≠ req := fun h => ha ⟨e, het, h.trans hk.symm |>.symm⟩
+      simp [hk, this] }
+    { have hne : Ne (key a) req := fun h => ha (Exists.intro e (And.intro het (h.trans hk.symm).symm))
       have hf : (a :: t).filter (fun x => key x != req) = a :: t.filter (fun x => key x != req) := by
         simp [hne]
       rw [hf]
-      exact (List.Perm.cons a (ih hnd' het)).trans (List.Perm.swap e a _)
+      exact (List.Perm.cons a (ih hnd' het)).trans (List.Perm.swap e a _) }
 
 -- H が p :: rest の並べ替えで p ∉ rest なら、p を除いた結果は rest の並べ替えになる
-theorem filter_ne_perm {α : Type} [BEq α] [LawfulBEq α]
-    (H rest : List α) (p : α)
-    (hH : H.Perm (p :: rest)) (hp : p ∉ rest) :
+theorem filter_ne_perm {A : Type} [BEq A] [LawfulBEq A]
+    (H rest : List A) (p : A)
+    (hH : H.Perm (p :: rest)) (hp : Not (Membership.mem rest p)) :
     (H.filter (fun x => x != p)).Perm rest := by
   have h1 := hH.filter (fun x => x != p)
   have h2 : (p :: rest).filter (fun x => x != p) = rest := by
     rw [List.filter_cons_of_neg (by simp)]
     apply List.filter_eq_self.mpr
     intro x hx
-    have hne : x ≠ p := fun h => hp (h ▸ hx)
+    have hne : Ne x p := fun h => hp (Eq.subst h hx)
     simp [hne]
   rwa [h2] at h1
 
 -- キーが一意なリストで、ある要素のキーに一致する要素数はちょうど 1 になる
-theorem count_key {α β : Type} [BEq β] [LawfulBEq β]
-    (key : α → β) (t : List α) (hnd : (t.map key).Nodup) (e : α) (he : e ∈ t) :
+theorem count_key {A B : Type} [BEq B] [LawfulBEq B]
+    (key : A -> B) (t : List A) (hnd : (t.map key).Nodup) (e : A) (he : Membership.mem t e) :
     (t.filter (fun x => key x == key e)).length = 1 := by
   induction t with
   | nil => simp at he
   | cons a t ih =>
     simp only [List.map_cons, List.nodup_cons, List.mem_map] at hnd
-    obtain ⟨ha, hnd'⟩ := hnd
+    have ha := hnd.1
+    have hnd' := hnd.2
     rcases List.mem_cons.mp he with rfl | het
-    · have : t.filter (fun x => key x == key e) = [] := by
+    { have : t.filter (fun x => key x == key e) = [] := by
         apply List.filter_eq_nil_iff.mpr
         intro x hx
-        have hne : key x ≠ key e := fun h => ha ⟨x, hx, h⟩
+        have hne : Ne (key x) (key e) := fun h => ha (Exists.intro x (And.intro hx h))
         simp [hne]
-      simp [this]
-    · have hne : key a ≠ key e := fun h => ha ⟨e, het, h.symm⟩
-      simp [hne, ih hnd' het]
+      simp [this] }
+    { have hne : Ne (key a) (key e) := fun h => ha (Exists.intro e (And.intro het h.symm))
+      simp [hne, ih hnd' het] }
 
 -- ===== 2. OSヒープ機構 (H1: alloc / H2: free / 参照時UAF記録) =====
 
@@ -68,7 +70,7 @@ structure Heap where
   uaf    : Bool       := false -- 解放後使用フラグ (検証用)
 
 -- H1: 新規ブロックを確保し、更新後のヒープとブロックIDを返す
-def Heap.alloc (h : Heap) : Heap × Nat :=
+def Heap.alloc (h : Heap) : Prod Heap Nat :=
   ({ h with blocks := h.blocks ++ [h.nid], nid := h.nid + 1 }, h.nid)
 
 -- H2: 指定ブロック p を解放し、二重解放があれば記録する
@@ -98,7 +100,7 @@ example :
   let (h, p) := ({} : Heap).alloc
   let h := h.use p
   let h := h.free p
-  h.blocks = [] ∧ h.dfree = false ∧ h.uaf = false := by decide
+  h.blocks = [] /\ h.dfree = false /\ h.uaf = false := by decide
 
 example :
   let (h, p) := ({} : Heap).alloc
