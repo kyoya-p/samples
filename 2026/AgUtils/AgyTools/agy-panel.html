@@ -56,16 +56,6 @@ svg text{paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:
 <div class="grid">
   <div class="card">
     <h2 class="ch">
-      <span>残量推移/5h<span class="rem-badge" id="rem-5h"></span></span>
-      <span class="rt">
-        <b class="now" id="now-5h"></b><span class="range"><select id="range-5h" aria-label="5時間枠の表示範囲"></select></span>
-      </span>
-    </h2>
-    <div id="usage-chart-5h"></div>
-    <div class="mlg" id="legend-5h"></div>
-  </div>
-  <div class="card">
-    <h2 class="ch">
       <span>残量推移/7d<span class="rem-badge" id="rem-7d"></span></span>
       <span class="rt">
         <b class="now" id="now-7d"></b><span class="range"><select id="range-7d" aria-label="週次の表示範囲"></select></span>
@@ -73,6 +63,16 @@ svg text{paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:
     </h2>
     <div id="usage-chart-7d"></div>
     <div class="mlg" id="legend-7d"></div>
+  </div>
+  <div class="card">
+    <h2 class="ch">
+      <span>残量推移/5h<span class="rem-badge" id="rem-5h"></span></span>
+      <span class="rt">
+        <b class="now" id="now-5h"></b><span class="range"><select id="range-5h" aria-label="5時間枠の表示範囲"></select></span>
+      </span>
+    </h2>
+    <div id="usage-chart-5h"></div>
+    <div class="mlg" id="legend-5h"></div>
   </div>
   <div class="card">
     <h2 class="ch">
@@ -211,15 +211,30 @@ function usageChart() {
       return pl + pendingLine + dots + pulse;
     }).join('');
 
-    const recentBaseLabel = c.isWeek ? '1日前基準' : '1時間前基準';
+    // 週次グラフは表示期間が3d(72h)以下なら1時間前基準、それより長ければ1日前基準
+    const shortView = c.isWeek && (t1 - t0) <= 72 * 3600000;
+    const recentBaseLabel = c.isWeek && !shortView ? '1日前基準' : '1時間前基準';
+    // 🤖 週次・表示期間3d以下: 現在時刻の1時間前(now-1h)の値（前後サンプルの線形補間、枠開始=0%）を起点に、最新値までのペースで外挿する
+    const at1h = (p, key) => {
+      const tb = now - 3600000;
+      if (!p || !(p.ts > tb)) return null;
+      const pts = S.map((sm, i) => ({ t: sampleTs[i], v: usedOf(sm, key) })).filter(q => q.v !== null && q.v !== undefined && q.t >= p.start && q.t <= p.ts);
+      let a = { t: p.start, v: 0 }, b = null;
+      for (const q of pts) { if (q.t <= tb) a = q; else { b = q; break; } }
+      if (!b) return null;
+      const v0 = a.v + (b.v - a.v) * (tb - a.t) / (b.t - a.t);
+      const rr = (p.pct - v0) / (p.ts - tb);
+      return { ts0: tb, pct0: Math.round(v0 * 10) / 10, t100: rr > 0 ? Math.round(p.ts + (100 - p.pct) / rr) : null };
+    };
+    const recentOf = (p, key) => p && (shortView ? at1h(p, key) : p.h1);
     const projLines = !showProj ? '' : visibleSeries.map(s => {
       const p = s.p, col = s.col;
       let out = '';
       if (p && p.t100) {
         out += '<line x1="' + x(p.start).toFixed(1) + '" y1="' + yPct(0).toFixed(1) + '" x2="' + x(p.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="5 4"><title>' + s.shortLabel + ' 残量0%到達予測・枠開始基準（推定） ' + fmtT(p.t100) + (p.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
       }
-      if (p && p.h1 && p.h1.t100) {
-        out += '<line x1="' + x(p.h1.ts0).toFixed(1) + '" y1="' + yPct(p.h1.pct0).toFixed(1) + '" x2="' + x(p.h1.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + s.shortLabel + ' 残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(p.h1.t100) + '（基準 ' + fmtT(p.h1.ts0) + ' ' + p.h1.pct0 + '%）' + (p.h1.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
+      if (p && recentOf(p, s.key) && recentOf(p, s.key).t100) {
+        out += '<line x1="' + x(recentOf(p, s.key).ts0).toFixed(1) + '" y1="' + yPct(recentOf(p, s.key).pct0).toFixed(1) + '" x2="' + x(recentOf(p, s.key).t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + s.shortLabel + ' 残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(recentOf(p, s.key).t100) + '（基準 ' + fmtT(recentOf(p, s.key).ts0) + ' ' + recentOf(p, s.key).pct0 + '%）' + (recentOf(p, s.key).t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
       }
       return out;
     }).join('');
@@ -227,7 +242,7 @@ function usageChart() {
     const hitMarkers = !showProj ? '' : visibleSeries.map(s => {
       const p = s.p, col = s.col;
       if (!p) return '';
-      return [[p.t100, '枠開始基準', 0], [p.h1 && p.h1.t100, recentBaseLabel, 1]].map(([t, nm, i]) => {
+      return [[p.t100, '枠開始基準', 0], [recentOf(p, s.key) && recentOf(p, s.key).t100, recentBaseLabel, 1]].map(([t, nm, i]) => {
         if (!t || t > t1) return '';
         const cx = x(t), cy = yPct(100), r = 5;
         const isRight = cx > W / 2;
@@ -244,7 +259,7 @@ function usageChart() {
       const p = s.rp;
       if (!p || !p.reset || p.reset > t1) return '';
       const rx = x(p.reset), isRight = rx > W / 2;
-      const yText = PT + 12 + idx * 16;
+      const yText = PT + 12 + idx * 16 - (c.isWeek ? 16 : 0); // 週次は1行分上へ
       return '<line x1="' + rx.toFixed(1) + '" x2="' + rx.toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + s.col + '" stroke-width="1" stroke-dasharray="3 2"><title>' + s.label + ' 更新 ' + fmtT(p.reset) + '</title></line>' +
         '<text x="' + (rx + (isRight ? -4 : 4)).toFixed(1) + '" y="' + yText + '" font-size="15" text-anchor="' + (isRight ? 'end' : 'start') + '" fill="' + s.col + '">' + s.shortLabel + '更新 ' + fmtT(p.reset) + '</text>';
     }).join('');

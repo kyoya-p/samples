@@ -1,6 +1,0 @@
-[tasks]
-start-claude-usage = { description = "ClaudeCodeTools の使用量サンプリング・HTMLパネル生成・ブラウザ表示", run = [
-    "node usage_sample.js",
-    "node usage_panel.js",
-    "node ../open-panel.mjs claude-panel.html"
-], dir = "{{config_root}}" }

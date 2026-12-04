@@ -6,9 +6,9 @@ Google Antigravity (`agy`) の使用率（5時間枠・週次、および別枠�
 
 | ファイル              | 役割                                                                                                    |
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `usage_hook.js`       | Stop フックから呼ぶ入口。`{"decision":""}` を返しつつ `usage_sample.js` を実行し、追記があればパネルを再生成 |
+| `usage_hook.js`       | Stop フックから呼ぶ入口。`{"decision":""}` を返しつつ `usage_sample.js` を実行し、追記があれば `usage_data.js` を更新 |
 | `usage_sample.js`     | `agy -p "/usage"` の残量（使用率換算）と、セッションログのモデル別トークン使用量を `usage_samples.jsonl` に1行追記 |
-| `usage_panel.js`      | `usage_samples.jsonl` とセッションログから `agy-panel.html` および `usage_data.js` を生成 |
+| `usage_panel.js`      | `usage_samples.jsonl` とセッションログから `usage_data.js` を生成（HTML は動的生成しない） |
 | `agy-panel.html`      | HTML パネル本体（git管理下。`usage_data.js` を読み込み表示）                               |
 | `~/.gemini/usage/usage_samples.jsonl` | 採取データログ（1行 = 1採取）。hook 生成物(`usage_hook.log`、`.usage_hook.lock`)も同ディレクトリ（git外） |
 
@@ -19,13 +19,13 @@ Google Antigravity (`agy`) の使用率（5時間枠・週次、および別枠�
 - 前回記録から10分以上経過
 - いずれかの枠の残量が前回より増加（リセット＝使用率が減少）
 
-`node usage_sample.js` を手動で実行した場合は毎回追記する。
+`usage_sample.js` と `usage_panel.js` は hook（`usage_hook.js`）が設定する `USAGE_GATE` がない場合、即終了する（直接実行不可）。
 
 ### 枠情報の継続（欠損補完）
 
 `agy -p "/usage"` の出力に一時的に特定の枠（例: 使用していないモデルや別枠の `Gemini 4 Argon` など）の情報が含まれない場合、直近のサンプルで記録された最新値を自動的に引き継いで保存します。
 これにより、データ取得のタイミングによってモデル枠が欠落してもグラフが途切れず、連続した推移を維持できます。
-また、HTML パネル生成時（`usage_panel.js`）にも過去サンプルの欠損値に対して同様の前方補完（forward-fill）が適用されます。
+また、`usage_data.js` 生成時（`usage_panel.js`）にも過去サンプルの欠損値に対して同様の前方補完（forward-fill）が適用されます。
 
 ## 採取データの形式
 
@@ -104,4 +104,4 @@ usage_sample.js を直接登録しないこと（agy -p が Stop を再発火し
 ## 注意
 
 - Stop のたびに `agy -p "/usage"` が1回走る
-- 変更は `usage_panel.js` に入れ、`node usage_panel.js` で再生成する
+- HTML（`agy-panel.html`）は静的ファイルとして直接編集する。`usage_panel.js` は `usage_data.js` のみ書き出し、HTML は動的生成しない

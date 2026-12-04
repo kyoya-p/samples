@@ -1,0 +1,4 @@
+[tasks]
+start-claude-usage = { description = "ClaudeCodeTools のHTMLパネル表示のみ（採取・生成は hook 経由）", run = [
+    "node ../../open-panel.mjs claude-panel.html"
+], dir = "{{config_root}}" }

@@ -6,6 +6,8 @@
 // Claude and GPT models	Weekly Limit Remaining	100%	2026-10-23T01:01:13Z
 // Claude and GPT models	Five Hour Limit Remaining	100%	2026-10-16T06:01:13Z
 // Gemini 4 Argon	Gemini 4 Argon Weekly Limit	95%	2026-10-23T00:56:44Z
+// 🤖 hook (usage_hook.js) 経由以外の直接実行は即停止
+if (!process.env.USAGE_GATE) process.exit(0);
 const fs = require('fs'), path = require('path'), os = require('os');
 const { execSync } = require('child_process');
 

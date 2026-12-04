@@ -20,7 +20,15 @@ if (extraPaths.length) {
   process.env.PATH = extraPaths.join(path.delimiter) + path.delimiter + (process.env.PATH || '');
 }
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+// 🤖 AI変更: ツール(AgUtils)の場所は相対パス推定をやめ、install.js が書いた host.config.json の toolsRoot（絶対パス）から読む
+const CONFIG_PATH = path.join(__dirname, 'host.config.json');
+let REPO_ROOT;
+try {
+  REPO_ROOT = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')).toolsRoot;
+} catch (e) {
+  console.error(`host.config.json を読めません(${CONFIG_PATH}): ${e.message}。install.js --tools-root <AgUtils の絶対パス> を実行してください`);
+}
+if (!REPO_ROOT) { console.error('toolsRoot が未設定です'); process.exit(1); }
 const PROVIDERS = {
   claude: {
     sampleScript: path.join(REPO_ROOT, 'ClaudeCodeTools', 'usage_sample.js'),

@@ -1,8 +1,8 @@
 ---
 name: agy-tools
 description: >-
-  Google Antigravity (agy) および T3 Code (antigravity-acp) の使用率（5時間枠・週次、および Gemini 4 Argon 週次）採取やトークン集計、HTML パネル生成ツールの運用・保守手順。
-  AgyTools の更新、パネル再生成、手動サンプリング、フック・モデル解決の確認を行う際に使用する。
+  Google Antigravity (agy) および T3 Code (antigravity-acp) の使用率（5時間枠・週次、および Gemini 4 Argon 週次）採取やトークン集計、HTML パネル運用ツールの運用・保守手順。
+  AgyTools の更新、データ更新、サンプリング、フック・モデル解決の確認を行う際に使用する。
 ---
 
 # AgyTools 運用スキル
@@ -10,21 +10,21 @@ description: >-
 Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況（5時間枠・週次・別枠の Gemini 4 Argon 週次・モデル×Effort 別トークン）を追跡・可視化するツールの運用・保守ガイド。
 
 ## ディレクトリ構成
-- リポジトリ: `AgyTools`
-- [usage_hook.js](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/usage_hook.js): Stop フック入口（`{"decision":""}` の標準出力、10分間隔／リセット時のみ追記判定、追記時のみパネル再生成、`process.exit(0)` による確実な終了、mise shim `node.exe` 自動検出）
-- [usage_sample.js](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/usage_sample.js): `agy -p "/usage"` の結果および各 `brain` ログを集計し追記（欠損枠は直近の既知値を自動継承）
-- [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/usage_panel.js): 集計データを HTML パネル (`agy-panel.html`) と自動更新用データ (`usage_data.js`) にレンダリング（3パネル構成、全系列トグル表示、欠損値 forward-fill、過去サンプルの `unknown` 再解決）
-- [agy-panel.html](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/agy-panel.html): 生成される HTML パネル（git管理下）
-- [usage_data.js](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/usage_data.js): ブラウザ再読込なしの 30 秒自動更新用データ (`window.__USAGE = ...`)（.gitignore 対象）
+- リポジトリ: `2026/AgUtils/AgyTools`（`AgUtils` 配下。旧 `2026/AgyTools` から移動）
+- [usage_hook.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_hook.js): Stop フック入口（`{"decision":""}` の標準出力、10分間隔／リセット時のみ追記判定、追記時のみ `usage_data.js` 更新、`process.exit(0)` による確実な終了、mise shim `node.exe` 自動検出）
+- [usage_sample.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_sample.js): `agy -p "/usage"` の結果および各 `brain` ログを集計し追記（欠損枠は直近の既知値を自動継承）
+- [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_panel.js): 集計データを自動更新用データ (`usage_data.js`) に書き出す（HTML は書き出さない）（3パネル構成、全系列トグル表示、欠損値 forward-fill、過去サンプルの `unknown` 再解決）
+- [agy-panel.html](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/agy-panel.html): HTML パネル（静的ファイル・git管理下。直接編集する。動的生成しない）
+- [usage_data.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_data.js): ブラウザ再読込なしの 30 秒自動更新用データ (`window.__USAGE = ...`)（.gitignore 対象）
 - 採取データ・ログ配置先（`~/.gemini/usage/`・git管理外）:
   - `usage_samples.jsonl`: 採取データ（1行 = 1サンプリング）
   - `.usage_hook.lock`: 同時実行防止ロック（5分以上前の古いロックは無視）
   - `usage_hook.log`: フック実行エラーログ
-- [README.md](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/README.md): 仕様・フック設定手順
-- [LOG.md](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/LOG.md): 作業履歴・更新ログ
-- [TASK.md](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/TASK.md): タスク状況・今後の課題
+- [README.md](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/README.md): 仕様・フック設定手順
 
 ## パネル仕様（3パネル構成）
+- **カード配置順**（上から）: 週次（7d）→ 5時間枠（5h）→ 使用量。
+- **週次リセットラベル**: 週次グラフでは更新ラベルを一行分（16px）上へ配置し、到達予測ラベルと重ならないようにする。
 1. **5時間枠 残量／使用率（%）**
    - 系列: `Gemini Models`（デフォルト表示）、`Claude & GPT`（デフォルト非表示）
    - 残り時間バッジ（`#rem-5h`）と現在残量（`#now-5h`: `100% /5h`、20%未満で橙・10%未満で赤）をカードヘッダーに配置
@@ -33,14 +33,14 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 2. **週次 残量／使用率（%）**
    - 系列: `Gemini 4 Argon`（デフォルト表示）、`Gemini Models`（デフォルト表示）、`Claude & GPT`（デフォルト非表示）
    - 残り時間バッジ（`#rem-7d`）と現在残量（`#now-7d`: 表示中系列の最小残量 `% /7d`）をカードヘッダーに配置
-   - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1日前（24時間前）基準**（点線 `1 3`）
+   - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1日前（24時間前）基準**（点線 `1 3`。表示期間が3d(72h)以下の間は**1時間前基準**に切替。1時間前基準は HTML 側 `at1h` で計算し、起点は「現在時刻の1時間前（now-1h）の値（前後サンプルの線形補間、枠開始=0%）」。最新サンプルが1時間より古い場合は描かない）
    - 凡例クリックで各系列の表示／非表示をトグル可能（`localStorage` に保存、`#now-7d` も表示中の系列に連動）
 3. **使用量（トークン）**
    - 積み上げ棒グラフ（「モデル別」「Effort別」「モデル×Effort別」の軸切替 + 「/時」「/日」「/ログ」モード + 時間範囲選択）
    - 凡例は表示期間内の合計トークンを表示（ツールチップに平均レート併記）、各項目クリックで表示／非表示をトグル可能
 - **自動更新**: 画面アクティブ時（`visibilityState === 'visible'`、ドラッグ中でないとき）に 30 秒間隔で `usage_data.js?t=...` を `<script>` 読み込みし、`render()` で再描画（`file://` でもページリロード不要・スクロールや選択状態を維持、非アクティブ復帰時にも経過していれば即時更新）。起動時にも 1 回読み込む。
 - **データの持ち方**: HTML にデータを埋め込まない。`let D = {};` のまま `usage_data.js`（`window.__USAGE = ...`）から読む。`usage_data.js` が無い場合は値が `-` になる。
-- **HTML の書き出し**: `writePanel` は毎回 `agy-panel.html` を書き出す（以前は HTML が無い時だけ書き出していたため、古い埋め込みデータが残る原因になった）。手動で HTML を直さず、`usage_panel.js` を編集して再生成する。
+- **HTML の書き出し禁止**: `usage_panel.js` は HTML を書き出さない（`renderHtml` / `forceHtml` は廃止）。データは `usage_data.js` のみ。
 
 ## ログ収集元とモデル・Effort 解決 (`getBrainDirs` / `loadT3ModelResolver`)
 `usage_sample.js` と `usage_panel.js` の双方が同じ解決ロジックを持つ（変更時は両方を同期すること）。
@@ -55,10 +55,10 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
      - `orchestration_v2_projection_threads`（run が見つからない場合のフォールバック）
    - SQLite に一致が無い場合は、プロンプト内の `<runtime_info>` 文（`through the Antigravity harness, as <slug>.` / `HARNESS_MODEL_RE`）やサブエージェント親スレッド（`parentOf[cid]`）をたどって解決する。
 3. **既存キャッシュ行の自動修復（`usage_panel.js`）**:
-   - `usage_samples.jsonl` 内の既存 `byModel` に `unknown`（モデルまたは `effort.unknown`）が残っている行も、パネル再生成時に最新の `rows` から `from < ts <= to` で再計算して上書き表示する（過去の `unknown` を残さない）。
+   - `usage_samples.jsonl` 内の既存 `byModel` に `unknown`（モデルまたは `effort.unknown`）が残っている行も、`usage_data.js` 生成時に最新の `rows` から `from < ts <= to` で再計算して上書き表示する（過去の `unknown` を残さない）。
 
 ## 表示仕様（チャート共通）
-- **編集先**: `agy-panel.html` / `usage_data.js` は生成物。修正は [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/AgyTools/usage_panel.js) に行い、`node usage_panel.js`（または `writePanel(buildData(), true)`）で再生成する。
+- **編集先**: `agy-panel.html` は静的ソース。直接編集する（動的生成しない）。`usage_data.js` のみ生成物で、`usage_panel.js` が hook 経由で書き出す（直接実行不可）。
 - **配色**: ライトのみ（ダーク定義なし）。色は `:root` のトークン（`--s1`〜、週次系は `--wk`）を使い、直書きしない。
 - **グラフ内フォントサイズ**: SVG グラフ内の `<text>` 要素（軸目盛・現在時刻・更新時刻・予測到達時刻）は視認性のため `font-size="15"`（従来の `10` の 1.5 倍）で統一する。
 - **表示範囲**: 幅は選択値（`5h` なら 5 時間）に固定。現在時刻を x 軸の 30〜70% に収めつつ、次の更新時刻を右端に寄せる。更新時刻が無い／未採取の枠は現在 = 50%。
@@ -70,7 +70,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 - **リセット済み枠・未使用枠**: 更新時刻を過ぎて未採取の枠は、背景帯・予測線・100% 到達マーカーを描かず、バッジは `更新済・未採取`。使用が発生していない（使用率 `0%`／残量 `100%` のままの）枠は、API のリセット時刻が現在時刻に合わせてスライドするだけで実セッションが存在しないため、過去枠・現在枠ともに背景ハイライト帯を描画しない。
 - **残り時間**: 1 時間未満は分（`33m`）や少数時間表示に対応。
 - **mise タスク**（`2026/mise.agents.toml` および `AgyTools/mise.toml`）:
-  - `mise run agy-panel` = 再生成 + ブラウザ起動、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
+  - `mise run agy-panel` = ブラウザ起動のみ、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
   - `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）または `mise t3code-hook` / `mise agy-hook` = `~/.gemini/config/hooks.json` および T3 Code プロファイル（`~/.t3/userdata/providers/antigravity/*/config/hooks.json`）の両方に `Stop` フックを一括登録。
   <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
   - 🤖 hook タスク（`enable-hook` / `agy-hook` / `claude-hook` / `t3code-hook`）は `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。AgyTools 内からも同じ定義で実行される（`AgyTools/mise.toml` に hook タスクを置かない）。
@@ -80,7 +80,12 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 
 ## 枠情報の継続・欠損補完
 - `agy -p "/usage"` の出力に特定モデル（例: 未使用モデルや別枠の `Gemini 4 Argon` 等）が含まれない場合、直近の過去サンプルから最後に記録された既知値（`lastKnownLimits`）を自動的に引き継いで保存する。
-- パネル生成（`usage_panel.js`）時も、過去サンプルの欠損値に対して前方補完（forward-fill）を適用し、折れ線グラフの途切れを防止する。
+- `usage_data.js` 生成（`usage_panel.js`）時も、過去サンプルの欠損値に対して前方補完（forward-fill）を適用し、折れ線グラフの途切れを防止する。
+
+## 実行制限（重要）
+- `usage_sample.js` と `usage_panel.js` は先頭で `if (!process.env.USAGE_GATE) process.exit(0);` により、hook（`usage_hook.js`、`USAGE_GATE=1` を設定）経由以外の直接実行を即停止する。手動実行・mise タスクからの実行は不可。
+- `usage_panel.js` を `require` する側（例: `ChromeExt/ChromeUsagePanel/host/host.js`）は `USAGE_GATE` 未設定だと呼び出し元プロセスごと終了する点に注意（要確認）。
+- HTML（`agy-panel.html`）は静的ファイル。変更は直接編集し、動的生成しない。
 
 ## 基本操作
 
@@ -91,22 +96,16 @@ mise enable-hook
 （または T3 Code 用のみなら `mise t3code-hook`）
 🤖 `enable-hook` は Agy + Claude 両方。Agy のみなら `mise agy-hook`。
 
-### 2. 手動での使用率サンプリング
-```powershell
-node AgyTools/usage_sample.js
-```
-※ `USAGE_GATE` 環境変数を付けない直接実行では、インターバルに関係なく常に `~/.gemini/usage/usage_samples.jsonl` へ追記されます。
+### 2. 使用率サンプリング
+直接実行不可。`USAGE_GATE` がない `usage_sample.js` は即終了する。hook（`usage_hook.js`）経由でのみ `~/.gemini/usage/usage_samples.jsonl` へ追記される。
 
-### 3. HTML パネル・データの手動再生成
-```powershell
-node usage_panel.js
-```
-（`agy-panel.html` と `usage_data.js` を両方書き出す。`AgyTools/mise.toml` の `start-agy-usage` は `usage_sample.js` → `usage_panel.js` → パネル表示の順に実行する）
+### 3. データ（usage_data.js）の更新
+直接実行不可（`USAGE_GATE` がない `usage_panel.js` は即終了）。hook 経由で、採取が追記された時のみ `usage_data.js` を書き出す。HTML は静的ファイルのため再生成不要（変更時は `agy-panel.html` を直接編集）。`mise.toml` の `start-agy-usage` はパネル表示のみ。
 - 表示の検証は headless Chrome（`--virtual-time-budget` で仮想時間を進める）で行う。`file:///` は Windows 形式の絶対パスで指定する。検証は scratchpad の一時コピーで行い、リポジトリ内の HTML を書き換えない。
 
 ### 4. フックの動作確認・排他制御
 ```powershell
-'{}' | node AgyTools/usage_hook.js
+'{}' | node AgUtils/AgyTools/usage_hook.js
 ```
 - **発火対象・排他制御の仕様**:
   - `~/.gemini/config/hooks.json`（CLI 用）および `~/.t3/userdata/providers/antigravity/<profile>/config/hooks.json`（T3 Code 用）の両方に登録することで、CLI でも T3 Code でもターン完了時に自動発火する。

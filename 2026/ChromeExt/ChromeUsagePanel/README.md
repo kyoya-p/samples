@@ -23,6 +23,7 @@ ChromeExt/ChromeUsagePanel/
     ├── host.js             # stdin/stdout 4バイト長プレフィックス JSON プロトコル
     ├── host.cmd            # mise Node (node:sqlite) 起動ラッパー
     ├── install.js          # 両拡張機能 ID を許可するホストマニフェスト生成 & Chrome / Edge 登録
+    ├── host.config.json    # 🤖 install.js が生成（toolsRoot: AgUtils の絶対パス）
     └── com.kyoya.usage_panel.json
 ```
 
@@ -31,9 +32,10 @@ ChromeExt/ChromeUsagePanel/
 ### 1. Native Messaging Host を登録する（初回のみ）
 
 ```powershell
-node C:\Users\kyoya\projs\samples\2026\ChromeExt\ChromeUsagePanel\host\install.js
+node C:\Users\kyoya\projs\samples\2026\ChromeExt\ChromeUsagePanel\host\install.js --tools-root C:\Users\kyoya\projs\samples\2026\AgUtils
 ```
 
+* 🤖 `--tools-root`（または環境変数 `USAGE_TOOLS_ROOT`）に、`ClaudeCodeTools` / `AgyTools` を含むフォルダ（`AgUtils`）の絶対パスを指定する。`host/host.config.json` の `toolsRoot` に保存され、`host.js` はこれを読む（`..` による相対推定はしない）。未設定時は `host.js` が起動直後に終了する。`2026` で `mise usage-ext-install` でも可。
 * `host/com.kyoya.usage_panel.json` を生成し、Claude 版・Agy 版両方の拡張機能 ID を `allowed_origins` に登録したうえで Chrome / Edge の `HKCU\...\NativeMessagingHosts\com.kyoya.usage_panel` に書き込みます。
 * 解除したい場合は `node ChromeExt\ChromeUsagePanel\host\install.js --uninstall` を実行します。
 

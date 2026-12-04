@@ -11,9 +11,23 @@ const HOST_DIR = __dirname;
 const MANIFEST_JSON = path.join(HOST_DIR, `${HOST_NAME}.json`);
 const HOST_CMD = path.join(HOST_DIR, 'host.cmd');
 const EXT_MANIFESTS = [
-  { name: 'claude', path: path.resolve(HOST_DIR, '..', 'claude', 'manifest.json') },
-  { name: 'agy', path: path.resolve(HOST_DIR, '..', 'agy', 'manifest.json') },
+  { name: 'claude', path: path.join(path.dirname(HOST_DIR), 'claude', 'manifest.json') },
+  { name: 'agy', path: path.join(path.dirname(HOST_DIR), 'agy', 'manifest.json') },
 ];
+
+const CONFIG_JSON = path.join(HOST_DIR, 'host.config.json');
+
+// 🤖 AI変更: ツール(AgUtils)の絶対パスを --tools-root または環境変数 USAGE_TOOLS_ROOT で受け取る（相対パス推定はしない）
+function resolveToolsRoot(args) {
+  const i = args.indexOf('--tools-root');
+  const v = (i >= 0 && args[i + 1]) || process.env.USAGE_TOOLS_ROOT;
+  if (!v) throw new Error('--tools-root <AgUtils の絶対パス>（または環境変数 USAGE_TOOLS_ROOT）が必要です');
+  const root = path.resolve(v);
+  for (const t of ['ClaudeCodeTools', 'AgyTools']) {
+    if (!fs.existsSync(path.join(root, t))) throw new Error(`${path.join(root, t)} が存在しません`);
+  }
+  return root;
+}
 
 const REG_KEYS = [
   `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`,
@@ -39,6 +53,10 @@ function main() {
     }
     return;
   }
+
+  const toolsRoot = resolveToolsRoot(args);
+  fs.writeFileSync(CONFIG_JSON, JSON.stringify({ toolsRoot }, null, 2) + '\n', 'utf8');
+  console.log('Written host config:', CONFIG_JSON, '(toolsRoot=' + toolsRoot + ')');
 
   const origins = [];
   for (const item of EXT_MANIFESTS) {

@@ -1,8 +1,8 @@
 ---
 name: claude-code-tools
 description: >-
-  Claude Code の使用率（5時間枠・週次）採取やトークン集計、HTML パネル生成ツールの運用・保守手順。
-  ClaudeCodeTools の更新、パネル再生成、手動サンプリング、フック設定の確認を行う際に使用する。
+  Claude Code の使用率（5時間枠・週次）採取やトークン集計、HTML パネル運用ツールの運用・保守手順。
+  ClaudeCodeTools の更新、データ更新、サンプリング、フック設定の確認を行う際に使用する。
 ---
 
 # Claude Code Tools 運用スキル
@@ -10,23 +10,25 @@ description: >-
 Claude Code の使用状況（5時間枠・週次・モデル別トークン）を追跡・可視化するツールの運用・保守ガイド。
 
 ## ディレクトリ構成
-- リポジトリ: `ClaudeCodeTools`
-- [usage_hook.js](~/projs/samples/2026/ClaudeCodeTools/usage_hook.js): Stop フック入口（10分間隔／リセット時のみ追記判定、パネル再生成）
-- [usage_sample.js](~/projs/samples/2026/ClaudeCodeTools/usage_sample.js): `claude -p "/usage"` の結果および `~/.claude/projects` ログを集計し追記（欠損枠は直近の既知値を自動継承）
-- [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/ClaudeCodeTools/usage_panel.js): 集計データを HTML パネル (`claude-panel.html`) と自動更新用データ (`usage_data.js`) にレンダリング
-- [claude-panel.html](file:///C:/Users/kyoya/projs/samples/2026/ClaudeCodeTools/claude-panel.html): 生成される HTML パネル（git管理下）
-- [usage_data.js](file:///C:/Users/kyoya/projs/samples/2026/ClaudeCodeTools/usage_data.js): 自動更新用データ（.gitignore 対象）
+- リポジトリ: `2026/AgUtils/ClaudeCodeTools`（`AgUtils` 配下。旧 `2026/ClaudeCodeTools` から移動）
+- [usage_hook.js](~/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_hook.js): Stop フック入口（10分間隔／リセット時のみ追記判定、`usage_data.js` 更新）
+- [usage_sample.js](~/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_sample.js): `claude -p "/usage"` の結果および `~/.claude/projects` ログを集計し追記（欠損枠は直近の既知値を自動継承）
+- [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_panel.js): 集計データを自動更新用データ (`usage_data.js`) に書き出す（HTML は書き出さない）
+- [claude-panel.html](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/claude-panel.html): HTML パネル（静的ファイル・git管理下。直接編集する。動的生成しない）
+- [usage_data.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_data.js): 自動更新用データ（.gitignore 対象）
 - `~/.claude/usage/usage_samples.jsonl`: 採取ログデータ（git管理外）
-- [README.md](file:///C:/Users/kyoya/projs/samples/2026/ClaudeCodeTools/README.md): 仕様・フック設定手順
+- [README.md](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/README.md): 仕様・フック設定手順
 
 ## パネル仕様
+- **カード配置順**（上から）: 週次（7d）→ 5時間枠（5h）→ 使用量。
+- **週次リセットラベル**: 週次グラフでは更新ラベルを一行分（16px）上へ配置し、到達予測ラベルと重ならないようにする。
 1. **5時間枠 残量／使用率（%）**
    - 残り時間バッジ（`#rem-5h`）と現在残量（`#now-5h`: `% /5h`、20%未満で橙・10%未満で赤）をカードヘッダーに配置
    - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1時間前基準**（点線 `1 3`）
    - 表示範囲切替（1h〜30d、`localStorage` に保存）
 2. **週次 残量／使用率（%）**
    - 残り時間バッジ（`#rem-1w`）と現在残量（`#now-1w`: `% /7d`）をカードヘッダーに配置
-   - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1日前（24時間前）基準**（点線 `1 3`）
+   - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1日前（24時間前）基準**（点線 `1 3`。表示期間が3d(72h)以下の間は**1時間前基準**に切替。1時間前基準は HTML 側 `at1h` で計算し、起点は「現在時刻の1時間前（now-1h）の値（前後サンプルの線形補間、枠開始=0%）」。最新サンプルが1時間より古い場合は描かない）
    - ドットなし折れ線グラフ（階段状、`stepPts` 補正）
 3. **使用量（トークン）**
    - 「モデル別」「Effort別」「モデル×Effort別」および「/時」「/日」「/ログ」の切り替え
@@ -35,8 +37,8 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 - **データの持ち方**: HTML にデータを埋め込まない。`let D = {};` のまま `usage_data.js`（`window.__USAGE = ...`）から読む。`usage_data.js` が無い場合は値が `-` になる（古い値は出ない）。
 
 ## 表示仕様（チャート共通）
-- **編集先**: `claude-panel.html` は生成物。修正は `usage_panel.js` のテンプレートに行い、`node usage_panel.js` で再生成する。`claude-panel.html` を直接手編集しないこと（再生成で消える）。
-- **HTML の書き出し**: `writePanel` は毎回 HTML を書き出す（以前は HTML が無い時だけ書き出していたため、古い埋め込みデータが残る原因になった）。
+- **編集先**: `claude-panel.html` は静的ソース。直接編集する（動的生成しない）。`usage_data.js` のみ生成物で、`usage_panel.js` が hook 経由で書き出す（直接実行不可）。
+- **HTML の書き出し禁止**: `usage_panel.js` は HTML を書き出さない（`renderHtml` / `forceHtml` は廃止）。データは `usage_data.js` のみ。
 - **配色**: ライトのみ（ダーク定義なし）。色は `:root` のトークン（週次は `--wk`）を使い、直書きしない。
 - **グラフ内フォントサイズ**: SVG グラフ内の `<text>` 要素（軸目盛・現在時刻・更新時刻・予測到達時刻）は視認性のため `font-size="15"`（従来の `10` の 1.5 倍）で統一する。
 - **表示範囲**: 幅は選択値（`5h` なら 5 時間）に固定。現在時刻を x 軸の 30〜70% に収めつつ、次の更新時刻を右端に寄せる。更新時刻が無い場合は現在 = 50%。
@@ -46,7 +48,7 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 - **リセット済み枠・未使用枠**: 更新時刻を過ぎた枠は、背景帯・予測線・100% 到達マーカーを描かない。また使用が発生していない（使用率 `0%`／残量 `100%` の）枠は、過去枠・現在枠ともに背景ハイライト帯を描画しない。
 - **残り時間**: 1 時間未満は分（`33m`）表示。
 - **mise タスク**（`2026/mise.agents.toml` および `ClaudeCodeTools/mise.toml`）:
-  - `mise run claude-panel` = 再生成 + ブラウザ起動、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
+  - `mise run claude-panel` = ブラウザ起動のみ、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
   <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
   - 🤖 hook タスクは `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。ClaudeCodeTools / AgyTools 内からも同じ定義で実行される（サブディレクトリの `mise.toml` に hook タスクを置かない）。
   - 🤖 `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）= `agy-hook` + `claude-hook`。
@@ -55,7 +57,12 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 
 ## 枠情報の継続・欠損補完
 - `claude -p "/usage"` の出力で一時的に特定の枠情報（5時間枠・週次など）が欠落した場合でも、直近のサンプルで記録された最新値を自動的に引き継いで保存する。
-- パネル生成（`usage_panel.js`）時も、過去サンプルの欠損値に対して前方補完（forward-fill）を適用し、グラフの連続性を保持する。
+- `usage_data.js` 生成（`usage_panel.js`）時も、過去サンプルの欠損値に対して前方補完（forward-fill）を適用し、グラフの連続性を保持する。
+
+## 実行制限（重要）
+- `usage_sample.js` と `usage_panel.js` は先頭で `if (!process.env.USAGE_GATE) process.exit(0);` により、hook（`usage_hook.js`、`USAGE_GATE=1` を設定）経由以外の直接実行を即停止する。手動実行・mise タスクからの実行は不可。
+- `usage_panel.js` を `require` する側（例: `ChromeExt/ChromeUsagePanel/host/host.js`）は `USAGE_GATE` 未設定だと呼び出し元プロセスごと終了する点に注意（要確認）。
+- HTML（`claude-panel.html`）は静的ファイル。変更は直接編集し、動的生成しない。
 
 ## 基本操作
 
@@ -65,17 +72,11 @@ mise enable-hook
 ```
 🤖 Agy・Claude 両方を登録。Claude のみなら `mise claude-hook`（`UserPromptSubmit` + `Stop`）。
 
-### 2. 手動での使用率サンプリング
-```powershell
-node ClaudeCodeTools/usage_sample.js
-```
-※ `USAGE_GATE` 環境変数を付けない直接実行では、インターバルに関係なく常に追記されます。
+### 2. 使用率サンプリング
+直接実行不可。`USAGE_GATE` がない `usage_sample.js` は即終了する。hook（`usage_hook.js`）経由でのみ追記される。
 
-### 3. HTML パネルの再生成
-```powershell
-node usage_panel.js
-```
-（`claude-panel.html` と `usage_data.js` を両方書き出す。`ClaudeCodeTools/mise.toml` の `start-claude-usage` タスクは `usage_sample.js` → `usage_panel.js` → パネル表示の順に実行する）
+### 3. データ（usage_data.js）の更新
+直接実行不可（`USAGE_GATE` がない `usage_panel.js` は即終了）。hook 経由で、採取が追記された時のみ `usage_data.js` を書き出す。HTML は静的ファイルのため再生成不要（変更時は `claude-panel.html` を直接編集）。`mise.toml` の `start-claude-usage` はパネル表示のみ。
 
 ### 3a. 表示の検証（headless Chrome）
 実ブラウザで値を確認する手順。ブラウザの見た目と食い違う場合は、まず HTML と `usage_data.js` の状態を確認する。
@@ -86,7 +87,7 @@ node usage_panel.js
 
 ### 4. フックの動作確認・排他制御
 ```powershell
-node ClaudeCodeTools/usage_hook.js
+node AgUtils/ClaudeCodeTools/usage_hook.js
 ```
 - **排他制御**: `fs.openSync(lock, 'wx')` によるアトミックロック（`.usage_hook.lock`）。複数エージェントが同時に `Stop` しても多重実行されず安全に1プロセスのみが採取を行う（5分以上経過した古いロックは自動解除）。
 - **エラーログ**: `usage_hook.log`
