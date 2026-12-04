@@ -40,8 +40,3 @@ run = '''node -e "const fs=require('fs'),os=require('os'),p=require('path'),f=p.
 alias = ["enable-hooks", "agents-hooks"]
 description = "Antigravity (T3 Code & CLI) および Claude Code の Usage 採取フックを一括登録"
 depends = ["agy-hook", "claude-hook"]
-
-["usage-ext-install"]
-description = "ChromeUsagePanel の Native Messaging Host を Chrome / Edge に登録"
-dir = "ChromeExt/ChromeUsagePanel/host"
-run = "node install.js --tools-root {{config_root}}/AgUtils"

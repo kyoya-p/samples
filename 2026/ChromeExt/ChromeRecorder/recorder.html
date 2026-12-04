@@ -52,6 +52,9 @@
   #level { width: 100%; height: 32px; display: block; cursor: row-resize; touch-action: none; }
   #levelPanel[hidden] { display: none; }
   #levelPanel .th { margin-top: 8px; gap: 20px; }
+  .cur { display: inline-block; min-width: 3.5em; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .cur.a { color: var(--audio); } .cur.v { color: var(--video); }
+  .cur.over { font-weight: 700; }
   #sources .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--muted); }
   /* 録画操作。U+23FA BLACK CIRCLE FOR RECORD / U+23F9 BLACK SQUARE FOR STOP を文字表示 (U+FE0E) で使う */
   .rec-mark { color: var(--rec); }
@@ -63,17 +66,6 @@
   video { width: 100%; max-height: 60vh; object-fit: contain; background: #000; border-radius: var(--radius); display: block; }
   video[hidden] { display: none; }
   #log { margin: 0; white-space: pre-wrap; height: 10em; overflow-y: auto; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--muted); }
-  /* 🤖 AI: タブ内オーバーレイ用の超コンパクト表示 */
-  body.compact { font-size: 12px; line-height: 1.35; overflow-x: hidden; }
-  body.compact main { padding: 6px; gap: 5px; }
-  body.compact .panel { padding: 6px 8px; border-radius: 8px; }
-  body.compact .row { gap: 5px; }
-  body.compact button { padding: 3px 9px; font-size: 11px; }
-  body.compact button.primary, body.compact button.split, body.compact #stop { padding: 4px 10px; }
-  body.compact input[type=number], body.compact select { width: 3.4em; padding: 2px 4px; font-size: 11px; }
-  body.compact #sources { margin-top: 4px; }
-  body.compact video { max-height: 70px; border-radius: 6px; }
-  body.compact #log { height: 2.8em; font-size: 10px; line-height: 1.3; }
 </style>
 </head>
 <body>
@@ -108,12 +100,14 @@
     <span id="status"></span>
   </section>
 
-  <!-- 🤖 AI: 音声レベルの推移 (直近 30 秒、全画面の合計。横線は -30 dB / -10 dB) -->
+  <!-- 🤖 AI: 音量 (緑) と画面の変化量 (青) の推移 (直近 30 秒、全画面の合計)。細い横線は各しきい値 -->
   <section class="panel" id="levelPanel" hidden>
     <canvas id="level"></canvas>
     <div class="row th">
-      <label class="label">音声しきい値 <input id="soundPct" type="number" min="1" max="100" step="1"> %</label>
-      <label class="label">動きしきい値 <input id="changePct" type="number" min="0.1" max="100" step="0.1"> %</label>
+      <!-- 🤖 AI: 現在のレベル (しきい値以上は太字) とカウント (2026-12-04 ユーザー指示) -->
+      <label class="label">音声 <b id="curSound" class="cur a">0%</b> / しきい値 <input id="soundPct" type="number" min="1" max="100" step="1"> %</label>
+      <label class="label">画面の変化 <b id="curChange" class="cur v">0.0%</b> / しきい値 <input id="changePct" type="number" min="0.1" max="100" step="0.1"> %</label>
+      <span id="count" class="label"></span>
     </div>
   </section>
 

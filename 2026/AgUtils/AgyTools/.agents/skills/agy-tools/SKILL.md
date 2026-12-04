@@ -64,7 +64,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 - **表示範囲**: 幅は選択値（`5h` なら 5 時間）に固定。現在時刻を x 軸の 30〜70% に収めつつ、次の更新時刻を右端に寄せる。更新時刻が無い／未採取の枠は現在 = 50%。
 - **折れ線**: 値が下がった点／増加・リセット点で境界を意識し、枠をまたぐ誤補間を引かない。変化点まで水平に進み、変化点で垂直に移動する階段状（`stepPts`）。
   <!-- 🤖 AI追記: 未測定区間の半透明系列色仕様 -->
-  - 最終サンプル点から現在時刻 `now` までのデータ未取得区間は、実績線と分離して元と同じ系列色＋半透明（`stroke-opacity="0.3"`）で描画する（`ClaudeCodeTools/usage_panel.js` および `ChromeExt/ChromeUsagePanel` 側と同期）。
+  - 最終サンプル点から現在時刻 `now` までのデータ未取得区間は、実績線と分離して元と同じ系列色＋半透明（`stroke-opacity="0.3"`）で描画する（`ClaudeCodeTools` 側と同期）。
 - **クリップ**: プロット領域のクリップは全高（`H`）。0% の点・線が軸上で切れないようにする。
 - **ドラッグ横スクロール**: `pointerdown/move/up` で表示幅を保ったまま全体範囲内を移動。`user-select: none` と `selectstart` 抑止で文字選択を防ぐ。`touch-action: pan-y`。現在まで戻すと追従に戻り、範囲メニュー変更で現在に戻る。
 - **リセット済み枠・未使用枠**: 更新時刻を過ぎて未採取の枠は、背景帯・予測線・100% 到達マーカーを描かず、バッジは `更新済・未採取`。使用が発生していない（使用率 `0%`／残量 `100%` のままの）枠は、API のリセット時刻が現在時刻に合わせてスライドするだけで実セッションが存在しないため、過去枠・現在枠ともに背景ハイライト帯を描画しない。
@@ -84,7 +84,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 
 ## 実行制限（重要）
 - `usage_sample.js` と `usage_panel.js` は先頭で `if (!process.env.USAGE_GATE) process.exit(0);` により、hook（`usage_hook.js`、`USAGE_GATE=1` を設定）経由以外の直接実行を即停止する。手動実行・mise タスクからの実行は不可。
-- `usage_panel.js` を `require` する側（例: `ChromeExt/ChromeUsagePanel/host/host.js`）は `USAGE_GATE` 未設定だと呼び出し元プロセスごと終了する点に注意（要確認）。
+- 🤖 Chrome 拡張機能（`ChromeExt/ChromeUsagePanel`）は不要として廃止（2026-12-04）。Usage ツールは拡張機能に依存せず、hook・`usage_data.js`・静的 HTML で完結する。
 - HTML（`agy-panel.html`）は静的ファイル。変更は直接編集し、動的生成しない。
 
 ## 基本操作

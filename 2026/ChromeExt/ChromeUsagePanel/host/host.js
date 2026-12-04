@@ -29,6 +29,9 @@ try {
   console.error(`host.config.json を読めません(${CONFIG_PATH}): ${e.message}。install.js --tools-root <AgUtils の絶対パス> を実行してください`);
 }
 if (!REPO_ROOT) { console.error('toolsRoot が未設定です'); process.exit(1); }
+// 🤖 AI変更: usage_sample.js / usage_panel.js は USAGE_GATE 未設定だと即終了する（hook 限定実行）。
+// Host は hook 相当の経路として常に USAGE_GATE=1（10分ゲート付き）で扱う。require 時に Host ごと終了しないよう先に設定する
+process.env.USAGE_GATE = '1';
 const PROVIDERS = {
   claude: {
     sampleScript: path.join(REPO_ROOT, 'ClaudeCodeTools', 'usage_sample.js'),
@@ -104,7 +107,8 @@ function loadProviderData(providerKey) {
   return { panelMod, fullData: panelMod.buildData() };
 }
 
-async function runSample(providerKey, force) {
+// 🤖 AI変更: force（ゲート解除の手動採取）は廃止。引数は互換のため受けるが無視する
+async function runSample(providerKey, _force) {
   const cfg = PROVIDERS[providerKey];
   if (!cfg) throw new Error(`Unknown provider: ${providerKey}`);
   fs.mkdirSync(cfg.dataDir, { recursive: true });
@@ -132,11 +136,7 @@ async function runSample(providerKey, force) {
       USAGE_SAMPLING: '1',
       AGY_USAGE_SAMPLING: '1',
     };
-    if (force) {
-      delete env.USAGE_GATE;
-    } else {
-      env.USAGE_GATE = '1';
-    }
+    env.USAGE_GATE = '1'; // 常に10分ゲート付き
 
     const before = fileSize(cfg.samplesPath);
     const { stdout, stderr } = await execFileAsync(process.execPath, [cfg.sampleScript], {

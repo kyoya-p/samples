@@ -18,8 +18,8 @@
 
 | 項目             | 要件                                                                                                                                                                                                                                                                                        | 確認状況                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| ブラウザ         | Chromium 系 (Google Chrome / Microsoft Edge) 105 以上 (下記 API のうち最も新しい`systemAudio` に合わせる)。Firefox / Safari は `showSaveFilePicker` 非対応のため不可                                                                                                                        | Edge で確認済み。Chrome は未確認                                  |
-| 使用 API         | `systemAudio` オプション: Chrome 105 (デスクトップ)<br>File System Access API (`showDirectoryPicker`、ハンドルの IndexedDB 保存): 個別の最低バージョンは未確認 (同 API の `showSaveFilePicker` は Chrome / Edge 86)<br>Manifest V3: Chrome 88<br>`MediaRecorder` (WebM VP9/Opus): Chrome 49 | 各バージョンは Web の公開情報 (下記「参照」)。Edge で動作確認済み |
+| ブラウザ         | Chromium 系 (Google Chrome / Microsoft Edge) 105 以上 (下記 API のうち最も新しい`systemAudio` に合わせる)。Firefox / Safari は `showDirectoryPicker` (File System Access API) 非対応のため不可                                                                                                                       | Edge で確認済み。Chrome は未確認                                  |
+| 使用 API         | `systemAudio` オプション: Chrome 105 (デスクトップ)<br>File System Access API (`showDirectoryPicker`、ハンドルの IndexedDB 保存): Chrome / Edge 86<br>Manifest V3: Chrome 88<br>`MediaRecorder` (WebM VP9/Opus): Chrome 49<br>🤖 2026-12-01 書き直し版で追加 (2026-12-04 確認): `MediaStreamTrackProcessor` / `MediaStreamTrackGenerator`: Chrome 94 (実験的機能)。`MediaRecorder` の `videoKeyFrameIntervalDuration`: W3C 仕様にあり、Chrome の対応バージョンは未確認。`VideoFrame` (WebCodecs)・`chrome.tabCapture.getMediaStreamId`: 最低バージョン未確認| 各バージョンは Web の公開情報 (下記「参照」)。Edge で動作確認済み |
 | OS               | Windows / ChromeOS: 「画面全体」の共有でシステム音を取得可 (第三者情報)<br>macOS: Chrome 141 以上かつ macOS 14.2 以上で可とする第三者情報あり (公式情報は見つからず)<br>Linux: 情報なし                                                                                                     | Windows 11 で確認済み。その他の OS は未確認                       |
 | 音声出力デバイス | システム音が再生される出力デバイスがあること                                                                                                                                                                                                                                                | RDP の「リモート オーディオ」で確認済み                           |
 | 保存先           | 書き込み可能なローカルフォルダ                                                                                                                                                                                                                                                              | —                                                                |
@@ -68,9 +68,10 @@
 
 ## 自動録画・グラフ
 
-- 自動開始: 画面を追加してから ON にする。待機中も録画を続け、直前 10 秒分 (2 秒単位) を残す。音または画面の動きを検知すると、その分をファイルの先頭にして録画を始める
+- 自動開始: 画面を追加してから ON にする。待機中も録画を続け、直前 10 秒分 (2 秒単位) を残す。音または画面の動きを検知すると、その分をファイルの先頭にして録画を始める (ファイルは変化が起きた時点の約 10 秒前から)。🤖 判定は待機を始めた時点でリセットし、待機中に新たに 1 秒続いた音・動きで開始する。待機前から音・動きが続いている場合は 1 秒後に開始し、ファイルは待機を始めた時点から
 - 自動終了 (初期値 ON): 無音かつ静止が 30 秒続いたら保存して停止。🤖 自動で停止したときは自動開始を ON にして待機に戻る (手動で録画を始めた場合も)。■ で手動停止すると自動開始は OFF
-- 判定: 音量が「音声しきい値」(初期 25% = -45 dBFS) 以上を 1 秒続けると「音あり」、30 秒未満なら「音なし」。画面の変化量 (250ms 前から変化した画素の割合) が「動きしきい値」(初期 2%) 以上を 1 秒続けると「動きあり」
+- 判定: 🤖 (2026-12-04 変更) 音量が「音声しきい値」(初期 25% = -45 dBFS) 以上、または画面の変化量 (250ms 前から変化した画素の割合) が「動きしきい値」(初期 2%) 以上になった時点からカウントを始め、どちらかが超えている状態が合わせて 1 秒続くと自動開始 (例: 音 0.6 秒 → 続けて画面の動き 0.4 秒でも開始)。両方とも下回るとカウントは 0 に戻る
+- レベル表示: グラフの下に現在の音量 (緑) と画面の変化量 (青) を % で表示 (しきい値以上は太字)。右に状態: 待機中は「開始まで 0.6 / 1 秒 (音声から)」(きっかけ = 先に超えた方)、録画中 (自動停止 ON) は「無音・静止 n / 30 秒で停止」
 - グラフ (直近 30 秒): 緑 = 音量、青 = 画面の変化量 (縦軸は平方根)、細い横線 = しきい値 (判定中は太線、音声はドラッグで調整)、薄いオレンジの背景 = 録画中。各画面の行にも音量 (緑) と変化量 (青) の棒
 - 自動分割: fps の右に分で指定 (0 = なし、小数可)
 - タブの表示: 録画中は「REC mm:ss | Chrome Rec」とファビコンの赤丸、待機中は「待機中 | …」、保存中は「保存中… | …」
@@ -80,6 +81,9 @@
 
 - [Privacy-preserving screen sharing controls (Chrome for Developers)](https://developer.chrome.com/docs/web-platform/screen-sharing-controls): `systemAudio` は Chrome 105 (デスクトップ)
 - [How to save a file (web.dev)](https://web.dev/articles/files/save-a-file) / [showSaveFilePicker() (MDN)](https://developer.mozilla.org/docs/Web/API/Window/showSaveFilePicker): Chrome / Edge 86、Firefox / Safari 非対応、secure context が必要
+- 🤖 [Window: showDirectoryPicker() (MDN)](https://developer.mozilla.org/docs/Web/API/Window/showDirectoryPicker) / [How to open a directory (web.dev)](https://web.dev/articles/files/open-a-directory): Chrome / Edge 86、Firefox / Safari 非対応 (2026-12-04 確認)
+- 🤖 [Insertable streams for MediaStreamTrack (Chrome for Developers)](https://developer.chrome.com/docs/capabilities/web-apis/mediastreamtrack-insertable-media-processing) / [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Insertable_Streams_for_MediaStreamTrack_API): Chrome 94、実験的・Baseline 外 (2026-12-04 確認)
+- 🤖 [MediaStream Recording (W3C)](https://w3c.github.io/mediacapture-record/MediaRecorder.html) / [Intent-to-Ship: MediaRecorder keyframe configurability (blink-dev)](https://groups.google.com/a/chromium.org/g/blink-dev/c/2ydi1kTIlp0/m/5VlmcX7eBQAJ): `videoKeyFrameIntervalDuration` (2026-12-04 確認)
 - [Migrate to Manifest V3 (Chrome for Developers)](https://developer.chrome.com/docs/extensions/develop/migrate): Manifest V3 は Chrome 88 から
 - [MediaRecorder (Chrome for Developers blog)](https://developer.chrome.com/blog/mediarecorder): Chrome 49 以上
 - [Screen recording with system sounds in Chrome (addpipe)](https://blog.addpipe.com/screen-recording-with-system-sounds-in-chrome.md): Windows / ChromeOS は Chrome 74 以上で画面全体の共有時にシステム音 (第三者)

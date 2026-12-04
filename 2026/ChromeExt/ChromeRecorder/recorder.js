@@ -276,7 +276,7 @@ class Recording {
   constructor(stream, keepMs) {
     this.cut = new WebmCutter(); this.cut.keepMs = keepMs;
     const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x));
-    this.mr = new MediaRecorder(stream, { mimeType: mime, videoKeyFrameIntervalDuration: KEY_MS }); // キーフレーム間隔は Chromium の拡張オプション
+    this.mr = new MediaRecorder(stream, { mimeType: mime, videoKeyFrameIntervalDuration: KEY_MS }); // 🤖 AI: videoKeyFrameIntervalDuration は W3C MediaStream Recording 仕様のオプション (Firefox / WebKit は未実装)
     this.chain = Promise.resolve(); this.file = null;
     this.mr.ondataavailable = (e) => {
       if (!e.data.size) return;
@@ -374,7 +374,7 @@ async function beginRecording(auto) {
   sess = { auto, armTime: auto ? armTime : null, t0: Date.now(), pending: true, splitting: false, quiet: 0, file: null };
   setState("recording");
   recHist.fill(true, Math.max(0, LEVEL_N - Math.round(span / LEVEL_MS))); // グラフのハイライトはバッファの先頭から
-  log(`${auto ? (hasSound ? "音声検知" : "画面の動き検知") : "録画開始"}${span ? `: 先頭 ${(span / 1000).toFixed(1)} 秒分のバッファから` : ""} (${rec.mime})`);
+  log(`${auto ? `${actCause}検知` : "録画開始"}${span ? `: 先頭 ${(span / 1000).toFixed(1)} 秒分のバッファから` : ""} (${rec.mime})`);
   const dir = await folder(clicked());
   if (dir) await attachFile(dir);
   else await askSave();
@@ -413,13 +413,18 @@ async function split() {
 async function stopRecording(rearm) {
   if (state !== "recording") return;
   setState("stopping"); log("停止: 保存中…");
-  if (sess.pending) { const dir = await folder(clicked()); if (dir) await attachFile(dir); }
-  const r = rec; rec = null;
-  await r.stop();
-  if (sess.file) await sess.file.close();
-  else { const parts = r.bufferParts(); if (parts.length) downloadBlob(parts, `${baseName()}.webm`); else log("録画データがありません"); }
-  sess = null;
-  setState("idle");
+  // 🤖 AI: 2026-12-04 途中で例外が出ても「保存中」のまま残らないよう、finally で idle に戻す (例外は run() がログに出す)
+  const r = rec;
+  try {
+    if (sess.pending) { const dir = await folder(clicked()); if (dir) await attachFile(dir); }
+    rec = null;
+    await r.stop();
+    if (sess.file) await sess.file.close();
+    else { const parts = r.bufferParts(); if (parts.length) downloadBlob(parts, `${baseName()}.webm`); else log("録画データがありません"); }
+  } finally {
+    r.discard(); rec = null; sess = null; // 失敗時も MediaRecorder を止める (停止済みなら何もしない)
+    setState("idle");
+  }
   await rebuildMixer(); // 録画中に削除した画面を反映
   // 🤖 AI: 2026-12-03 ユーザー指示「自動停止なら自動開始を ON、手動停止なら OFF」
   if (rearm) { if (!$("autoStart").checked) { $("autoStart").checked = true; log("自動録画: ON (自動停止したため)"); } await arm(); } // 無音で自動終了 → 待機へ
@@ -451,6 +456,10 @@ async function arm() {
   if (!liveSources().length) { log("自動録画: 画面を追加してください"); $("autoStart").checked = false; return; }
   await ensureMixer();
   rec = new Recording(mixer.stream, PRE_MS); armTime = Date.now();
+  // 🤖 AI: 2026-12-04 ユーザー指示「自動開始は実際に変化が発生した時点からのキューを含めて録画」。
+  // 判定を待機開始時にリセットし、待機中に新たに 1 秒続いた音・動きだけで開始する
+  // (以前は音が止まって 30 秒以内だと「音あり」が残り、待機した瞬間にバッファなしで録画が始まっていた)
+  hasSound = hasMotion = false; runAbove = mAbove = 0; runActive = 0;
   setState("armed"); log("自動録画: 待機中 (音または画面の動きで録画を開始)");
 }
 function disarmRec() { rec?.discard(); rec = null; }
@@ -465,6 +474,9 @@ let changeLv = (() => { const v = Number(pref.get("changeLv", 0.02)); return v >
 const lvHist = new Array(LEVEL_N).fill(0), sndHist = new Array(LEVEL_N).fill(false);
 const chHist = new Array(LEVEL_N).fill(0), motHist = new Array(LEVEL_N).fill(false), recHist = new Array(LEVEL_N).fill(false);
 let hasSound = false, runAbove = 0, runBelow = 0, hasMotion = false, mAbove = 0, mBelow = 0, change = 0, tickN = 0;
+// 🤖 AI: 2026-12-04 ユーザー指示「どちらかのレベルが閾値を超えてからカウント開始」: 自動開始の判定は音声・画面を合わせた 1 本のカウント。
+// 音量 ≥ 音声しきい値 または 変化量 ≥ 動きしきい値 の tick が続いた数 (runActive)。1 秒 (ON_TICKS) 続いたら開始。actCause = カウントを始めたきっかけ
+let runActive = 0, actCause = "";
 const MOTION_ON = 4, MOTION_OFF = 120, CHANGE_EVERY = 5; // 変化量は 250ms ごと: 1 秒連続で「動きあり」、30 秒連続で「動きなし」
 const CW = 96, CH = 54, small = new OffscreenCanvas(CW, CH), sg = small.getContext("2d", { willReadFrequently: true });
 let mctx = null, master = null, masterBuf = null, prevAll = null;
@@ -491,7 +503,7 @@ function detachMeter(s) {
   if (sources.length) return;
   for (const a of [lvHist, chHist]) a.fill(0);
   for (const a of [sndHist, motHist, recHist]) a.fill(false);
-  hasSound = hasMotion = false; runAbove = runBelow = mAbove = mBelow = 0; change = 0; prevAll = null;
+  hasSound = hasMotion = false; runAbove = runBelow = mAbove = mBelow = runActive = 0; change = 0; prevAll = null;
   $("levelPanel").hidden = true;
 }
 function tick() {
@@ -508,15 +520,27 @@ function tick() {
   if (lv >= soundLv) { runAbove++; runBelow = 0; } else { runBelow++; runAbove = 0; }
   if (!hasSound && runAbove >= ON_TICKS) hasSound = true; else if (hasSound && runBelow >= OFF_TICKS) hasSound = false;
   for (const [a, v] of [[lvHist, lv], [sndHist, hasSound], [chHist, change], [motHist, hasMotion], [recHist, state === "recording"]]) { a.push(v); a.shift(); }
-  if (state === "armed" && !busyCount && (hasSound || hasMotion)) run("自動録画の開始", () => beginRecording(true));
+  const sOn = lv >= soundLv, vOn = change >= changeLv;
+  if (sOn || vOn) { if (!runActive) actCause = sOn ? "音声" : "画面の動き"; runActive++; } else runActive = 0;
+  if (state === "armed" && !busyCount && runActive >= ON_TICKS) run("自動録画の開始", () => beginRecording(true));
   if (state === "recording" && sess) {
-    sess.quiet = (lv >= soundLv || change >= changeLv) ? 0 : sess.quiet + 1; // 録画開始 (またはファイル切替) からの連続の無音・静止
+    sess.quiet = (sOn || vOn) ? 0 : sess.quiet + 1; // 録画開始 (またはファイル切替) からの連続の無音・静止
     if ($("autoStop").checked && sess.quiet >= OFF_TICKS && !busyCount) run("自動停止", () => stopRecording(true));
     const r = rotateMs();
     if (r && !sess.pending && !sess.splitting && !busyCount && Date.now() - sess.t0 >= r) run("自動分割", split);
   }
   if (tickN % 20 === 0) renderStatus();
-  if (sources.length) drawLevel();
+  if (sources.length) { drawLevel(); if (tickN % 2 === 0) renderLevels(lv, sOn, vOn); }
+}
+// 🤖 AI: 2026-12-04 ユーザー指示「音声と画面両方のレベルを表示」: 現在の音量・変化量 (しきい値以上は太字) とカウント
+function renderLevels(lv, sOn, vOn) {
+  const set = (id, text, on) => { const el = $(id); el.textContent = text; el.classList.toggle("over", on); };
+  set("curSound", `${Math.round(lv * 100)}%`, sOn);
+  set("curChange", `${(change * 100).toFixed(1)}%`, vOn);
+  let c = "";
+  if (state === "armed") c = runActive ? `開始まで ${(runActive * LEVEL_MS / 1000).toFixed(1)} / ${ON_TICKS * LEVEL_MS / 1000} 秒 (${actCause}から)` : "待機中: しきい値を超えるとカウント開始";
+  else if (state === "recording" && sess && $("autoStop").checked) c = `無音・静止 ${Math.floor(sess.quiet * LEVEL_MS / 1000)} / ${OFF_TICKS * LEVEL_MS / 1000} 秒で停止`;
+  $("count").textContent = c;
 }
 new Ticker(LEVEL_MS, tick);
 function drawLevel() {
@@ -537,8 +561,6 @@ function drawLevel() {
   const ca = cs.getPropertyValue("--audio"), cv = cs.getPropertyValue("--video");
   hline(h * (1 - soundLv), sndHist, ca); line(lvHist, ca, (v) => v);
   hline(h * (1 - scaleCh(changeLv)), motHist, cv); line(chHist, cv, scaleCh);
-  g.fillStyle = cv; g.font = `${11 * dpr}px sans-serif`; g.textAlign = "right"; g.textBaseline = "top";
-  g.fillText(`${(change * 100).toFixed(1)}%`, w - 4 * dpr, 3 * dpr);
 }
 // しきい値: 数値入力と、グラフの上下ドラッグ (音声)
 function setupThresholds() {

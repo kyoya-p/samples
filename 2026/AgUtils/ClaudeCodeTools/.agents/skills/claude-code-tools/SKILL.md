@@ -61,7 +61,7 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 
 ## 実行制限（重要）
 - `usage_sample.js` と `usage_panel.js` は先頭で `if (!process.env.USAGE_GATE) process.exit(0);` により、hook（`usage_hook.js`、`USAGE_GATE=1` を設定）経由以外の直接実行を即停止する。手動実行・mise タスクからの実行は不可。
-- `usage_panel.js` を `require` する側（例: `ChromeExt/ChromeUsagePanel/host/host.js`）は `USAGE_GATE` 未設定だと呼び出し元プロセスごと終了する点に注意（要確認）。
+- 🤖 Chrome 拡張機能（`ChromeExt/ChromeUsagePanel`）は不要として廃止（2026-12-04）。Usage ツールは拡張機能に依存せず、hook・`usage_data.js`・静的 HTML で完結する。
 - HTML（`claude-panel.html`）は静的ファイル。変更は直接編集し、動的生成しない。
 
 ## 基本操作
