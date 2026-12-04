@@ -8,11 +8,11 @@
 <style>
   :root {
     --bg: #fafafa; --fg: #1a1a1a; --muted: #676767; --panel: #f3f3f3; --hover: rgba(0,0,0,.05);
-    --line: rgba(0,0,0,.08); --audio: #0b6b3a; --video: #1d4ed8; --primary: #000; --on-primary: #fff; --rec: #e00; --radius: 16px;
+    --line: rgba(0,0,0,.08); --audio: #0b6b3a; --video: #1d4ed8; --rec-bg: rgba(255,152,0,.18); --primary: #000; --on-primary: #fff; --rec: #e00; --radius: 16px;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0d0d0d; --fg: #ececec; --muted: #9b9b9b; --panel: #1a1a1a; --hover: rgba(255,255,255,.07);
-            --line: rgba(255,255,255,.1); --audio: #34d399; --video: #60a5fa; --primary: #fff; --on-primary: #000; }
+            --line: rgba(255,255,255,.1); --audio: #34d399; --video: #60a5fa; --rec-bg: rgba(255,167,38,.22); --primary: #fff; --on-primary: #000; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg);
@@ -39,7 +39,7 @@
   #dir { font-weight: 500; }
   /* 画面一覧 */
   #sources { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
-  #sources:empty::before { content: "画面未追加 (録画開始時に 1 画面を選択)"; color: var(--muted); font-size: 12px; }
+  #sources:empty::before { content: "画面未追加 (⏺ で共有する画面を選択、または Web ページの右クリック → Record)"; color: var(--muted); font-size: 12px; }
   #sources li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--bg); }
   #sources .name { font-weight: 500; }
   #sources .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
@@ -122,6 +122,7 @@
   <!-- ログ (最下部・高さ固定でスクロール) -->
   <section class="panel"><pre id="log"></pre></section>
 </main>
+<script src="webmcut.js"></script>
 <script src="recorder.js"></script>
 </body>
 </html>

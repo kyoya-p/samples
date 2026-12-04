@@ -1,0 +1,3 @@
+# 🤖 AI生成: Sakutto → 社内 Gemma 4(llama.cpp)の Origin 除去中継
+[tasks]
+sakutto-relay = { description = "Sakutto 用中継を 127.0.0.1:18080 で起動(Origin を外して b5401004l:8080 へ転送)", run = "node relay.mjs", dir = "{{config_root}}" }

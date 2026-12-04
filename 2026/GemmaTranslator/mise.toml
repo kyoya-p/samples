@@ -1,0 +1,5 @@
+# 🤖 AI生成: Gemma 翻訳(社内 llama.cpp / Gemma 4 に接続する独立した翻訳アプリ)
+[tasks]
+translator = { description = "Gemma 翻訳を起動してブラウザで開く(http://127.0.0.1:18081/)", run = "node server.mjs --open", dir = "{{config_root}}" }
+ext-sync = { description = "public/ の画面を Chrome 拡張(プロジェクト直下)へ複製", run = "node tools/sync-extension.mjs", dir = "{{config_root}}" }
+translator-serve ={ description = "Gemma 翻訳のサーバーだけ起動(ブラウザは開かない)", run = "node server.mjs", dir = "{{config_root}}" }

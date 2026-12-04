@@ -38,7 +38,9 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 3. **使用量（トークン）**
    - 積み上げ棒グラフ（「モデル別」「Effort別」「モデル×Effort別」の軸切替 + 「/時」「/日」「/ログ」モード + 時間範囲選択）
    - 凡例は表示期間内の合計トークンを表示（ツールチップに平均レート併記）、各項目クリックで表示／非表示をトグル可能
-- **自動更新**: 画面アクティブ時（`visibilityState === 'visible'`、ドラッグ中でないとき）に 60 秒間隔で `usage_data.js?t=...` を `<script>` 読み込みし、`render()` で再描画（`file://` でもページリロード不要・スクロールや選択状態を維持、非アクティブ復帰時にも経過していれば即時更新）。
+- **自動更新**: 画面アクティブ時（`visibilityState === 'visible'`、ドラッグ中でないとき）に 30 秒間隔で `usage_data.js?t=...` を `<script>` 読み込みし、`render()` で再描画（`file://` でもページリロード不要・スクロールや選択状態を維持、非アクティブ復帰時にも経過していれば即時更新）。起動時にも 1 回読み込む。
+- **データの持ち方**: HTML にデータを埋め込まない。`let D = {};` のまま `usage_data.js`（`window.__USAGE = ...`）から読む。`usage_data.js` が無い場合は値が `-` になる。
+- **HTML の書き出し**: `writePanel` は毎回 `agy-panel.html` を書き出す（以前は HTML が無い時だけ書き出していたため、古い埋め込みデータが残る原因になった）。手動で HTML を直さず、`usage_panel.js` を編集して再生成する。
 
 ## ログ収集元とモデル・Effort 解決 (`getBrainDirs` / `loadT3ModelResolver`)
 `usage_sample.js` と `usage_panel.js` の双方が同じ解決ロジックを持つ（変更時は両方を同期すること）。
@@ -70,6 +72,10 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 - **mise タスク**（`2026/mise.agents.toml` および `AgyTools/mise.toml`）:
   - `mise run agy-panel` = 再生成 + ブラウザ起動、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
   - `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）または `mise t3code-hook` / `mise agy-hook` = `~/.gemini/config/hooks.json` および T3 Code プロファイル（`~/.t3/userdata/providers/antigravity/*/config/hooks.json`）の両方に `Stop` フックを一括登録。
+  <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
+  - 🤖 hook タスク（`enable-hook` / `agy-hook` / `claude-hook` / `t3code-hook`）は `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。AgyTools 内からも同じ定義で実行される（`AgyTools/mise.toml` に hook タスクを置かない）。
+  - 🤖 `enable-hook` = `agy-hook` + `claude-hook`（Claude 側は `UserPromptSubmit` + `Stop`）。
+  - 🤖 `t3code-hook`（エイリアス `t3-hook` / `t3code-hooks`）は T3 Code プロファイルのみ登録し、`depends = ["claude-hook"]` で Claude のフックも登録する。
 - **ホイール（全グラフ）**: 下=隣の広い範囲、上=隣の狭い範囲へ切り替え。右端（終端時刻）は変えない。`preventDefault` のためグラフ上のページスクロールは止まる。
 
 ## 枠情報の継続・欠損補完
@@ -82,7 +88,8 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 ```powershell
 mise enable-hook
 ```
-（または T3 Code 用のみなら `mise t3code-hook`、`AgyTools/` ディレクトリ内での `mise enable-hook`）
+（または T3 Code 用のみなら `mise t3code-hook`）
+🤖 `enable-hook` は Agy + Claude 両方。Agy のみなら `mise agy-hook`。
 
 ### 2. 手動での使用率サンプリング
 ```powershell
@@ -91,11 +98,11 @@ node AgyTools/usage_sample.js
 ※ `USAGE_GATE` 環境変数を付けない直接実行では、インターバルに関係なく常に `~/.gemini/usage/usage_samples.jsonl` へ追記されます。
 
 ### 3. HTML パネル・データの手動再生成
-`AgyTools/agy-panel.html` の HTML テンプレート変更を反映して強制再生成する場合:
 ```powershell
-node -e "const agy = require('./AgyTools/usage_panel.js'); agy.writePanel(agy.buildData(), true);"
+node usage_panel.js
 ```
-（データ `usage_data.js` のみ更新する場合は `node AgyTools/usage_panel.js`）
+（`agy-panel.html` と `usage_data.js` を両方書き出す。`AgyTools/mise.toml` の `start-agy-usage` は `usage_sample.js` → `usage_panel.js` → パネル表示の順に実行する）
+- 表示の検証は headless Chrome（`--virtual-time-budget` で仮想時間を進める）で行う。`file:///` は Windows 形式の絶対パスで指定する。検証は scratchpad の一時コピーで行い、リポジトリ内の HTML を書き換えない。
 
 ### 4. フックの動作確認・排他制御
 ```powershell

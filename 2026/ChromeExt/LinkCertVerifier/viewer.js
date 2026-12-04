@@ -396,7 +396,7 @@
 
   function renderMissingHostCard(result) {
     if (!result.nativeHostMissing) return '';
-    const cmd = result.installCommand || 'node C:\\Users\\kyoya\\projs\\samples\\2026\\ChromeExt\\LinkCertVerifier\\host\\install.js';
+    const cmd = result.installCommand || 'node <LinkCertVerifierのフォルダ>\\host\\install.js';
     return `
       <div class="lcv-card">
         <div class="lcv-card-title"><span>Native Messaging Host 未登録</span></div>

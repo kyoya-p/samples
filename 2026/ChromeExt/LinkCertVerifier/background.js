@@ -1,7 +1,7 @@
 // LinkCertVerifier - Background Service Worker (MV3)
 const MENU_ID = 'lcv-verify-link-address';
 const NATIVE_HOST = 'com.kyoya.link_cert_verifier';
-const INSTALL_COMMAND = 'node C:\\Users\\kyoya\\projs\\samples\\2026\\ChromeExt\\LinkCertVerifier\\host\\install.js';
+const INSTALL_COMMAND = 'node <LinkCertVerifierのフォルダ>\\host\\install.js';
 
 function registerContextMenu() {
   try {

@@ -1,0 +1,8 @@
+# 🤖 AI生成: seqedit をアプリモードで起動するタスク
+[tasks.app]
+description = "seqedit.html を Chrome のアプリケーションモード (--app) で起動"
+run = "node launch-app.mjs"
+
+[tasks.shortcut]
+description = "seqedit をアプリモードで開くショートカットを作成 (Windows: デスクトップ .lnk / Linux: .desktop / mac: .command)"
+run = "node launch-app.mjs --shortcut"

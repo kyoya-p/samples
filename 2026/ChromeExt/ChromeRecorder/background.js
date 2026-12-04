@@ -1,48 +1,35 @@
-// 🤖 AI: 拡張アイコンまたは右クリックメニューから小さなブラウザポップアップとして録画ダイアログを開く
-// 開いた時点で表示していたタブを tabCapture でデフォルトの録画対象にする
-async function openRecorderPopup(tab) {
-  let streamId = "";
-  if (tab?.id) {
-    try {
-      streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
-    } catch {
-      // chrome:// や edge:// などキャプチャ不可のページでは空のまま開く
-    }
-  }
-  const base = chrome.runtime.getURL("recorder.html");
-  const params = new URLSearchParams({ compact: "1" });
-  if (streamId) params.set("streamId", streamId);
-  const url = `${base}?${params}`;
+// 🤖 AI: 録画ページをタブで開く(既に開いていればそのタブへ移動)
+const PAGE = chrome.runtime.getURL("recorder.html");
 
-  const existingTabs = await chrome.tabs.query({ url: `${base}*` });
-  if (existingTabs.length) {
-    const existing = existingTabs[0];
-    await chrome.windows.update(existing.windowId, { focused: true });
-    await chrome.tabs.update(existing.id, { active: true });
+async function openRecorder() {
+  const [tab] = await chrome.tabs.query({ url: PAGE + "*" });
+  if (tab) {
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
   } else {
-    await chrome.windows.create({
-      url,
-      type: "popup",
-      width: 365,
-      height: 248,
-    });
+    await chrome.tabs.create({ url: PAGE });
   }
 }
 
-chrome.action.onClicked.addListener((tab) => {
-  openRecorderPopup(tab);
-});
+// 🤖 AI: 右クリックした Web ページ (target) をタブ録画する。録画ページは裏で開き、表示中のページはそのまま
+// target が無い・録画ページ自身の場合は通常の録画開始 (共有ダイアログ)
+async function recordTab(target) {
+  const [rec] = await chrome.tabs.query({ url: PAGE + "*" });
+  const t = target && target.id !== rec?.id && target.id >= 0 ? target.id : "";
+  if (rec) {
+    if (!t) { await chrome.tabs.update(rec.id, { active: true }); await chrome.windows.update(rec.windowId, { focused: true }); }
+    await chrome.tabs.sendMessage(rec.id, { cmd: "record", tabId: t || null }).catch(() => {});
+  } else {
+    await chrome.tabs.create({ url: `${PAGE}#record=${t}`, active: !t, ...(t ? { index: target.index + 1, windowId: target.windowId } : {}) });
+  }
+}
 
+chrome.action.onClicked.addListener(() => openRecorder());
+
+// 🤖 AI: 右クリックメニュー「Record」(左に拡張アイコン=平面の赤丸が出る)
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: "open-recorder",
-      title: "録画ダイアログを開く",
-      contexts: ["all"],
-    });
-  });
+  chrome.contextMenus.create({ id: "record", title: "Record", contexts: ["all"] });
 });
-
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === "open-recorder") openRecorderPopup(tab);
+  if (info.menuItemId === "record") recordTab(tab);
 });

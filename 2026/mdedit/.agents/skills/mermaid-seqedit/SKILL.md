@@ -2,7 +2,7 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram 単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要8シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-11-20
+update: 2026-11-27
 ---
 
 <!-- 🤖 AI 生成: 2026-11-20 作成。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
@@ -61,6 +61,12 @@ update: 2026-11-20
      - `box` / `rect` 右クリックメニューの「🎨 カラーピッカーで色変更...」および「色 (クイック選択)」スウォッチ行。
    - **機能**: `<input type="color">` + 不透明度スライダー (`0`〜`100%`) + 12色プリセットスウォッチ + 任意色文字列入力欄 (`#cpTxt`) を双方向同期し、変更中は Undo 履歴を汚さず SVG のみライブプレビュー、`適用`/外側クリック/`Enter` で 1 ステップとして確定、`キャンセル`/`Esc` で元に戻す。`box` 変更時はタイトル (`rawTitle`) を保持して先頭色トークンのみ差し替える。
 
+
+10. **右クリックメニューからのブロック追加・キー操作** <!-- 🤖 AI 追記: 2026-11-27 -->
+   - 複合フラグメント・`rect` を作る方法は2つ: (1) メッセージ・Note・ブロックのメニューの「囲む」行 (`wrapRow` → `wrap(a,b,type)`)、(2) 空き領域のメニューの「ここにブロックを追加」行 (`BLOCKS` 全7種)。
+   - (2) はクリックした位置 (`addAt(p.y, …)`) に `<type> 条件` (`rect` は `rect rgb(240,240,240)`)、仮メッセージ (最寄りの参加者 → 隣の参加者) 1件、`end` を挿入する。`rect` 以外は条件の編集状態で開始する。
+   - 図で要素を選択中に `Delete` または `Ctrl/Cmd+X` で削除 (`deleteLine(sel)`。クリップボードは使わない)。入力欄にフォーカスがある間は無効。
+
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
 比較対象8レンダラ: `mermaid.js (公式)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
@@ -73,3 +79,11 @@ update: 2026-11-20
   - 矩形/人型/別名、特殊形状 (DB/Queue)、Box囲み、途中生成・消滅 (`create`/`destroy`)、活性バー、時間遅延、複合フラグメント (`alt`/`loop` 等)、背景ハイライト (`rect`)、ノート、区切り線/参照 (`==` / `ref`)、自動採番。
 - **セクション4（背景ハイライト・Box の色指定 & 透過仕様サンプル）**:
   - 対応5レンダラ（`mermaid.js`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `D2`）の具体的な色指定・透過サンプルコードを収録。
+
+## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 -->
+
+- `mermaid_seq` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。
+- Chrome のパスは `CHROME` 環境変数 → 各 OS の標準パスの順に探す。引数で別の HTML も指定できる (`node launch-app.mjs ../mdedit.html`)。
+- file:// で開くため PWA としてのインストールは不可 (manifest/Service Worker は http(s) が必要)。
+- file:// で開いたページでは Chrome メニューの「ショートカットを作成」がグレーで使えない (2026-12-02 ユーザー確認)。ブラウザの操作でアプリ化するには http(s) で配信する必要がある。
+- `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。

@@ -31,10 +31,12 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 3. **使用量（トークン）**
    - 「モデル別」「Effort別」「モデル×Effort別」および「/時」「/日」「/ログ」の切り替え
    - 下部凡例ボタン（`.cl-toggle`）に表示期間内の合計トークンを表示（ツールチップに平均レート併記）、クリックでモデル／系列ごとの表示／非表示をトグル可能（`localStorage` に保存）
-- **自動更新**: 画面アクティブ時（表示中）に 60 秒間隔で定期自動リフレッシュ（非アクティブ時は停止、復帰時に自動更新）。
+- **自動更新**: 画面アクティブ時（表示中）に 30 秒間隔で `usage_data.js?t=...` を読み直して再描画（非アクティブ時は停止、復帰時に自動更新）。起動時にも 1 回読み込む。
+- **データの持ち方**: HTML にデータを埋め込まない。`let D = {};` のまま `usage_data.js`（`window.__USAGE = ...`）から読む。`usage_data.js` が無い場合は値が `-` になる（古い値は出ない）。
 
 ## 表示仕様（チャート共通）
-- **編集先**: `claude-panel.html` は生成物。修正は `usage_panel.js` のテンプレートに行い、`node usage_panel.js`（または `writePanel(buildData(), true)`）で再生成する。
+- **編集先**: `claude-panel.html` は生成物。修正は `usage_panel.js` のテンプレートに行い、`node usage_panel.js` で再生成する。`claude-panel.html` を直接手編集しないこと（再生成で消える）。
+- **HTML の書き出し**: `writePanel` は毎回 HTML を書き出す（以前は HTML が無い時だけ書き出していたため、古い埋め込みデータが残る原因になった）。
 - **配色**: ライトのみ（ダーク定義なし）。色は `:root` のトークン（週次は `--wk`）を使い、直書きしない。
 - **グラフ内フォントサイズ**: SVG グラフ内の `<text>` 要素（軸目盛・現在時刻・更新時刻・予測到達時刻）は視認性のため `font-size="15"`（従来の `10` の 1.5 倍）で統一する。
 - **表示範囲**: 幅は選択値（`5h` なら 5 時間）に固定。現在時刻を x 軸の 30〜70% に収めつつ、次の更新時刻を右端に寄せる。更新時刻が無い場合は現在 = 50%。
@@ -45,7 +47,10 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 - **残り時間**: 1 時間未満は分（`33m`）表示。
 - **mise タスク**（`2026/mise.agents.toml` および `ClaudeCodeTools/mise.toml`）:
   - `mise run claude-panel` = 再生成 + ブラウザ起動、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
-  - `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）または `mise claude-hook` = `~/.claude/settings.json` に `Stop` フックを登録（Claude Code CLI および T3 Code 内 Claude Agent で共通動作）。
+  <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
+  - 🤖 hook タスクは `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。ClaudeCodeTools / AgyTools 内からも同じ定義で実行される（サブディレクトリの `mise.toml` に hook タスクを置かない）。
+  - 🤖 `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）= `agy-hook` + `claude-hook`。
+  - 🤖 `mise claude-hook` = `~/.claude/settings.json` の `UserPromptSubmit` と `Stop` の両方に `usage_hook.js` を登録（`async: true`, `timeout: 300`、既存の `usage_hook.js` エントリを置換し重複しない。Claude Code CLI および T3 Code 内 Claude Agent で共通動作）。
 - **ホイール（全グラフ）**: 下=隣の広い範囲、上=隣の狭い範囲へ切り替え。右端（終端時刻）は変えない。`preventDefault` のためグラフ上のページスクロールは止まる。
 
 ## 枠情報の継続・欠損補完
@@ -58,7 +63,7 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 ```powershell
 mise enable-hook
 ```
-（または `mise claude-hook`、`ClaudeCodeTools/` ディレクトリ内での `mise enable-hook`）
+🤖 Agy・Claude 両方を登録。Claude のみなら `mise claude-hook`（`UserPromptSubmit` + `Stop`）。
 
 ### 2. 手動での使用率サンプリング
 ```powershell
@@ -67,11 +72,17 @@ node ClaudeCodeTools/usage_sample.js
 ※ `USAGE_GATE` 環境変数を付けない直接実行では、インターバルに関係なく常に追記されます。
 
 ### 3. HTML パネルの再生成
-`claude-panel.html` の HTML テンプレート変更を反映して強制再生成する場合:
 ```powershell
-node -e "const cl = require('./ClaudeCodeTools/usage_panel.js'); cl.writePanel(cl.buildData(), true);"
+node usage_panel.js
 ```
-（データ `usage_data.js` のみ更新する場合は `node ClaudeCodeTools/usage_panel.js`）
+（`claude-panel.html` と `usage_data.js` を両方書き出す。`ClaudeCodeTools/mise.toml` の `start-claude-usage` タスクは `usage_sample.js` → `usage_panel.js` → パネル表示の順に実行する）
+
+### 3a. 表示の検証（headless Chrome）
+実ブラウザで値を確認する手順。ブラウザの見た目と食い違う場合は、まず HTML と `usage_data.js` の状態を確認する。
+- Chrome: `"C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --no-sandbox --virtual-time-budget=10000 --dump-dom "file:///C:/.../claude-panel.html"`（`file:///` の後は Windows 形式の絶対パス。`/c/...` 形式は不可）
+- 値の確認: 検証用コピーに `setTimeout` で `document.title` に `now-5h` / `now-1w` の値を入れて `--dump-dom` の出力から読む。
+- 注意: 描画は数秒遅れる。使用量チャートは 3 秒では空に見えるため、10〜45 秒の仮想時間で確認する。
+- 検証は一時コピー（scratchpad）で行い、リポジトリ内の HTML を書き換えない。
 
 ### 4. フックの動作確認・排他制御
 ```powershell
@@ -84,4 +95,6 @@ node ClaudeCodeTools/usage_hook.js
 
 ## 実装・運用上の注意点
 - **環境非依存**: ユーザーディレクトリ（`os.homedir()`）を動的に解決し、特定環境（ユーザー名など）をハードコードしない。
+- **データ埋め込み禁止**: `claude-panel.html` にデータを埋め込むと、再読込されず古い値のまま表示される（2026-11-19 の不具合）。データは必ず `usage_data.js` から読む。
+- **mise の実行場所**: `start-claude-usage` は `ClaudeCodeTools/mise.toml` にある。`AgyTools` 側のタスク（`start-agy-usage`）と混同しない。`mise -C <dir>` の相対パスは実行中のフォルダ基準で解決されるため、絶対パスを推奨。
 - **Stop フック設定**: `usage_sample.js` を直接 Stop フックに登録しないこと（`claude -p` が Stop を再帰呼出しするため、必ず `usage_hook.js` を経由する）。

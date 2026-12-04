@@ -26,27 +26,27 @@ Web ページ上のリンクを右クリックして **「リンクのアドレ�
 
 ## ファイル構成
 
-- [manifest.json](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/manifest.json) - MV3 定義（固定 Extension ID: `pfkihokdnpmhbgdgpghoahkhmiibgojl`）
-- [background.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/background.js) - 右クリックメニュー登録、Native Messaging 呼び出し、UI 注入・フォールバックウィンドウ制御
-- [viewer.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/viewer.js) - 結果レンダリング共通モジュール（Shadow DOM / `result.html` 共用）
-- [content.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/content.js) - ページ上 Shadow DOM モーダル（ドラッグ移動・Esc/背景クリック閉じ）
-- [result.html](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/result.html) / [result.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/result.js) - フォールバックウィンドウ & ツールバー Popup UI
-- [host/host.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/host/host.js) - Node.js Native Messaging Host（DNS / TLS / X.509 解析）
-- [host/host.cmd](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/host/host.cmd) - Windows 用 Native Host 起動ラッパー
-- [host/install.js](file:///C:/Users/kyoya/projs/samples/2026/ChromeExt/LinkCertVerifier/host/install.js) - HKCU Chrome / Edge NativeMessagingHosts 登録スクリプト
+- `manifest.json` - MV3 定義（固定 Extension ID: `pfkihokdnpmhbgdgpghoahkhmiibgojl`）
+- `background.js` - 右クリックメニュー登録、Native Messaging 呼び出し、UI 注入・フォールバックウィンドウ制御
+- `viewer.js` - 結果レンダリング共通モジュール（Shadow DOM / `result.html` 共用）
+- `content.js` - ページ上 Shadow DOM モーダル（ドラッグ移動・Esc/背景クリック閉じ）
+- `result.html` / `result.js` - フォールバックウィンドウ & ツールバー Popup UI
+- `host/host.js` - Node.js Native Messaging Host（DNS / TLS / X.509 解析）
+- `host/host.cmd` - Windows 用 Native Host 起動ラッパー
+- `host/install.js` - HKCU Chrome / Edge NativeMessagingHosts 登録スクリプト
 
 ## 導入手順
 
-1. **Native Messaging Host を登録（初回のみ）**
+1. **Native Messaging Host を登録（初回またはフォルダ移動時）**
    ```powershell
-   node C:\Users\kyoya\projs\samples\2026\ChromeExt\LinkCertVerifier\host\install.js
+   node <LinkCertVerifierのフォルダ>\host\install.js
    ```
-   （解除する場合: `node ...\host\install.js --uninstall`）
+   （解除する場合: `node <LinkCertVerifierのフォルダ>\host\install.js --uninstall`）
 
 2. **Chrome / Edge に拡張機能を読み込む**
    - `chrome://extensions/`（または `edge://extensions/`）を開く
    - 右上の **「デベロッパー モード」** を ON
-   - **「パッケージ化されていない拡張機能を読み込む」** から `C:\Users\kyoya\projs\samples\2026\ChromeExt\LinkCertVerifier` を選択
+   - **「パッケージ化されていない拡張機能を読み込む」** から `LinkCertVerifier` フォルダを選択
    - `manifest.json` に公開鍵 (`key`) を固定しているため Extension ID は常に `pfkihokdnpmhbgdgpghoahkhmiibgojl` になります
 
 ## 使い方
