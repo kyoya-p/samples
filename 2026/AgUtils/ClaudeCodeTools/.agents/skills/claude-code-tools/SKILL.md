@@ -11,8 +11,8 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 
 ## ディレクトリ構成
 - リポジトリ: `2026/AgUtils/ClaudeCodeTools`（`AgUtils` 配下。旧 `2026/ClaudeCodeTools` から移動）
-- [usage_hook.js](~/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_hook.js): Stop フック入口（10分間隔／リセット時のみ追記判定、`usage_data.js` 更新）
-- [usage_sample.js](~/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_sample.js): `claude -p "/usage"` の結果および `~/.claude/projects` ログを集計し追記（欠損枠は直近の既知値を自動継承）
+- [usage_hook.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_hook.js): Stop フック入口（10分間隔／リセット時のみ追記判定、`usage_data.js` 更新）
+- [usage_sample.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_sample.js): `claude -p "/usage"` の結果および `~/.claude/projects` ログを集計し追記（欠損枠は直近の既知値を自動継承）
 - [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_panel.js): 集計データを自動更新用データ (`usage_data.js`) に書き出す（HTML は書き出さない）
 - [claude-panel.html](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/claude-panel.html): HTML パネル（静的ファイル・git管理下。直接編集する。動的生成しない）
 - [usage_data.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/ClaudeCodeTools/usage_data.js): 自動更新用データ（.gitignore 対象）

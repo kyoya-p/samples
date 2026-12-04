@@ -5,7 +5,7 @@ description: >-
   Playwright による検証手順、検証結果と落とし穴。ChromeRecorder の修正・検証時、ブラウザでの画面・システム音録画の話題で使用する。
 ---
 
-> 🤖[AI 生成 (Claude)。2026-11-09 のセッションで確認した事実のみ記載]
+> 🤖[AI 生成 (Claude)。2026-11-09〜12-04 の各セッションで確認した事実を日付付きで記載]
 
 # ChromeRecorder 開発・検証スキル
 
@@ -16,7 +16,7 @@ description: >-
 - [ticker.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/ticker.js): Worker の setInterval。ページ側のタイマーは裏のタブで 1 秒単位に間引かれるため、合成描画 (1000/fps ms) とレベル計測 (50ms) に使う。拡張ページの CSP で blob: Worker は使えないのでファイルにする
 - [webmcut.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/webmcut.js) `WebmCutter`: MediaRecorder の webm を要素単位で読み、ブロック `{bytes, video, key, t, ctc}` に分ける。書き出し先 `sink` が無い間は `items` にため `keepMs` (待機中 10000、録画中 Infinity) で古い分をキーフレーム位置で捨てる。`open(sink)` = ためた分 (先頭の映像キーフレームから) + 以後を sink へ、`cut(sink)` = 次の映像キーフレームから書き出し先を切り替え前の sink で解決 (分割)。各ファイル = ヘッダー (EBML + Segment(長さ不定) + Info + Tracks) + Cluster(長さ不定、Timecode = ctc − 開始キーフレームの ctc)
 - [recorder.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/recorder.js):
-  - 状態 `state`: idle / starting / armed / recording / stopping。`render()` が state と `sess` (録画中の情報: pending=保存フォルダ許可待ち、splitting) だけからボタンの有効・表示を決める (README「ボタン」の表)。すべての操作は `run(label, fn)` で実行: 例外はログ、starting 中の失敗は idle へ戻す、10 秒で「警告: 「label」が 10 秒以上終わりません」
+  - 状態 `state`: idle / starting / armed / recording / stopping。`render()` が state と `sess` (録画中の情報: pending=保存フォルダ許可待ち、splitting) だけからボタンの有効・表示を決める (README「ボタン」の表)。すべての操作は `run(label, fn)` で実行: 例外はログ、starting 中の失敗は idle へ戻す (stopping 中の失敗は `stopRecording` の finally で MediaRecorder を止めて idle へ、2026-12-04)、10 秒で「警告: 「label」が 10 秒以上終わりません」
   - 画面 `sources`: `addSource(stream, tabId, title)` で映像トラックの clone を `MediaStreamTrackProcessor` で読み続け最新の `VideoFrame` を `s.frame` に保持 (前のフレームは close)。× (`removeSource`) は常に有効。`sourcesChanged()`: idle → 合成を作り直す / armed → 待機をやり直す / recording → 残りがなければ停止 (残りがあればその場所は黒)
   - 合成 `Mixer`: 全画面の最初のフレームを最大 3 秒待って枠サイズを決め、`OffscreenCanvas` に横並びで描画 (枠に合わせて縮小)、`new VideoFrame(canvas)` を `MediaStreamTrackGenerator` へ書く。1 画面でも同じ経路 (静止画面でもフレームが一定間隔で出る → キーフレームが 2 秒ごとに必ず来る)。音声: 1 本はそのまま、複数は AudioContext で混ぜる (running にならなければ 1 本目だけにして警告)。プレビューは生成トラック
   - 録画 `Recording`: `MediaRecorder(mixer.stream, {videoKeyFrameIntervalDuration: 2000})` を `start(1000)`、データを WebmCutter へ。待機中 (armed) も同じ 1 本で録り続け、開始時は `keepAll()` してそのまま使う (先読み)
@@ -32,13 +32,26 @@ description: >-
   - 保存フォルダなし → 「📁 保存を許可」表示 → 停止でフォルダ選択キャンセル → ダウンロードで保存 (104481 bytes、エラーなし)
   - 未確認: 実 Chrome での右クリック実操作、本当に非表示のタブでの fps (Playwright はタブを visible と報告する)、合成時の初回フレームサイズ (getDisplayMedia のタブで 1280x720 → 実際 1272x674 になる場合あり。枠に縮小して描く)
 
-- 🤖 作業ツリー巻き戻り (2026-12-02): recorder.js 等が 09:39 に 4657e6d の内容へ戻っていた (原因不明)。書き直し版は未コミットだったため、会話記録 jsonl の Write/Edit/Bash を再生して復元。確認は `git diff --stat 4657e6d -- .` と `grep WebmCutter recorder.js`。書き直し版はコミットしておくこと
+- 🤖 作業ツリー巻き戻り (2026-12-02): recorder.js 等が 09:39 に 4657e6d の内容へ戻っていた (原因不明)。書き直し版は未コミットだったため、会話記録 jsonl の Write/Edit/Bash を再生して復元。確認は `git diff --stat 4657e6d -- .` と `grep WebmCutter recorder.js`。書き直し版は e7f0f7ec (2026-12-04) でコミット済み。旧版の最終コミットは 4657e6d7 (2026-11-17、`ChromeExt/ChromeRecorder/`)、`webmtrim.js` と 11-27〜12-01 の旧版の変更は git になし。scratchpad の `pw/v2/*.cjs` は 2026-12-04 時点で消失 (常設の試験は `scripts/ext_test.cjs`)
+
+- 🤖 照合・修正 (2026-12-04、ユーザー指示「ck」→ 選択 c): 未使用の `body.compact` CSS (365c298e で追加、付与する処理なし) を削除。古いコメント (グラフの横線 -30/-10 dB、videoKeyFrameIntervalDuration =「Chromium の拡張」) を修正。README の環境要件に書き直し版の API を追記 (MediaStreamTrackProcessor / Generator = Chrome 94・実験的、`showDirectoryPicker` = Chrome / Edge 86・Firefox / Safari 非対応、`videoKeyFrameIntervalDuration` = W3C 仕様・Chrome の対応版は未確認)。`stopRecording` の例外で stopping のまま残る不具合を修正
+  - 検証 `scripts/ext_test.cjs` (Edge、FAKE、ROUNDS=2): 各回 ⏺ → 分割 → ■ で 2 ファイル、2 回目はフォルダ選択なし、停止中の例外 (`rec.stop` を差し替え) → idle・⏺ 有効・■ 無効・ログにエラー → ALL OK。出力 4 ファイル vp9 1280x720 + opus、40〜53 フレーム・音声 4.07〜5.13 秒。1 ファイル目 (分割前) のみ ffmpeg `-f null` で `non monotonically increasing dts ... stream 0: 36 >= 36` (stream 0 = opus) 1 件 → 下記 content_test で原因確認 (ファイル内のタイムスタンプ重複ではない)
+- 🤖 録画内容の検証 (2026-12-04 ユーザー指示「録画内容を ck、自動開始でキューを含めた動画が保存されていることを検証」): `scripts/content_test.cjs` (Edge)。録画ページ内で合成ソース (320x180 canvas: 上部 16 ブロック = 経過時間 10ms 単位、中央の白四角 = 音 ON 中。440Hz gain 0.1 を MediaStreamDestination へ、スピーカーには出さない) を `addSource()` で注入、動きしきい値 100% (音だけで判定)。ffmpeg は検証 (解析) のみに使用し、拡張本体は使わない
+  - A 手動録画 + 分割 (連続音): 2 ファイルとも映像の時刻が単調 (最大間隔 120〜140ms、10fps)、音声の途切れなし、音声 ≒ 映像の長さ (差 0.1 秒)、つなぎ目の映像時刻差 120ms (1 フレーム程度)
+  - B 自動開始: 無音で 16 秒待機 → 音 ON → 約 1 秒で「音声検知: 先頭 11.4 秒分」→ 保存ファイルの先頭フレームは音 ON の 10.9 秒前 (待機中のバッファを含む)。ファイル内の音 ON 位置: 映像の四角 11.065 秒 / 音声 10.943 秒、音 OFF: 18.056 / 17.952 秒 (映像が約 0.1 秒遅い = 合成の 10fps サンプリング 1 フレーム分)。映像 19.90 秒・音声 19.98 秒、ffmpeg エラーなし → ALL OK
+  - ffmpeg の `non monotonically increasing dts ... 26 >= 26` は出力側 (rawvideo / null) の時間基準への丸め: ファイル内の映像パケットに重複なし (例 2617 / 2631ms の 14ms 間隔の 2 フレーム)。録画データの問題ではない
+  - 不具合 (修正済み): 「音あり」判定 (`hasSound`) は無音 30 秒で解除されるため、音が止まって 30 秒以内に自動開始を ON にすると、待機に入った瞬間に録画が始まっていた (バッファなし、ログは「音声検知」のみ)。2026-12-04 ユーザー指示「自動開始のときは実際に変化が発生時からのキュー部分を含めて録画」→ `arm()` で `hasSound = hasMotion = false; runAbove = mAbove = 0` (待機中に新たに 1 秒続いた音・動きで開始)
+  - 修正後の検証 (content_test.cjs、ALL OK): B = A の音を止めた直後に待機 → 15 秒間 armed のまま → 音 ON → 1.0 秒で「先頭 11.2 秒分」→ ファイル先頭は音 ON の 10.8 秒前、音 ON 位置 映像 10.809 / 音声 10.820 秒。C = 音が鳴っている最中に待機 → 1.02 秒後に検知、ファイル先頭 tc 41520ms ≒ 待機開始 41448ms (取れる最も古い位置)、先頭から音あり
+  - 🤖 合算カウントとレベル表示 (2026-12-04 ユーザー指示「音声と画面両方のレベルを表示。どちらかのレベルが閾値をこえてからカウント開始」): tick ごとに `sOn = lv >= soundLv`、`vOn = change >= changeLv`。`runActive` = (sOn || vOn) の連続 tick 数 (どちらも下回ると 0)、0 → 1 のとき `actCause` (音声 / 画面の動き)。armed で `runActive >= ON_TICKS` (1 秒) → `beginRecording(true)`、ログは `${actCause}検知`。`hasSound` / `hasMotion` はグラフの太線用に残す (開始判定には使わない)。`renderLevels()` (100ms ごと) が `#curSound` `#curChange` (しきい値以上は class `over` = 太字) と `#count` (armed:「開始まで x / 1 秒 (きっかけから)」、録画中かつ自動停止 ON:「無音・静止 n / 30 秒で停止」) を更新。グラフ右上の変化量 % の描画は削除 (表示を移動)
+    - 検証 content_test.cjs D (ALL OK): 動きしきい値 12%、音 ON → 0.3 秒後に画面の動き ON (左右の乱数ブロック、変化量 ≒ 24〜34%) → 0.6 秒で音 OFF → 音 ON から 1.01〜1.03 秒で開始 (音だけ・動きだけでは 1 秒続かない)。表示: 音 ON 0.2 秒後「音声 62% (太字)・開始まで 0.1 / 1 秒 (音声から)」、音 OFF 後「画面 33.8% (太字)・開始まで 0.7 / 1 秒 (音声から)」、ログ「音声検知: 先頭 10.4 秒分」、ファイル先頭は音 ON の 9.9 秒前。録画中「無音・静止 0 / 30 秒」→ 動き OFF の約 0.5 秒後からカウント (黒への切替で変化量が残るため) → 3 秒後「2 / 30 秒」。ext_test.cjs も ALL OK。画面の見た目 (スクリーンショット) は未確認
+    - 合成ソースの時刻ブロックだけで変化量が最大 11.1% (試験映像の特性)。実画面での動きしきい値の妥当性は未確認
+  - 残る点: C のように検知が待機開始から約 1 秒以内だと、最初の dataavailable (1 秒ごと) が未到着で `span()` = 0 → ログは「音声検知」のみで「先頭 … 秒分」が出ない (ファイルは待機開始から入っている)
 
 - 🤖 自動開始チェックの連動 (2026-12-03 ユーザー指示): `stopRecording(rearm)` で自動停止 (rearm=true) なら `#autoStart` を ON にして `arm()`、手動停止なら OFF。検証 `scratchpad/pw/v2/autoflag.cjs` (自動開始 OFF で手動 ⏺ → 無音 30 秒で停止 → 自動開始=true・待機中 → 音で再開 → ■ で false)
 
 ## 旧版 (〜2026-12-01)
-- [manifest.json](~/projs/samples/2026/ChromeRecorder/manifest.json): Manifest V3。権限 `contextMenus` のみ (2026-11-27 追加。未使用だった `downloads` は 2026-11-09 に削除)
-- [background.js](~/projs/samples/2026/ChromeRecorder/background.js): アイコンのクリックで `recorder.html` をタブで開く (開いていればそのタブへ移動)
+- `manifest.json`: Manifest V3。権限 `contextMenus` のみ (2026-11-27 追加。未使用だった `downloads` は 2026-11-09 に削除)
+- `background.js`: アイコンのクリックで `recorder.html` をタブで開く (開いていればそのタブへ移動)
   - 🤖 右クリックメニュー「Record」(左に平面の赤丸 = 拡張アイコン)(2026-11-27、contexts `all`、権限 `contextMenus` `activeTab` `tabCapture`): ユーザー指示「メニュー選択時に開いていた Web ページを選択」で右クリックしたタブを録画。`recordTab(tab)` → 録画ページ新規は `recorder.html#record=<tabId>` を対象タブの隣に非アクティブで作成、既存は `sendMessage({cmd:"record", tabId})`。ページ側 `autoRecord(tabId)` → `#start` click → `captureTab()`: `chrome.tabCapture.getMediaStreamId({targetTabId})` → `getUserMedia({video:{mandatory:{chromeMediaSource:"tab", …, maxFrameRate, maxWidth/maxHeight = tabs.get の width/height × devicePixelRatio}}})`。タブ録画中は元タブが消音になるため AudioContext で再生。tabId なし (録画ページ自身) は従来の getDisplayMedia
     - 🤖 不具合修正 (2026-12-01 ユーザー報告「停止・録画ボタンとも無効」「録音できてない」、保存フォルダ Downloads\Rec に当日のファイルなし): (1) 停止後に一覧へ残った同じタブの共有があると `getMediaStreamId` が `Cannot capture a tab with an active stream.` (Edge で再現) → `captureTab` で `stream.tabId` を記録し、同じ tabId の source を `removeSource` + 300ms 待ってから再取得。(2) 右クリック起動はユーザー操作なしのため `requestPermission` を呼ばない: `dirIfGranted()` (queryPermission のみ) が null なら `startBuffered()` (MediaRecorder のチャンクを `r.buf` にため、`session.pending`)、`showPending()` でボタンを「📁 保存を許可」にして `chrome.tabs.update(active)`。`grantSave()` (⏺ または ■ のクリック内) で getDir → `bindWriter(r, w, dir, name, r.buf)`。pending 中は分割・自動分割なし。ボタンが両方無効のままになった実際の原因 (どの await で止まったか) はユーザーのログ未取得で未確定。実フォルダ試験 `scratchpad/pw/grant.cjs` (Edge 別プロファイル、フォルダ選択直後でも新しい録画タブでは queryPermission が granted でない → 保存を許可 → 13.32 秒・音声ありで保存)。検証 `scratchpad/pw/tab2.cjs` (2 回目 Record 成功)。再発 (画面を追加→録画で両ボタン無効、ログはソース追加 1 行・プレビュー「メディアを再生できません」、Edge 再現せず) → ⏺ の開始処理に段階名 `step` と 10 秒監視の警告ログ、`getDir` の許可確認前ログ、`buildComposite` の loadedmetadata 待ちを 3 秒上限 (未確定なら track の getSettings の width/height)。ユーザーの Chrome の録画ページは `orca computer get-app-state --app chrome` でツリーを読めばログを取得できる (クリック不要)。試験ページの発信音はスピーカーに出るため GainNode で 0.02 に下げる (2026-12-01 ユーザー指示「テスト音量下げて」)、`tab3.cjs` (未許可→許可: 7.74 秒・音声 mean -3.0 dB・ffmpeg エラーなし)
     - 落とし穴: maxWidth/maxHeight を固定値 (3840x2160) にすると録画がその大きさに拡大された → タブサイズに変更
@@ -46,8 +59,8 @@ description: >-
     - 検証 (Edge、`scratchpad/pw/tab.cjs`、SW から `recordTab(タブ)` を呼出): フラグなしは `Extension has not been invoked for the current page (see activeTab permission)` (右クリック操作を経ていないため)。`--allowlisted-extension-id=<id>` 付きで成功: 対象タブは visible のまま、webm 1272x714 + 音声 (テスト音 mean -3.0 dB)。実際の右クリック操作 (activeTab 付与) と Chrome では未確認
     - 🤖 メニュー名 (2026-11-27 ユーザー選択 a): 「🔴Record」→「Record」+ 拡張アイコン `icons/rec{16,32,48,128}.png` (平面の赤丸 #E53935、PowerShell System.Drawing で生成、manifest の icons と action.default_icon)。Edge の実右クリックメニューで項目左に赤丸表示をスクショ確認 (`scratchpad/pw/menu.cjs`)。OS マウスでのメニュー実クリックは別ウィンドウに当たり失敗 → 実クリック確認は未実施
     - `getDisplayMedia` に `displaySurface: "monitor"` (共有ダイアログが「画面全体」タブで開く、Edge スクショ確認。ダイアログ自体は省略不可)
-- 🤖 [webmtrim.js](~/projs/samples/2026/ChromeRecorder/webmtrim.js): webm (ライブ形式) を要素単位で読み、映像キーフレーム位置で頭を切る `WebmTrimmer` (2026-11-27)
-- [recorder.js](~/projs/samples/2026/ChromeRecorder/recorder.js): 録画本体
+- 🤖 `webmtrim.js` (未コミットのまま書き直しで削除、git になし): webm (ライブ形式) を要素単位で読み、映像キーフレーム位置で頭を切る `WebmTrimmer` (2026-11-27)
+- `recorder.js`: 録画本体
   - 保存先は初回に `showDirectoryPicker({ id, mode: "readwrite", startIn: "downloads" })` で選んだフォルダ (サブフォルダは作らない。ユーザー指示)。ハンドルを IndexedDB (`chrome-recorder` / `kv` / `dir` → `{ dir }`) に保存。2 回目以降は `queryPermission` → 必要時 `requestPermission` のみでダイアログなし
   - フォルダ選択・許可のダイアログでクリックの効力 (transient activation) が切れて `getDisplayMedia` が `InvalidStateError` になった場合は、もう一度押すようログで案内 (この分岐は未検証)
   - 「変更」ボタンでフォルダを選び直す
@@ -91,15 +104,19 @@ description: >-
 ## 検証手順 (Windows 11、Playwright)
 スクリプト: [scripts/ext_test.cjs](scripts/ext_test.cjs)
 
+🤖 2026-12-04 書き直し版向けに更新。
+
 ```
-node scripts/ext_test.cjs "<ブラウザ exe>" <ChromeRecorder ディレクトリ> <出力 webm> <FAKE|MANUAL|共有元名>
+TEMP=<別ディレクトリ> TMP=<同> PW_PROFILE=<新しいプロファイル> PW_CORE=<playwright-core のパス> \
+  node scripts/ext_test.cjs "<ブラウザ exe>" <ChromeRecorder ディレクトリ> <出力ディレクトリ> <FAKE|MANUAL>
 ```
 
-- `PW_CORE` に playwright-core のパスを渡すか、通常の `require("playwright-core")` で解決できる場所で実行
-- 別タブで 440Hz のテスト音 (WebAudio) を鳴らしてから録画を開始する。`--autoplay-policy=no-user-gesture-required` を付けて起動
-- フォルダ選択ダイアログは自動操作できないため、テスト時のみページ側で `showDirectoryPicker` を OPFS ルート (`navigator.storage.getDirectory()`) を返す関数に差し替え、録画後に OPFS から読み出してディスクへ書く (出力名 `<出力>_<回>.webm`)
-- `ROUNDS` (既定 2) 回、ページを再読み込みして録画し、2 回目以降にフォルダ選択が呼ばれないこと (IndexedDB の記憶) を確認する。プロファイルは OS 一時フォルダに残るので、初回から確認するときは削除する
-- `MANUAL`: 共有ダイアログを人が操作 (「画面全体」+「システム音声も共有」)。90 秒待機後、約 6 秒録画
+- `PW_CORE` に playwright-core のパスを渡すか、通常の `require("playwright-core")` で解決できる場所で実行 (2026-12-04 は npx キャッシュ `%LOCALAPPDATA%\npm-cache\_npx\e41f203b7505f1fb\node_modules\playwright-core` 1.65.0 を使用)
+- この PC は `%LOCALAPPDATA%\Temp` の ACL 異常で `browser.close()` が戻らないため、`TEMP`/`TMP` を `%LOCALAPPDATA%\pwtmp` などにする。`PW_PROFILE` 省略時は TEMP 下の固定名 (前回の IndexedDB が残る)
+- 別タブで 440Hz のテスト音 (WebAudio、gain 0.02) をボタンのクリックで鳴らす (自動再生制限を外すフラグは付けない)
+- フォルダ選択ダイアログは自動操作できないため、`addInitScript` で `showDirectoryPicker` を OPFS ルート (`navigator.storage.getDirectory()`) を返す関数に差し替え、録画後に OPFS から読み出して出力ディレクトリへ書く
+- `ROUNDS` (既定 2) 回、ページを開き直して ⏺ → 4 秒 → ⏺ (分割) → 4 秒 → ■。各回 2 ファイル・ログにエラーなし、2 回目以降にフォルダ選択が呼ばれないこと (IndexedDB の記憶) を確認。最後に `rec.stop` を例外にして ■ → idle に戻ることを確認。結果は OK/NG 行と `ALL OK` / `FAILED`
+- `MANUAL`: 共有ダイアログを人が操作 (「画面全体」+「システム音声も共有」)。最大 90 秒待機
 - `FAKE`: `--use-fake-ui-for-media-stream` で共有ダイアログを省略
 - 結果の確認は ffmpeg で行う:
   - `ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,sample_rate,channels -of compact <webm>`
