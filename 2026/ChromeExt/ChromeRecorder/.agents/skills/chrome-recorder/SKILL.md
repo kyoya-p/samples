@@ -32,6 +32,13 @@ description: >-
   - 保存フォルダなし → 「📁 保存を許可」表示 → 停止でフォルダ選択キャンセル → ダウンロードで保存 (104481 bytes、エラーなし)
   - 未確認: 実 Chrome での右クリック実操作、本当に非表示のタブでの fps (Playwright はタブを visible と報告する)、合成時の初回フレームサイズ (getDisplayMedia のタブで 1280x720 → 実際 1272x674 になる場合あり。枠に縮小して描く)
 
+- 🤖 動作確認 (2026-12-07 ユーザー指示「動作を確認せよ」、Edge): `ext_test.cjs` (FAKE、ROUNDS=2) と `content_test.cjs` (A〜D) は ALL OK。出力 webm は `duration=N/A` (Duration なし) を再確認
+  - 追加検証 `scratchpad/verify.cjs` (`--allowlisted-extension-id`、SW から `recordTab(tab)`):
+    - 不具合 (修正済み): 待機中 (armed) に右クリック録画が失敗 (存在しない tabId) → `state=idle`・`rec=null` だが「自動開始」チェックは ON のまま (待機に戻らない)。原因: `run()` の catch が `starting` → idle のみで `autoStart` を同期しない
+      - 修正 (ユーザー選択 a): `run()` の catch で `starting` → idle にした後、`autoStart` が ON なら `arm()` で待機へ戻す (画面がなければ `arm()` がチェックを外す)。検証: verify.cjs → `state=armed`・`rec` あり・ログ「自動録画: 待機に戻ります」、`ext_test.cjs` ALL OK
+    - 右クリック経路 (録画ページは背面で作成、録画ページへの操作なし): `mctx` / `playCtx` とも running、音声 52%、静止画面でも無音・静止カウント 0 のまま 41 秒録画継続 (自動停止の誤動作なし)、1272x762・813369 bytes。Playwright は背面タブも visible と報告するため実環境の背面・自動再生制限は未確認
+    - 試験側の落とし穴: `--use-fake-ui-for-media-stream` 付きでは tabCapture の `getUserMedia` が `NotFoundError: Requested device not found`。SW の `chrome.tabs.query({url})` は tabs 権限なしで他サイトのタブを返さない (`{active:true, lastFocusedWindow:true}` で取得)
+
 - 🤖 作業ツリー巻き戻り (2026-12-02): recorder.js 等が 09:39 に 4657e6d の内容へ戻っていた (原因不明)。書き直し版は未コミットだったため、会話記録 jsonl の Write/Edit/Bash を再生して復元。確認は `git diff --stat 4657e6d -- .` と `grep WebmCutter recorder.js`。書き直し版は e7f0f7ec (2026-12-04) でコミット済み。旧版の最終コミットは 4657e6d7 (2026-11-17、`ChromeExt/ChromeRecorder/`)、`webmtrim.js` と 11-27〜12-01 の旧版の変更は git になし。scratchpad の `pw/v2/*.cjs` は 2026-12-04 時点で消失 (常設の試験は `scripts/ext_test.cjs`)
 
 - 🤖 照合・修正 (2026-12-04、ユーザー指示「ck」→ 選択 c): 未使用の `body.compact` CSS (365c298e で追加、付与する処理なし) を削除。古いコメント (グラフの横線 -30/-10 dB、videoKeyFrameIntervalDuration =「Chromium の拡張」) を修正。README の環境要件に書き直し版の API を追記 (MediaStreamTrackProcessor / Generator = Chrome 94・実験的、`showDirectoryPicker` = Chrome / Edge 86・Firefox / Safari 非対応、`videoKeyFrameIntervalDuration` = W3C 仕様・Chrome の対応版は未確認)。`stopRecording` の例外で stopping のまま残る不具合を修正

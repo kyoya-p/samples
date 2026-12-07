@@ -69,7 +69,7 @@ This skill provides the architecture reference, official rule compliance invaria
 
 Known gaps vs official rules (as of 2026-11-08, 🤖 1/2/A/B/6/7/D fixed 2026-11-28): see [Core Rules Reference §2](./references/core_rules.md).
 🤖 カード固有効果・選択肢列挙は TLA+ 単独定義 (`2026/BSRuleEngineServer_TLA`、`tlaengine` モジュール、検証 `mise run test-tla`)。旧 `rl/`、`index.html`、`CardScriptRegistry`、`LevelActions`、`CompactActions`、`Rearrange`、`tests/e2e/` は削除済 (`/` と `/playmat2` の両方が `server/web/playmat2.html` を配信)。
-🤖 仕様は `tlaengine/spec/`: 基本ルール `BSEngineRules.tla` / カード固有ルールは **1カード1ファイル** `BSCard_<カード番号(ハイフンは_)>.tla` (共通定義 `BSCardCommon.tla`、まとめ `BSCardRules.tla`) / 合成 `BSEngineChoices.tla`。カード効果は `BSCard_*.tla` に `BSCHOICE` / `BSTRIGGER` と汎用命令 (`applyTlaEffects` 用) を記述して `BSCardRules.tla` に追加し、`TlaConformanceTest` で検証する (系統名は `"sys:"+16進コード`、例 甲魚 = `sys:7532,9b5a`)。
+🤖 2026-12-05 更新: 仕様は `tlaengine/spec/` に配置。`BSCardRules.tla` はリポジトリから削除され、`TlaChoiceEngine.generateCardRulesModule(specDir)` が `specDir` 内の全 `BSCard_*.tla` を自動走査して実行時に動的生成する（新規カードは `BSCard_<cardNo>.tla` を 1 ファイル置くだけで自動組込）。`BSCardSchema.tla` に基づき各 `BSCard_*.tla`（現在 16 枚: `26RSD03_001`〜`011`, `013`, `014`, `X01`, `X02` の 15 枚 + `BS77_CP05`）は `CardInfo == [...]` + `Invariant == CardInfoInvariant(CardInfo)` / `ASSUME Invariant` + 任意フック (`Pending`, `StepStart`, `Choices`, `Replaced`, `Triggers`) を 1 ファイルで完結定義する。`engine/src/CardLoader.kt` が `BSCard_*.tla` の `CardInfo` を直接パースするため、`engine/src/cards/` の `26RSD03-*.kt`・`BS76-*.kt` は削除済み（`CardDefinition.kt` と `26RSD05-001`〜`014`, `X01`, `X02` のみ残存）。基本ルールは `BSEngineRules.tla`、合成は `BSEngineChoices.tla`、検証は `TlaConformanceTest` で行う (系統名は `"sys:"+16進コード`、例 甲魚 = `sys:7532,9b5a`)。
 
 ---
 

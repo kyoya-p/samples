@@ -2,10 +2,10 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram 単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-11-26
+update: 2026-12-05
 ---
 
-<!-- 🤖 AI 生成: 2026-11-20 作成、2026-11-26 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
+<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-05 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
 
 # mermaid-seqedit — Mermaid シーケンス図エディタ & レンダラ比較
 
@@ -13,6 +13,8 @@ update: 2026-11-26
 
 - エディタ本体: `C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seqedit.html`
 - 9レンダラ比較表: `C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seq_renderers_comparison.html`
+- 🤖 アプリ起動・タスク定義: `mermaid_seq/launch-app.mjs`, `mermaid_seq/mise.toml`
+- 🤖 スナップショット: `seqedit.261202.html`（`seqedit.html` と改行コードを除き同一）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
 ## `seqedit.html` の主要仕様・レイアウト規約
 
@@ -85,6 +87,10 @@ update: 2026-11-26
     - **構文検証 (`parsePuml`)**: PlantUML において `alt` / `par` / `critical` 外に孤立した `else` / `and` / `option` がある場合、構文エラー（Obsidian PlantUML plugin の `Cannot create group` クラッシュ要因）として検知しエディタ上で赤線警告する。
     - **変換出力ガード (`toPlantUml` / `toMermaid`)**: 万一構文内に孤立したセパレータが存在しても、変換時に自動でスキップし壊れたコードの出力を防止する。
 
+12. **要素のキーボード削除と右クリック「囲む」** <!-- 🤖 2026-12-05 実コード確認 -->
+    - 図上で要素を選択中に `Delete` キーで `deleteLine(sel)` により削除（`Escape` で選択解除）。入力欄フォーカス時は無効。
+    - メッセージ・Note・ブロックの右クリックメニュー `wrapRow`（「囲む」行）から `BLOCKS` 7種で囲み追加（旧版にあった `Ctrl/Cmd+X` 削除および空き領域「ここにブロックを追加」は現行 `seqedit.html` には存在しない）。
+
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
 比較対象9レンダラ: `mermaid.js (公式)`, `Obsidian (Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
@@ -97,3 +103,11 @@ update: 2026-11-26
   - 矩形/人型/別名、特殊形状 (DB/Queue、Obsidian は v1.8+ / Mermaid 11.10+ で `A@{type:database}` 対応)、グループ囲み (`box`) と色指定方式（`mermaid.js` / `Obsidian` / `seqedit.html`: `rgb()` / `rgba()` / `hsl()` / `hsla()` / CSS色名 / `transparent` 対応・`#hex` 不可、`PlantUML`: `#色名` / `#Hex` / `#RRGGBBaa`、`SequenceDiagram.org`: `#色名` / `#Hex`、`D2`: `style.fill`）、途中生成・消滅 (`create`/`destroy`)、活性バー、時間遅延、複合フラグメント (`alt`/`loop` 等)、背景ハイライト (`rect`)、ノート、区切り線/参照 (`==` / `ref`)、自動採番。
 - **セクション4（背景ハイライト・Box の色指定 & 透過仕様サンプル）**:
   - 対応6レンダラ（`mermaid.js`, `Obsidian (内蔵 Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `D2`）の具体的な色指定・透過サンプルコードを収録。
+
+## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 / 2026-12-05 確認 -->
+
+- `mermaid_seq` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。
+- Chrome のパスは `CHROME` 環境変数 → 各 OS の標準パスの順に探す。引数で別の HTML も指定できる (`node launch-app.mjs ../mdedit.html`)。
+- file:// で開くため PWA としてのインストールは不可 (manifest/Service Worker は http(s) が必要)。
+- file:// で開いたページでは Chrome メニューの「ショートカットを作成」がグレーで使えない (2026-12-02 ユーザー確認)。ブラウザの操作でアプリ化するには http(s) で配信する必要がある。
+- `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。

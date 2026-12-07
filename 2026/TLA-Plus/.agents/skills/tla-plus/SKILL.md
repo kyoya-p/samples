@@ -1,13 +1,14 @@
 ---
 name: tla-plus
-description: TLA-Plus ワークスペース（バトルスピリッツ TLA+ 仕様 BSChoices.tla / BSField.tla、TLC 検証、日本語マッピングフィルタ tla2nl.py / tla2nl.html、プレイマット可視化、テスト・検証手順）の設計・運用リファレンス。TLA+ 仕様改修・tla2nl.html UI 改修・プリセット同期・TLC/テスト実行時に参照。
+description: TLA-Plus ワークスペース（バトルスピリッツ TLA+ 仕様 BSChoices.tla / BSField.tla、TLC 検証、日本語マッピングフィルタ tla2nl.py / tla2nl.html、プレイマット可視化、s4_tictactoe FastTool Kotlin 連携、テスト・検証手順）の設計・運用リファレンス。TLA+ 仕様改修・tla2nl.html UI 改修・プリセット同期・TLC/テスト実行時に参照。
 generated: AI
-update: 2026-11-28
+update: 2026-12-05
 ---
 
 <!-- 🤖 AI 生成: 2026-11-28 作成。TLA-Plus ワークスペースの仕様・実装・検証知見に基づく -->
 <!-- 🤖 AI 更新: 2026-11-28 公式ルールマニュアル照合による BSChoices.tla 修正 (11ステップ化・ブロック宣言フラッシュ廃止・ノーブロックもバトル解決経由)、.gitignore、検証手順を反映 -->
 <!-- 🤖 AI 更新: 2026-11-28 TLC を局面ごとの選択肢列挙エンジンとして使う手法 (2b)、tla2nl.html プリセット不一致を追記 -->
+<!-- 🤖 AI 更新: 2026-12-05 s4_tictactoe (Kotlin + tla2tools FastTool JVM 直接評価) および追跡下生成物の注意点を追記 -->
 
 # tla-plus — TLA-Plus ワークスペース設計・運用リファレンス
 
@@ -31,6 +32,7 @@ update: 2026-11-28
 | `tla2nl.html` | 単一ファイル・オフライン動作版 Web アプリ（`#tla2nl-presets` / `#tla2nl-engine` / `#tla2nl-ui`） |
 | `test_tla2nl.py` | `tla2nl.py` 用 Python ユニットテスト（13件） |
 | `test_tla2nl_html.mjs` | `tla2nl.html` 用 Node.js ユニットテスト（16件、`vm` サンドボックス実行） |
+| `s4_tictactoe/TicTacToe.tla`, `TicTacToe.cfg`, `module.yaml`, `src/Main.kt` | 🤖 3×3 2次元配列の三目並べ TLA+ 仕様と、Kotlin (JVM / Amper `kotlin.bat`) から `tla2tools` の `tlc2.tool.impl.FastTool` (`initStates` / `getNextStates` / `CurrentStatus` 式評価) を直接呼び出す対話 CLI (`TlaTicTacToe`)。外部プロセス起動や `PrintT` 文字列パースなしで TLA+ 状態遷移を実行する最小構成 |
 
 ---
 
@@ -113,6 +115,7 @@ update: 2026-11-28
    - Python テスト: `mise exec python@3.12 -- python -W error -m unittest -v test_tla2nl.py`
    - Node HTML テスト: `node --test test_tla2nl_html.mjs`
    - TLC モデル検査: `s3_battlespirits` で `mise run export`（完了出力を `out.txt` へ保存）
+   - 🤖 **リポジトリ衛生上の注意 (2026-12-05 確認)**: `__pycache__/*.pyc` および空の `s3_battlespirits/states/26-11-17-*` が git 追跡下に残存している。また `test_tla2nl_html.mjs` の `embedded presets match workspace files` は `BSChoices.tla` 未同期のため引き続き失敗する。
 
 2. **環境上の注意点**
    - **公式ルール PDF の読取**: Read ツールの PDF 描画は pdftoppm 未導入で不可。Git Bash の `/mingw64/bin/pdftotext -layout in.pdf out.txt` で抽出（英語 PDF は可、日本語フロアルール PDF は抽出不可）。

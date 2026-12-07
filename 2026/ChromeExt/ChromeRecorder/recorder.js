@@ -358,7 +358,11 @@ async function run(label, fn) {
   try { return await fn(); }
   catch (e) {
     log(`エラー: ${label}: ${errText(e)}`);
-    if (state === "starting") { rec?.discard(); rec = null; sess = null; setState("idle"); }
+    if (state === "starting") {
+      rec?.discard(); rec = null; sess = null; setState("idle");
+      // 🤖 AI: 2026-12-07 待機中の右クリック録画が失敗・取消された場合、チェック ON のまま idle に残らないよう待機へ戻す (画面がなければ arm() がチェックを外す)
+      if ($("autoStart").checked) { log("自動録画: 待機に戻ります"); run("自動録画の待機", arm); }
+    }
   } finally { clearTimeout(watch); busyCount--; render(); }
 }
 

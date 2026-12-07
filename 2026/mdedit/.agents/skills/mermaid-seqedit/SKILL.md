@@ -1,18 +1,20 @@
 ---
 name: mermaid-seqedit
-description: Mermaid sequenceDiagram 単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要8シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
+description: Mermaid sequenceDiagram 単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-11-27
+update: 2026-12-05
 ---
 
-<!-- 🤖 AI 生成: 2026-11-20 作成。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
+<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-05 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
 
 # mermaid-seqedit — Mermaid シーケンス図エディタ & レンダラ比較
 
 ## 対象ファイル
 
-- エディタ本体: `mermaid_seq/seqedit.html`（`C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seqedit.html`）
-- 8レンダラ比較表: `mermaid_seq/seq_renderers_comparison.html`（`C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seq_renderers_comparison.html`）
+- エディタ本体: `C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seqedit.html`
+- 9レンダラ比較表: `C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seq_renderers_comparison.html`
+- 🤖 アプリ起動・タスク定義: `mermaid_seq/launch-app.mjs`, `mermaid_seq/mise.toml`
+- 🤖 スナップショット: `seqedit.261202.html`（`seqedit.html` と改行コードを除き同一）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
 ## `seqedit.html` の主要仕様・レイアウト規約
 
@@ -38,8 +40,9 @@ update: 2026-11-27
 
 5. **グループ囲み (`box [Color] [Title] ... end`) と途中生成・消滅 (`create` / `destroy`)**
    - `box`: `isCssCol` + `parseBox` で `mermaid.js` (`sequenceDb.ts` の `parseBoxData`) と同等に `CSS.supports('color', c)`（ただし本家 Mermaid / Obsidian 互換のため `#hex` は除外）で先頭トークンを判定（CSS 標準 148 色名、`transparent`、`rgb()` / `rgba()` / `hsl()` / `hsla()`、CSS Color 4 の `rgb(r g b / a)` 形式に対応）。色指定なら背景色として `pboxBg` 最背面レイヤに描画し、残りをタイトルとして解釈。
-   - `create participant|actor ...`: 直後にその参加者が関わるメッセージがあれば生成メッセージの Y 位置にボックスを配置し、矢印をボックス側面に接続。
-   - `destroy <id>`: 本家 Mermaid / Obsidian 準拠で、直後にその参加者が関わるメッセージがある場合はそのメッセージの直後（`dy = Math.max(cursor + 6, my + 18)`）に `✕` マークを描画してライフラインを停止し（単独行時もフォールバック描画）、開いている活性バーを閉じて末尾の参加者ボックスを非表示化。
+   - `create participant|actor ...`: 直後にその参加者が関わるメッセージがあれば生成メッセージの Y 位置にボックスを配置し、矢印をボックス側面に接続。直後に宛先メッセージが存在しない場合は `validateCreateDestroy` で構文エラーを警告（大文字小文字違いも検出）。
+   - `destroy <id>`: 本家 Mermaid / Obsidian 準拠で、直後にその参加者が関わるメッセージがある場合はそのメッセージの直後（`dy = Math.max(cursor + 6, my + 18)`）に `✕` マークを描画してライフラインを停止し（単独行時もフォールバック描画）、開いている活性バーを閉じて末尾の参加者ボックスを非表示化。直後に関与メッセージが無い場合や大文字小文字の不一致がある場合は `validateCreateDestroy` で Mermaid 互換性エラーを警告。
+   - **途中生成参加者の横位置移動 (ドラッグ並べ替え)**: `create` 参加者を左右ドラッグで他の参加者の前後に移動した際、Mermaid 記法では公式の事前宣言制限（重複 ID エラー）を説明する互換性警告モーダルを表示し、同意を得てから先頭宣言を追加して並べ替える。一方 **PlantUML 記法**では先頭宣言を追加するとプラグイン側で途中生成にならず上部配置となるため左右移動を禁止し（上下ドラッグで生成順を変更）、既に先頭事前宣言と `create` が共存している場合は `parsePuml` / `validateCreateDestroy` で警告しつつ描画位置も実挙動（上部配置）と一致させ、`reorderParts` / `toPlantUml` では先頭宣言を出力・維持しない。上下ドラッグは出現行（生成タイミング）の変更としてそのまま動作。
 
 6. **背景ハイライト (`rect`) と `box` の色・透過仕様・描画順**
    - `rect` は `pboxBg` の前面・ライフライン/メッセージの背面に描画される。
@@ -52,35 +55,56 @@ update: 2026-11-27
    - `deletePart(i)` は該当参加者の宣言行（および単独メンバーだった `box ... end`）に加え、接続する全メッセージ矢印 (`it.k === 'msg'`)、活性制御 (`it.k === 'act'`)、`destroy` (`it.k === 'destroy'`)、および `Note` の対象リスト（単独対象なら Note 行ごと）を一括削除する。
 
 8. **デフォルトソース (`SAMPLE`) とサンプル読込ボタン (`#bSample`)**
-   - `SAMPLE` 定数にレンダラの全対応表現（`title`、`autonumber`、`box ... end` (`rgba`)、`actor` / `participant` と `<br/>` 改行、`U->W` / `W-->U` / `U->>U` / `U<-U` を含む矢印各種、`create` / `destroy`、`+`/`-` および `activate`/`deactivate` によるネスト活性区間、長文自動折り返し、Note 3種 `left of` / `right of` / `over`、複合フラグメント・背景ハイライト全7種 `rect` (`rgba` + ネスト `rgb`) / `alt`+`else` / `loop` / `opt` / `break` / `par`+`and` / `critical`+`option`、`%%` コメント）を網羅格納。
+   - `SAMPLE` 定数は **Mermaid コードブロック (` ```mermaid `)** と **PlantUML コードブロック (` ```plantuml `)** の2つを含む Markdown ドキュメント形式。ヘッダーの図選択ドロップダウン (`#sBlock`) で `1 [Mermaid]` と `2 [PlantUML]` を切り替えて比較・編集できる。
+   - **ブロック1 (` ```mermaid `)**: `title`、`autonumber`、`box ... end` (`rgba`)、`actor` / `participant` と `<br/>` 改行、`U->W` / `W-->U` / `U->>U` / `U<-U` を含む矢印各種、`create` / `destroy`、`+`/`-` および `activate`/`deactivate` によるネスト活性区間、長文自動折り返し、Note 3種 `left of` / `right of` / `over`、複合フラグメント・背景ハイライト全7種 `rect` (淡色 `rgba(..., 1)` + ネスト `rgba(..., 1)`) / `alt`+`else` / `loop` / `opt` / `break` / `par`+`and` / `critical`+`option`、`%%` コメントを網羅。
+   - **ブロック2 (` ```plantuml `)**: `@startuml`〜`@enduml`、`title` (`\n` 改行)、`autonumber`、`box "Title" #RRGGBBaa ... end box`、`actor` / `participant` (`"表示名" as ID`・`\n` 改行)、`create` / `destroy`、`++`/`--` 活性制御、`note left/right/over`、`group #ECF3FEFF` 背景ハイライト、`alt`+`else` / `loop` / `opt`、PlantUML 矢印 (`->`, `-->`, `->>`, `-->>`, `<-`)、`'` コメントを網羅。
    - ヘッダーの「サンプル」ボタン (`#bSample`) でいつでも `SAMPLE` を再読込可能。
 
 9. **`box` / `rect` カラーピッカー (`#colPop`・右クリッククイックスウォッチ)**
    - **起動方法**:
-     - `rect` 枠のダブルクリック、タイトルなし `box` のダブルクリック、または `box` インライン編集横の `🎨 色` ボタン (`#editCol`)。
+     - `rect`（または PlantUML の `group #Hex`）枠のダブルクリック、タイトルなし `box` のダブルクリック、または `box` インライン編集横の `🎨 色` ボタン (`#editCol`)。
      - `box` / `rect` 右クリックメニューの「🎨 カラーピッカーで色変更...」および「色 (クイック選択)」スウォッチ行。
-   - **機能**: `<input type="color">` + 不透明度スライダー (`0`〜`100%`) + 12色プリセットスウォッチ + 任意色文字列入力欄 (`#cpTxt`) を双方向同期し、変更中は Undo 履歴を汚さず SVG のみライブプレビュー、`適用`/外側クリック/`Enter` で 1 ステップとして確定、`キャンセル`/`Esc` で元に戻す。`box` 変更時はタイトル (`rawTitle`) を保持して先頭色トークンのみ差し替える。
+   - **機能**: Figma / Chrome DevTools 風のカスタム HSV カラーピッカーを採用。2D 彩度・明度スペクトラム面 (`#cpSV`、無彩色時も色相/彩度を保持)、Hue / Alpha カスタムトラック (`#cpH` / `#cpA`)、変更前/現在の比較スウォッチ (`#cpPv`・クリックで元の色にリセット)、`EyeDropper` スポイト (`#cpEye`・対応ブラウザのみ)、RGBA ⇄ HSLA 出力形式切替 (`#cpFmt`) 付きチャンネル数値入力 (`#cpN0..3`)・任意 CSS 色文字列入力 (`#cpTxt`)、および16色パレットスウォッチ (8列×2段) を双方向同期。ヘッダードラッグ移動・矢印キー微調整に対応し、変更中は Undo 履歴を汚さず SVG のみライブプレビュー、`適用`/外側クリック/`Enter` で 1 ステップとして確定、`キャンセル`/`Esc` で元に戻す。PlantUML モード時は自動で `#RRGGBB` / `#RRGGBBaa` 形式に変換して書き戻す。
 
+10. **Markdown コードブロックの記法切替 (`#sLang`: Mermaid ⇄ PlantUML)・同意モーダル (`#pumlPop`)・ブロック設定に合わせた保存 (`#bSave`)**
+    - **デュアルパーサ & GUI 編集 (`parse` / `parsePuml`)**:
+      - Markdown 内の ```` ```mermaid ```` と ```` ```plantuml ```` (```` ```puml ````) コードブロック、および単体の Mermaid / PlantUML (`@startuml`〜`@enduml`) を自動判別して同一 SVG キャンバス上でレンダリング・GUI 直接編集（インライン編集、ドラッグ移動、矢印・活性変更、カラーピッカー、参加者追加/削除/並替、右クリックメニュー）可能。
+    - **コードブロック記法切替 (`#sLang` / `switchBlockSyntax`)**:
+      - ヘッダーの「記法: Mermaid / PlantUML」セレクタ (`#sLang`) で現在選択中のコードブロック（または単体ドキュメント）の記法を双方向変換（```` ```mermaid ```` ⇄ ```` ```plantuml ````）可能。
+      - Mermaid → PlantUML 切替時に PlantUML で直接表現できない要素が含まれる場合、確認モーダル (`#pumlPop` / `confirmPlantUmlIssues`) を表示し、該当行番号・機能名・代替表現と変換後の PlantUML コードプレビューを明示してユーザーの同意を得てから変換する：
+        - **矢じり無し線 (`->`, `-->`, `<-`, `<--`)**: PlantUML には矢じり無しメッセージ線が無いため塗り矢印 (`->`, `-->`, `<-`, `<--`) に変換。
+        - **左折返し自己呼び出し (`A<-A`, `A<--A`, `A<<-A`, `A<<--A`, `A(-A`, `A(--A`)**: PlantUML の左折返し自己呼び出しは左端や隣接ライフラインと重なる場合がある旨を通知。
+        - **背景ハイライト (`rect`)**: PlantUML にはヘッダ枠なし `rect` が無いため `group #RRGGBBaa` で代替出力。
+        - **`critical` 内の `option` 分岐**: PlantUML の `critical` には `option` 区切り構文が無いため `else [option] ...` に変換。
+        - **`box` の半透明色 (`rgba` / `hsla`)・複数行タイトル**: `rgba`/`hsla` は 8桁Hex (`#RRGGBBaa`) に変換、複数行タイトルは1行化。
+        - **構文エラー行**: 解釈できないエラー行がある場合は出力から除外される旨を警告。
+    - **ブロック設定に合わせた保存 (`saveAsBlockSetting` / `#bSave`)**:
+      - `Ctrl+S`・保存ボタン左クリック・保存メニュー先頭項目は現在のブロック設定に合わせて保存を行う（Markdown モードでは各ブロックの ```` ```mermaid ```` / ```` ```plantuml ```` 設定をそのまま保持して `.md` 保存、単体モードでは PlantUML なら `.puml`、Mermaid なら `.md`/`.mmd` で保存）。
 
-10. **右クリックメニューからのブロック追加・キー操作** <!-- 🤖 AI 追記: 2026-11-27 -->
-   - 複合フラグメント・`rect` を作る方法は2つ: (1) メッセージ・Note・ブロックのメニューの「囲む」行 (`wrapRow` → `wrap(a,b,type)`)、(2) 空き領域のメニューの「ここにブロックを追加」行 (`BLOCKS` 全7種)。
-   - (2) はクリックした位置 (`addAt(p.y, …)`) に `<type> 条件` (`rect` は `rect rgb(240,240,240)`)、仮メッセージ (最寄りの参加者 → 隣の参加者) 1件、`end` を挿入する。`rect` 以外は条件の編集状態で開始する。
-   - 図で要素を選択中に `Delete` または `Ctrl/Cmd+X` で削除 (`deleteLine(sel)`。クリップボードは使わない)。入力欄にフォーカスがある間は無効。
+11. **複合フラグメント (`alt` / `par` / `critical`) の解除・削除とセパレータ検証 (`unwrapBlock` / `parsePuml`)**
+    - **`unwrapBlock(L, n)`**: ブロック先頭行での削除 (`deleteLine`) や右クリック「囲みを解除」実行時、開始行と終了行 (`end`) を消すだけでなく、直下（深さ1）の内部セパレータ (`else`, `and`, `option`) も同時に削除して孤立セパレータの発生を防ぐ（ネストされた子ブロック内の `else` は保護）。
+    - **ブロック種別変更**: `alt` から `opt` や `loop` などセパレータ不可ブロックへ変更した際、直下のセパレータ行を自動除去。
+    - **構文検証 (`parsePuml`)**: PlantUML において `alt` / `par` / `critical` 外に孤立した `else` / `and` / `option` がある場合、構文エラー（Obsidian PlantUML plugin の `Cannot create group` クラッシュ要因）として検知しエディタ上で赤線警告する。
+    - **変換出力ガード (`toPlantUml` / `toMermaid`)**: 万一構文内に孤立したセパレータが存在しても、変換時に自動でスキップし壊れたコードの出力を防止する。
+
+12. **要素のキーボード削除と右クリック「囲む」** <!-- 🤖 2026-12-05 実コード確認 -->
+    - 図上で要素を選択中に `Delete` キーで `deleteLine(sel)` により削除（`Escape` で選択解除）。入力欄フォーカス時は無効。
+    - メッセージ・Note・ブロックの右クリックメニュー `wrapRow`（「囲む」行）から `BLOCKS` 7種で囲み追加（旧版にあった `Ctrl/Cmd+X` 削除および空き領域「ここにブロックを追加」は現行 `seqedit.html` には存在しない）。
 
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
-比較対象8レンダラ: `mermaid.js (公式)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
+比較対象9レンダラ: `mermaid.js (公式)`, `Obsidian (Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
 
 - **セクション1（メッセージ・矢印表現 全18項目）**:
   - 実線/破線 × 矢じり無し/塗り/開/半矢じり(上下)/✕終端/●終端/双方向、自己呼び出し(右折返し `A->A` / 左逆折返し `A<-A`)、外部ゲート (`[->A`)。
 - **セクション2（矢印ラベル表現 全7項目）**:
-  - 基本付与・省略、複数行・改行、文字装飾、文字色・矢印色変更、リンク/アイコン/数式、配置揃え、番号書式 (`Autonumber` 連携)。
+  - 基本付与・省略、複数行・改行、文字装飾、文字色・矢印色変更、リンク/アイコン/数式（Obsidian は `link A: Label @ obsidian://...` に対応、`class internal-link` は非対応）、配置揃え、番号書式 (`Autonumber` 連携)。
 - **セクション3（参加者・活性区間・複合フラグメント・注釈 全11項目）**:
-  - 矩形/人型/別名、特殊形状 (DB/Queue)、Box囲み、途中生成・消滅 (`create`/`destroy`)、活性バー、時間遅延、複合フラグメント (`alt`/`loop` 等)、背景ハイライト (`rect`)、ノート、区切り線/参照 (`==` / `ref`)、自動採番。
+  - 矩形/人型/別名、特殊形状 (DB/Queue、Obsidian は v1.8+ / Mermaid 11.10+ で `A@{type:database}` 対応)、グループ囲み (`box`) と色指定方式（`mermaid.js` / `Obsidian` / `seqedit.html`: `rgb()` / `rgba()` / `hsl()` / `hsla()` / CSS色名 / `transparent` 対応・`#hex` 不可、`PlantUML`: `#色名` / `#Hex` / `#RRGGBBaa`、`SequenceDiagram.org`: `#色名` / `#Hex`、`D2`: `style.fill`）、途中生成・消滅 (`create`/`destroy`)、活性バー、時間遅延、複合フラグメント (`alt`/`loop` 等)、背景ハイライト (`rect`)、ノート、区切り線/参照 (`==` / `ref`)、自動採番。
 - **セクション4（背景ハイライト・Box の色指定 & 透過仕様サンプル）**:
-  - 対応5レンダラ（`mermaid.js`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `D2`）の具体的な色指定・透過サンプルコードを収録。
+  - 対応6レンダラ（`mermaid.js`, `Obsidian (内蔵 Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `D2`）の具体的な色指定・透過サンプルコードを収録。
 
-## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 -->
+## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 / 2026-12-05 確認 -->
 
 - `mermaid_seq` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。
 - Chrome のパスは `CHROME` 環境変数 → 各 OS の標準パスの順に探す。引数で別の HTML も指定できる (`node launch-app.mjs ../mdedit.html`)。
