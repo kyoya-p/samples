@@ -601,7 +601,8 @@ function layout(m){
   const W=x[n-1]+bw[n-1]/2+30+rightX;
   const hasBox=m.boxes.some(b=>b.parts.length);
   const boxHeaderH=hasBox?(Math.max(1,...m.boxes.filter(b=>b.parts.length).map(b=>b.title?lines(b.title).length:1))*LHT+10):0;
-  const top=(m.title?40:12)+boxHeaderH;
+  const tL=m.title?lines(m.title):[],TLH=18;
+  const top=(tL.length?22+tL.length*TLH:12)+boxHeaderH;
   let cursor=top+BH+22;
   /* 🤖 AI: ライフライン前後の描画順 (pboxBg -> bg -> life -> msgLines -> barS -> blkLbl -> fg[note/destroy] -> lbl -> boxes) */
   const bg=[],life=[],msgLines=[],bars=[],blkLbl=[],fg=[],lbl=[],ys=[];
@@ -844,8 +845,9 @@ function layout(m){
     }
   });
   const barS=[...bars].sort((a,b)=>a.level-b.level||(b.y1-b.y0)-(a.y1-a.y0)).map(b=>`<g class="el" data-kind="bar" data-line="${b.line}"><rect class="bar" x="${x[b.i]-5+(b.level-1)*5}" y="${b.y0}" width="10" height="${Math.max(4,b.y1-b.y0)}"/></g>`).join('');
-  const titleS=m.title?`<g class="el" data-kind="title"${m.titleLine!=null?` data-line="${m.titleLine}"`:''}><text class="t" x="${W/2}" y="26" text-anchor="middle" font-size="17" font-weight="700">${esc(m.title)}</text></g>`:'';
-  if(m.title){const hw=tw(m.title)*17/13/2+8;minL=Math.min(minL,W/2-hw);maxR=Math.max(maxR,W/2+hw)}
+  const titleS=tL.length?`<g class="el" data-kind="title"${m.titleLine!=null?` data-line="${m.titleLine}"`:''}>`+
+    tL.map((l,k)=>`<text class="t" x="${W/2}" y="${24+k*TLH}" text-anchor="middle" font-weight="700">${esc(l)}</text>`).join('')+`</g>`:'';
+  if(tL.length){const hw=tw(m.title)*1.08/2+8;minL=Math.min(minL,W/2-hw);maxR=Math.max(maxR,W/2+hw)}
   const vbX=Math.min(0,minL-8),vbW=Math.max(W,maxR+8)-vbX;
   const style=`<style>.t{fill:${C.ink};font-size:13px;paint-order:stroke fill;stroke:${C.panel};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.box{fill:${C.box};stroke:${C.l2};stroke-width:1.2}.pbox{stroke:none}.life{stroke:${C.l2}}`+
     `.msg{stroke:${C.ink};stroke-width:1.5;fill:none}.dash{stroke-dasharray:6 4}.bar{fill:${C.bar};stroke:${C.ink};stroke-width:1}.destroy{stroke:${C.ink};stroke-width:2.4;stroke-linecap:round}`+
@@ -2072,7 +2074,7 @@ function splitDoc(t,k){
   const blocks=hits.map((h,i)=>{
     const tag=h[3].toLowerCase()==='mermaid'?'Mermaid':'PlantUML';
     const ti=h[4].match(/^[ \t]*title[ \t]*:?[ \t]*(.+)$/mi),hd=[...t.slice(0,h.index).matchAll(/^#{1,6}[ \t]+(.+)$/gm)].pop();
-    return `${i+1} [${tag}]: `+(ti?ti[1]:hd?hd[1]:'シーケンス図').trim().slice(0,44);
+    return `${i+1} [${tag}]: `+(ti?ti[1]:hd?hd[1]:'シーケンス図').replace(/<br\s*\/?>|\\n/gi,' ').trim().slice(0,44);
   });
   const nlPos=hit[0].indexOf('\n');
   const b0=hit.index+nlPos+1,b1=b0+hit[4].length;
