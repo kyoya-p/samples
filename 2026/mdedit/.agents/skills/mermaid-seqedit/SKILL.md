@@ -2,10 +2,10 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram 単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-12-05
+update: 2026-12-09
 ---
 
-<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-05 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
+<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-09 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
 
 # mermaid-seqedit — Mermaid シーケンス図エディタ & レンダラ比較
 
@@ -39,13 +39,13 @@ update: 2026-12-05
    - 自己呼び出し: `y = cursor + Ln * LHT + 4`、次要素への `cursor = y + 16`。
 
 5. **グループ囲み (`box [Color] [Title] ... end`) と途中生成・消滅 (`create` / `destroy`)**
-   - `box`: `isCssCol` + `parseBox` で `mermaid.js` (`sequenceDb.ts` の `parseBoxData`) と同等に `CSS.supports('color', c)`（ただし本家 Mermaid / Obsidian 互換のため `#hex` は除外）で先頭トークンを判定（CSS 標準 148 色名、`transparent`、`rgb()` / `rgba()` / `hsl()` / `hsla()`、CSS Color 4 の `rgb(r g b / a)` 形式に対応）。色指定なら背景色として `pboxBg` 最背面レイヤに描画し、残りをタイトルとして解釈。
+   - `box`: `isCssCol` + `parseBox` で `mermaid.js` (`sequenceDb.ts` の `parseBoxData`) と同等に `CSS.supports('color', c)`（ただし本家 Mermaid / Obsidian 互換のため `#hex` は除外）で先頭トークンを判定（CSS 標準 148 色名、`transparent`、`rgb()` / `rgba()` / `hsl()` / `hsla()`、CSS Color 4 の `rgb(r g b / a)` 形式に対応）。色指定なら背景色として `pboxBg` 最背面レイヤに描画し、残りをタイトルとして解釈。🤖 通常状態では `.pbox{stroke:none}` で枠線なし描画（8px 透明ヒット枠により外周クリック・選択・右クリック可能、選択時は `.sel .pbox` でアクセント色の実線枠を表示）。
    - `create participant|actor ...`: 直後にその参加者が関わるメッセージがあれば生成メッセージの Y 位置にボックスを配置し、矢印をボックス側面に接続。直後に宛先メッセージが存在しない場合は `validateCreateDestroy` で構文エラーを警告（大文字小文字違いも検出）。
    - `destroy <id>`: 本家 Mermaid / Obsidian 準拠で、直後にその参加者が関わるメッセージがある場合はそのメッセージの直後（`dy = Math.max(cursor + 6, my + 18)`）に `✕` マークを描画してライフラインを停止し（単独行時もフォールバック描画）、開いている活性バーを閉じて末尾の参加者ボックスを非表示化。直後に関与メッセージが無い場合や大文字小文字の不一致がある場合は `validateCreateDestroy` で Mermaid 互換性エラーを警告。
    - **途中生成参加者の横位置移動 (ドラッグ並べ替え)**: `create` 参加者を左右ドラッグで他の参加者の前後に移動した際、Mermaid 記法では公式の事前宣言制限（重複 ID エラー）を説明する互換性警告モーダルを表示し、同意を得てから先頭宣言を追加して並べ替える。一方 **PlantUML 記法**では先頭宣言を追加するとプラグイン側で途中生成にならず上部配置となるため左右移動を禁止し（上下ドラッグで生成順を変更）、既に先頭事前宣言と `create` が共存している場合は `parsePuml` / `validateCreateDestroy` で警告しつつ描画位置も実挙動（上部配置）と一致させ、`reorderParts` / `toPlantUml` では先頭宣言を出力・維持しない。上下ドラッグは出現行（生成タイミング）の変更としてそのまま動作。
 
 6. **背景ハイライト (`rect`) と `box` の色・透過仕様・描画順**
-   - `rect` は `pboxBg` の前面・ライフライン/メッセージの背面に描画される。
+   - `rect` は `pboxBg` の前面・ライフライン/メッセージの背面に描画される。🤖 通常状態では `.rblk{stroke:none}` で枠線なし描画（8px 透明ヒット枠により外周クリック・色変更・右クリック・ドラッグ可能、選択時は `.sel .blk` でアクセント色の実線枠を表示）。
    - `bg`（`rect` および `alt`/`loop` 等の複合フラグメントブロック）はネスト深度昇順・面積降順（`a.depth - b.depth || b.area - a.area`）でソートして描画し、外側・大きいブロックほど背面（下層）、内側・小さいブロックほど前面（上層）に重なるようにする。
    - CSS 標準 148 色名、`transparent`、`rgb()` / `rgba()` / `hsl()` / `hsla()`、CSS Color 4 `/` 区切り α 指定に対応（`#hex` は廃止・非対応）。
    - `rgba()` / `hsla()` / `/` 付き α 指定時は `fill-opacity: 1` で指定 α をそのまま適用、`rgb()` / `hsl()` / CSS 色名など不透明色を指定した場合は自動で半透明（`rect`: `0.35`, `box`: `0.22`）にする。
@@ -90,6 +90,15 @@ update: 2026-12-05
 12. **要素のキーボード削除と右クリック「囲む」** <!-- 🤖 2026-12-05 実コード確認 -->
     - 図上で要素を選択中に `Delete` キーで `deleteLine(sel)` により削除（`Escape` で選択解除）。入力欄フォーカス時は無効。
     - メッセージ・Note・ブロックの右クリックメニュー `wrapRow`（「囲む」行）から `BLOCKS` 7種で囲み追加（旧版にあった `Ctrl/Cmd+X` 削除および空き領域「ここにブロックを追加」は現行 `seqedit.html` には存在しない）。
+
+13. **SVG 描画順（ライフライン前後関係）とテキスト縁取り** <!-- 🤖 2026-12-09 実装・検証 -->
+    - 描画順 (`layout`): `pboxBg` → `bgS` → `life` → `msgLines`（矢印本体＋`.hit`）→ `barS`（`level` 昇順・高さ降順でソートし、ネスト活性バーを外側の手前に描画）→ `blkLbl`（複合フラグメントの `.tab`・種別/条件テキスト）→ `fg`（`Note` / `destroy ✕`）→ `lbl`（通常テキスト `textLines` (`y - 5`) + `numBadge` + 端点ハンドル `.mh`）→ `boxes`。
+    - 全図テキスト (`.t`: `title`, `box` タイトル, `participant`/`actor`, メッセージラベル, `Note`, 複合フラグメントタブ・条件ラベル) に `paint-order:stroke fill;stroke:${C.panel};stroke-width:4;stroke-linejoin:round;stroke-linecap:round` を適用して背景色縁取り（ライト `#ffffff` 白縁取り / ダーク `--panel`）を描画（`.nbt` 連番バッジ文字は対象外）。
+    - `lbl` グループおよび `blkLbl` グループにも `data-kind` / `data-line` を付与し、`startEdit` は `.el[data-line="${n}"] text.t` を参照、`pointerdown` は `data-lbl` ドラッグを `'move'` 扱いにして選択・インライン編集・右クリック・ドラッグ移動・`.sel` 強調を維持。
+
+14. **下部 `<footer>` バー廃止と `#st` フローティングトースト化** <!-- 🤖 2026-12-09 実装・検証 -->
+    - 常駐の `<footer>`（参加者/要素数・構文エラー一覧・操作ガイド文）を削除し、`<main>` を画面下端まで拡張。
+    - 構文エラー表示はガター (`#lnI .e`) とソース行オーバーレイ (`#errs .errl`) を維持し、一時通知 (`flash(msg)`) は非占有・既定非表示のフローティングトースト `<div id="st">`（`#st.on` を 2.2 秒付与）で表示（初期読込時は `silent` 指定で非表示）。
 
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
