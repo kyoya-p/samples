@@ -1,8 +1,98 @@
+# 🤖 AI生成: ローカルリポジトリ不要のリモート master -> gh-pages 同期タスク
+
 [tasks."gh-pages"]
-description = "Deploy current branch to gh-pages branch"
-run = """
-git push origin HEAD:gh-pages --force
-echo "=== Deployed to gh-pages branch ==="
-echo "Site URL: https://kyoya-p.github.io/samples/"
-echo "Target HTML: https://kyoya-p.github.io/samples/2026/BS/X/deck_share_trend.html"
-"""
+alias = "gh-pages-sync"
+description = "ローカルリポジトリ不要でリモート master を gh-pages へそのまま反映 (dangling gitlink 自動除外・.nojekyll 付与)"
+dir = "{{cwd}}"
+usage = '''
+flag "--dry-run" help="リモート送信せずツリー生成・検証のみ実行"
+flag "--repo <url>" default="https://github.com/kyoya-p/samples.git" help="対象リモートリポジトリ URL"
+flag "--branch <branch>" default="master" help="反映元ブランチ名"
+'''
+shell = "node -e"
+run = '''
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const repoUrl = process.env.usage_repo || 'https://github.com/kyoya-p/samples.git';
+const branch = process.env.usage_branch || 'master';
+const dryRun = process.env.usage_dry_run === 'true';
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mise-ghp-'));
+
+const env = Object.assign({}, process.env, {
+  GIT_INDEX_FILE: path.join(tmpDir, 'index'),
+  GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME || 'gh-pages-sync',
+  GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL || 'noreply@github.com',
+  GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME || 'gh-pages-sync',
+  GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL || 'noreply@github.com'
+});
+
+const git = (args, input) => execFileSync('git', ['-C', tmpDir].concat(args), { env, input, encoding: 'utf8' });
+const gitLive = args => execFileSync('git', ['-C', tmpDir].concat(args), { env, stdio: 'inherit' });
+
+try {
+  git(['init', '--bare', '-q']);
+  gitLive(['fetch', '--depth=1', '--filter=blob:none', repoUrl, 'refs/heads/' + branch + ':refs/heads/src']);
+  git(['read-tree', 'refs/heads/src']);
+
+  const entries = git(['ls-files', '-s', '-z']).split('\0').filter(Boolean);
+  const paths = new Set();
+  const gitlinks = [];
+  for (const line of entries) {
+    const m = line.match(/^(\d+)\s+[0-9a-f]+\s+\d+\t(.+)$/);
+    if (!m) continue;
+    paths.add(m[2]);
+    if (m[1] === '160000') gitlinks.push(m[2]);
+  }
+
+  const registered = new Set();
+  if (paths.has('.gitmodules')) {
+    const gm = git(['cat-file', '-p', 'refs/heads/src:.gitmodules']);
+    for (const ln of gm.split(/\r?\n/)) {
+      const pm = ln.match(/^\s*path\s*=\s*(.+?)\s*$/);
+      if (pm) registered.add(pm[1]);
+    }
+  }
+
+  const dangling = gitlinks.filter(p => !registered.has(p));
+  if (dangling.length) {
+    const rmInput = dangling.map(p => '0 ' + '0'.repeat(40) + '\t' + p + '\0').join('');
+    git(['update-index', '-z', '--index-info'], rmInput);
+  }
+
+  let nojekyllAdded = false;
+  if (!paths.has('.nojekyll')) {
+    const emptyBlob = git(['hash-object', '-w', '--stdin'], '').trim();
+    git(['update-index', '-z', '--index-info'], '100644 ' + emptyBlob + '\t.nojekyll\0');
+    nojekyllAdded = true;
+  }
+
+  const tree = git(['write-tree']).trim();
+  const parent = git(['rev-parse', 'refs/heads/src']).trim();
+  const parentTree = git(['rev-parse', 'refs/heads/src^{tree}']).trim();
+  const target = tree === parentTree
+    ? parent
+    : git(['commit-tree', tree, '-p', parent, '-m', 'Sync ' + branch + ' to gh-pages']).trim();
+
+  const remaining160000 = git(['ls-tree', '-r', '-z', target])
+    .split('\0')
+    .filter(l => l.startsWith('160000')).length;
+
+  console.log('repo: ' + repoUrl + ' (' + branch + ' -> gh-pages)');
+  console.log('source: ' + parent);
+  console.log('removed dangling gitlinks (' + dangling.length + '): ' + (dangling.join(', ') || 'none'));
+  console.log('nojekyll added: ' + nojekyllAdded);
+  console.log('target: ' + target + ' (remaining 160000: ' + remaining160000 + ')');
+
+  if (dryRun) {
+    console.log('[dry-run] push skipped');
+  } else {
+    gitLive(['push', '--force', repoUrl, target + ':refs/heads/gh-pages']);
+    console.log('=== Deployed to https://kyoya-p.github.io/samples/ ===');
+  }
+} finally {
+  try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) {}
+}
+'''
