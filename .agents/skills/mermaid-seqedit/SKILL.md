@@ -62,7 +62,7 @@ update: 2026-12-10
    - `SAMPLE` 定数は **Mermaid コードブロック (` ```mermaid `)** と **PlantUML コードブロック (` ```plantuml `)** の2つを含む Markdown ドキュメント形式。ヘッダーの図選択ドロップダウン (`#sBlk`、表示 `1 [Mermaid]: <タイトル>`) で `1 [Mermaid]` と `2 [PlantUML]` を切り替えて比較・編集できる。
    - **ブロック1 (` ```mermaid `)**: `title`、`autonumber`、`box ... end` (`rgba`)、`actor` / `participant` と `<br/>` 改行、`U->W` / `W-->U` / `U->>U` / `U<-U` を含む矢印各種、`create` / `destroy`、`+`/`-` および `activate`/`deactivate` によるネスト活性区間、長文自動折り返し、Note 3種 `left of` / `right of` / `over`、複合フラグメント・背景ハイライト全7種 `rect` (淡色 `rgba(..., 1)` + ネスト `rgba(..., 1)`) / `alt`+`else` / `loop` / `opt` / `break` / `par`+`and` / `critical`+`option`、`%%` コメントを網羅。
    - **ブロック2 (` ```plantuml `)**: `@startuml`〜`@enduml`、`title` (`\n` 改行)、`autonumber`、`box "Title" #RRGGBBaa ... end box`、`actor` / `participant` (`"表示名" as ID`・`\n` 改行)、`create` / `destroy`、`++`/`--` 活性制御、`note left/right/over`、`group #ECF3FEFF` 背景ハイライト、`alt`+`else` / `loop` / `opt`、PlantUML 矢印 (`->`, `-->`, `->>`, `-->>`, `<-`)、`'` コメントを網羅。
-   - ヘッダーの「サンプル」ボタン (`#bSample`) でいつでも `SAMPLE` を再読込可能。
+   - ヘッダーの「Demo」ボタン (`#bSample`) でいつでも `SAMPLE` を再読込可能。`loadText` ではなく `edit(0, ta.value.length, newVal)` (`execCommand('insertText')`) 経由で全文置換し、変更前後のテキストと `doc`/`savedSrc` メタデータを `docSnaps` に記録するため、Demo 読込後や追編集後も `Ctrl+Z` / `Ctrl+Y`（`#src` 非フォーカス時・フォーカス時共通）でテキスト・`doc.md`・`doc.name`・`#sBlk` を元の状態へ復元/再適用可能。
 
 9. **`box` / `rect` カラーピッカー (`#colPop`・右クリッククイックスウォッチ)**
    - **起動方法**:
@@ -107,8 +107,20 @@ update: 2026-12-10
 
 15. **クエリパラメタ `?e` による view / edit モード切替** <!-- 🤖 2026-12-10 実装・検証 -->
     - `URLSearchParams(location.search).has('e')` が偽（`?e` 未付与）の場合のみ **view モード** (`VIEW_MODE = true`, `body.view-only`) とし、`?e` 付与時のみ **edit モード** (`VIEW_MODE = false`) として動作。
-    - view モードではソース欄 (`.src`)・スプリッタ (`#split`)・編集系 UI（`autonumber` / ファイル名 / 記法切替 / サンプル / 開く / 再読込 / 保存）を非表示化し、`#src` を `readOnly` に設定、SVG 上のクリック選択・ダブルクリック編集・ドラッグ・右クリックメニュー・D&D 読込・ショートカットキー・`save()` による `localStorage` / `#z=` 書換を無効化（ズーム・`#sBlk` ブロック切替のみ許可）。
-    - view モード時のヘッダー右端 `#bEdit`（「編集」ボタン）クリックで現在の `#hash` を維持したまま `?e` 付与 URL へ遷移。
+    - view モードではソース欄 (`.src`)・スプリッタ (`#split`)・編集系 UI（`autonumber` / ファイル名 / 記法切替 / Demo / 開く / 再読込 / 保存）を非表示化し、`#src` を `readOnly` に設定、SVG 上のクリック選択・ダブルクリック編集・ドラッグ・右クリックメニュー・D&D 読込・ショートカットキー・`save()` による `localStorage` / `#z=` 書換を無効化（ズーム・`#sBlk` ブロック切替のみ許可）。
+    - view モード時の `<header>` は外枠なしの右上固定ボタン群（`position: fixed; top: 6px; right: 20px; border: 0; background: transparent`・各要素 `height: 22px`・`#sBlk` 最大幅 `110px`）として `<main>` を画面上端から全高展開。図の水平中央配置 (`#view svg`, `#stickyBody svg`, `#dragPv svg` に `margin: 0 auto`) は **edit / view 両モード共通** で適用（`Ctrl+ホイール` ズームは拡大前後の SVG 実オフセット `ox0` / `ox1` を基準にカーソル追従）。倍率表示 `#zv` はクリックで `100%` → 全体表示 (`fitZoom`, `min 0.1`) → 元の倍率をループする `<button>`、右端 `#bEdit` は鉛筆 SVG アイコンボタン（クリックで `#hash` 維持のまま `?e` 付与 URL へ遷移）。
+
+16. **スクロール時の上部アクター固定表示 (`#stickyWrap` / `#stickyHdr`)** <!-- 🤖 2026-12-10 実装・検証 -->
+    - `#stage` 内で `#view` の兄弟要素として高さ 0・`position:sticky; top:-12px` の `#stickyWrap` → `#stickyHdr` を配置（`view.querySelector('svg')` を汚さず、トグル時のレイアウトずれ 0px・横スクロール・ズーム (`40%`–`300%`) に 1:1 追従）。
+    - `layout(m)` で上部 `box` 見出し (`stickyPbox`)・上部配置アクター/参加者ボックス (`createY[i] == null` の `stickyBoxes`)・接続用ライフライン片 (`stickyLife`) のみを `[hdrY0, hdrY1]` (`hdrY1 = top + BH + 10`) で切り出した `stickySvg` を生成し、`stage.scrollTop > 12 + geo.hdrY0 * zoom - 4` で `.on` 表示。
+    - 下端境界は `#stickyBody`＋`<svg id="stickyWave">`（`24×13` の C1 連続 `<pattern id="stickyWavePat">`）による 2 本の平行波線セパレータとし、2 本の波線の間を `.sw-gap{fill:var(--panel)}` で空白塗り潰し（ライト/ダーク自動追従）。
+    - `applySel()` は `#view` と `#stickyBody` の両方に `.sel` を同期。
+
+17. **ブロック上辺ドラッグ開始位置変更・選択中ブロック内部移動・削除メニュー分割** <!-- 🤖 2026-12-10 実装・検証 -->
+    - `closeBlock` で全ブロック (`rect` / `alt` / `loop` / `opt` / `par` / `critical` / `break` / `group`) の `bstart` `<g>` 内に `<rect class="bbody">`（非選択時は `pointer-events: none`、`.sel .bbody` のみ `pointer-events: all; cursor: move`）と `<line class="btop">`（`cursor: ns-resize`、`stroke-width="10"`）を追加。
+    - `.btop` ドラッグ (`D.mode = 'btop'`) は `moveRange` によりブロック開始行のみ移動（初回直下 `else`/`and`/`option` または `blockEnd` を超える移動および他ブロック境界と交差する移動を拒否）。上方向拡大時は境界を跨いだ行へ `+2` 空白インデント付与、下方向縮小時は `-2` 空白デデントを行い、ブロック終端 `end` は変更しない。
+    - ブロック選択中は `.sel .bbody` によりブロック内の空白領域ドラッグで `rangeOf(D.line)`（開始行〜`end` のブロック全体）を移動。`bgS` の描画順が内側要素より背面のため、内側ブロック・メッセージ・Note 等が前面優先でヒット。
+    - ブロック (`bstart`) 右クリックメニューでは従来の「囲みを解除」＋「削除」を **「削除」**（`unwrapBlock` により囲み行のみ解除し内容は保持）と **「削除(内容含む)」**（`rangeOf(n)` 全行削除）へ分割。
 
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
