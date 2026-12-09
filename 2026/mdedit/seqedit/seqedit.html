@@ -122,28 +122,35 @@ main{flex:1;min-height:0;display:flex}
 #st{position:fixed;left:50%;bottom:16px;transform:translate(-50%,8px);background:var(--ink);color:var(--panel);font-size:12.5px;padding:6px 14px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;z-index:19;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #st.on{opacity:1;transform:translate(-50%,0)}
 .drop{outline:3px dashed var(--accent);outline-offset:-6px}
+/* 🤖 AI: ?e 未付与時の view モード */
+.view-only-only{display:none}
+body.view-only .view-only-only{display:inline-flex}
+body.view-only .edit-only,body.view-only .src,body.view-only #split{display:none!important}
+body.view-only header .grp{border-right:0;padding-right:0;margin-right:0}
+body.view-only #view svg *{cursor:default!important}
 @media (max-width:820px){main{flex-direction:column}.src{width:100%;height:40%;border-right:0;border-bottom:1px solid var(--line)}}
 </style>
 </head>
 <body>
 <header>
-  <div class="grp">
+  <div class="grp edit-only">
     <label title="メッセージに連番を自動付与 (autonumber 行の追加 / 削除)" style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" id="cAuto">autonumber</label>
   </div>
   <div class="grp">
     <button id="bZm" title="図を縮小(図の上で Ctrl+ホイールでも可)">−</button><span id="zv">100%</span><button id="bZp" title="図を拡大(図の上で Ctrl+ホイールでも可)">＋</button>
   </div>
   <span class="sp"></span>
-  <span id="fn" style="color:var(--muted);font-size:12px"></span>
+  <span id="fn" class="edit-only" style="color:var(--muted);font-size:12px"></span>
   <select id="sBlk" title="この .md 内のどのシーケンス図を編集するか" hidden></select>
-  <select id="sLang" title="現在の図 / Markdown コードブロックの記法 (Mermaid ⇄ PlantUML 切替)">
+  <button id="bEdit" class="view-only-only" title="編集モード (?e) で開く">編集</button>
+  <select id="sLang" class="edit-only" title="現在の図 / Markdown コードブロックの記法 (Mermaid ⇄ PlantUML 切替)">
     <option value="mermaid">記法: Mermaid</option>
     <option value="plantuml">記法: PlantUML</option>
   </select>
-  <button id="bSample" title="全機能を網羅したデフォルトのサンプル図を読み込む">サンプル</button>
-  <button id="bOpen" title=".md / .mmd / .puml を開く(.md は mermaid / plantuml シーケンス図ブロックのみ編集)。ダイアログは最後に使ったフォルダから開始">開く</button>
-  <button id="bReload" title="開いているファイルを再読込(カーソル・選択・スクロール維持)" hidden>再読込</button>
-  <button id="bSave" title="保存 (Ctrl+S: Mermaid .md/.mmd または PlantUML .puml/.md を選択可能)">保存 ▾</button>
+  <button id="bSample" class="edit-only" title="全機能を網羅したデフォルトのサンプル図を読み込む">サンプル</button>
+  <button id="bOpen" class="edit-only" title=".md / .mmd / .puml を開く(.md は mermaid / plantuml シーケンス図ブロックのみ編集)。ダイアログは最後に使ったフォルダから開始">開く</button>
+  <button id="bReload" class="edit-only" title="開いているファイルを再読込(カーソル・選択・スクロール維持)" hidden>再読込</button>
+  <button id="bSave" class="edit-only" title="保存 (Ctrl+S: Mermaid .md/.mmd または PlantUML .puml/.md を選択可能)">保存 ▾</button>
   <input id="file" type="file" accept=".mmd,.md,.puml,.plantuml,.iuml,.txt" hidden>
 </header>
 <main>
@@ -157,6 +164,10 @@ main{flex:1;min-height:0;display:flex}
 "use strict";
 const $=s=>document.querySelector(s);
 const ta=$('#src'), view=$('#view'), stage=$('#stage'), hl=$('#hl'), st=$('#st');
+/* 🤖 AI: query パラメタに ?e を付与しなかった場合のみ view モード */
+const VIEW_MODE=!new URLSearchParams(location.search).has('e');
+if(VIEW_MODE){document.body.classList.add('view-only');ta.readOnly=true}
+$('#bEdit').onclick=()=>{const u=new URL(location.href);u.searchParams.set('e','');location.href=u.href.replace(/([?&]e)=([&#]|$)/,'$1$2')};
 const FONT='"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif';
 const LH=20, PAD=8;
 const ctx=document.createElement('canvas').getContext('2d'); ctx.font='13px '+FONT;
@@ -1363,12 +1374,13 @@ function overlay(html){
 }
 
 view.addEventListener('click',e=>{
-  if(drag.moved||justClosedColPop)return;
+  if(VIEW_MODE||drag.moved||justClosedColPop)return;
   const g=e.target.closest('.el'),n=g&&g.dataset.line!=null?+g.dataset.line:null;
   if(n!=null&&model.byLine[n]){select(n,false);const {L,off}=lineOffsets();ta.setSelectionRange(off[n],off[n]+L[n].length);reveal(n)}
   else{sel=null;applySel()}
 });
 view.addEventListener('dblclick',e=>{
+  if(VIEW_MODE)return;
   const g=e.target.closest('.el');
   if(g){
     if(g.dataset.kind==='part')renamePart(+g.dataset.pi,'label');
@@ -1406,7 +1418,7 @@ function boxRangeFor(bi,side,x){
 /* ---------- drag ---------- */
 const drag={on:false,moved:false};
 view.addEventListener('pointerdown',e=>{
-  if(e.button!==0||!geo||editEl||colPopState||justClosedColPop)return;
+  if(VIEW_MODE||e.button!==0||!geo||editEl||colPopState||justClosedColPop)return;
   const p=svgPt(e),D={on:true,moved:false,sx:p.x,sy:p.y,mode:null,line:null,copy:false,lp:null};
   const h=e.target.closest('.lh'),g=e.target.closest('.el');
   const be=e.target.closest('.bedge');
@@ -2094,12 +2106,13 @@ function menuFor(g,p,pt){
   return items;
 }
 view.addEventListener('contextmenu',e=>{
+  if(VIEW_MODE)return;
   e.preventDefault();if(!model||!geo)return;
   const g=e.target.closest('.el');
   if(g&&g.dataset.line!=null)select(+g.dataset.line,false);else{sel=null;applySel()}
   showMenu(e.clientX,e.clientY,menuFor(g,svgPt(e),{x:e.clientX,y:e.clientY}));
 });
-stage.addEventListener('contextmenu',e=>{if(e.target===stage||e.target===view){e.preventDefault();if(model)showMenu(e.clientX,e.clientY,menuFor(null,null,{x:e.clientX,y:e.clientY}))}});
+stage.addEventListener('contextmenu',e=>{if(!VIEW_MODE&&(e.target===stage||e.target===view)){e.preventDefault();if(model)showMenu(e.clientX,e.clientY,menuFor(null,null,{x:e.clientX,y:e.clientY}))}});
 
 /* ---------- source interaction ---------- */
 const MD_BLK_RE=/^([ \t]*)(`{3,}|~{3,})[ \t]*(mermaid|plantuml|puml)\b[^\n]*\n([\s\S]*?)^\1\2[ \t]*\r?$/gm;
@@ -2139,6 +2152,7 @@ ta.addEventListener('keydown',e=>{
   if(e.key==='Tab'){e.preventDefault();document.execCommand('insertText',false,'  ')}
 });
 document.addEventListener('keydown',e=>{
+  if(VIEW_MODE)return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();stopEdit(true);closeColPop(true);saveFile();return}
   if(colPopState)return;
   const tag=document.activeElement&&document.activeElement.tagName;
@@ -2746,9 +2760,9 @@ function loadFile(f,h){
     loadText(t,f.name,h,{mtime:f.lastModified,size:f.size});
   });
 }
-addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drop')});
-addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drop')});
-addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drop');
+addEventListener('dragover',e=>{if(VIEW_MODE)return;e.preventDefault();document.body.classList.add('drop')});
+addEventListener('dragleave',e=>{if(!VIEW_MODE&&!e.relatedTarget)document.body.classList.remove('drop')});
+addEventListener('drop',e=>{if(VIEW_MODE)return;e.preventDefault();document.body.classList.remove('drop');
   const f=e.dataTransfer.files[0],it=e.dataTransfer.items&&e.dataTransfer.items[0];if(!f)return;
   const hp=it&&it.getAsFileSystemHandle?it.getAsFileSystemHandle().catch(()=>null):Promise.resolve(null);
   hp.then(h=>loadFile(f,h&&h.kind==='file'?h:null))});
@@ -2796,7 +2810,7 @@ function reloadFromExternal(cur){
   flash('外部変更を反映: '+(doc.name||''));
 }
 async function checkFileUpdate(){
-  if(!doc.handle||checkingFile||editEl)return;
+  if(VIEW_MODE||!doc.handle||checkingFile||editEl)return;
   checkingFile=true;
   try{
     if(doc.handle.queryPermission){
@@ -2837,6 +2851,7 @@ function setHash(){
   const q=++packSeq;pack(t).then(z=>{if(q===packSeq)history.replaceState(null,'','#z='+z)}).catch(plain);
 }
 function save(){
+  if(VIEW_MODE)return;
   clearTimeout(saveT);
   saveT=setTimeout(()=>{
     setHash();
@@ -2867,7 +2882,7 @@ function update(){
   }else{
     loadText(src||SAMPLE,src?'':'sample.md',null,null,true);
   }
-  if(doc.name&&!doc.handle){const d0=doc;try{const h=await idb('readonly',st=>st.get('handle'));if(h&&h.name===d0.name&&doc===d0){doc.handle=h;showName();checkFileUpdate()}}catch(e){}}
+  if(!VIEW_MODE&&doc.name&&!doc.handle){const d0=doc;try{const h=await idb('readonly',st=>st.get('handle'));if(h&&h.name===d0.name&&doc===d0){doc.handle=h;showName();checkFileUpdate()}}catch(e){}}
 })();
 </script>
 </body>

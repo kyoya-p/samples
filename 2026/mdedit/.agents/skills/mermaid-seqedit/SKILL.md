@@ -2,18 +2,18 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram / PlantUML シーケンス図の単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-12-09
+update: 2026-12-10
 ---
 
-<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-09 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
+<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-10 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
 
 # mermaid-seqedit — Mermaid シーケンス図エディタ & レンダラ比較
 
 ## 対象ファイル
 
-- エディタ本体: `mermaid_seq/seqedit.html`（`2026/mdedit/` からの相対パス）
-- 9レンダラ比較表: `mermaid_seq/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
-- 🤖 アプリ起動・タスク定義: `mermaid_seq/launch-app.mjs`, `mermaid_seq/mise.toml`
+- エディタ本体: `seqedit/seqedit.html`（`2026/mdedit/` からの相対パス）
+- 9レンダラ比較表: `seqedit/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
+- 🤖 アプリ起動・タスク定義: `seqedit/launch-app.mjs`, `seqedit/mise.toml`
 - 🤖 スナップショット: `seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
 ## `seqedit.html` の主要仕様・レイアウト規約
@@ -105,6 +105,11 @@ update: 2026-12-09
     - 構文エラー表示はガター (`#lnI .e`) とソース行オーバーレイ (`#errs .errl`) を維持し、一時通知 (`flash(msg)`) は非占有・既定非表示のフローティングトースト `<div id="st">`（`#st.on` を 2.2 秒付与）で表示（初期読込時は `silent` 指定で非表示）。
     - 🤖 `title` は `<br/>` / `\n` を `tL = lines(m.title)`（`TLH = 18`）で複数行 `<text class="t">` として中央揃え描画し、`top` 計算 (`22 + tL.length * TLH`) に反映、`#sBlk` のブロック名からは `<br/>` / `\n` を空白置換して整形。
 
+15. **クエリパラメタ `?e` による view / edit モード切替** <!-- 🤖 2026-12-10 実装・検証 -->
+    - `URLSearchParams(location.search).has('e')` が偽（`?e` 未付与）の場合のみ **view モード** (`VIEW_MODE = true`, `body.view-only`) とし、`?e` 付与時のみ **edit モード** (`VIEW_MODE = false`) として動作。
+    - view モードではソース欄 (`.src`)・スプリッタ (`#split`)・編集系 UI（`autonumber` / ファイル名 / 記法切替 / サンプル / 開く / 再読込 / 保存）を非表示化し、`#src` を `readOnly` に設定、SVG 上のクリック選択・ダブルクリック編集・ドラッグ・右クリックメニュー・D&D 読込・ショートカットキー・`save()` による `localStorage` / `#z=` 書換を無効化（ズーム・`#sBlk` ブロック切替のみ許可）。
+    - view モード時のヘッダー右端 `#bEdit`（「編集」ボタン）クリックで現在の `#hash` を維持したまま `?e` 付与 URL へ遷移。
+
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
 比較対象9レンダラ: `mermaid.js (公式)`, `Obsidian (Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
@@ -120,7 +125,7 @@ update: 2026-12-09
 
 ## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 / 2026-12-05 確認 -->
 
-- `mermaid_seq` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。
+- `seqedit` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。
 - Chrome のパスは `CHROME` 環境変数 → 各 OS の標準パスの順に探す。引数で別の HTML も指定できる (`node launch-app.mjs ../mdedit.html`)。
 - file:// で開くため PWA としてのインストールは不可 (manifest/Service Worker は http(s) が必要)。
 - file:// で開いたページでは Chrome メニューの「ショートカットを作成」がグレーで使えない (2026-12-02 ユーザー確認)。ブラウザの操作でアプリ化するには http(s) で配信する必要がある。
