@@ -60,3 +60,13 @@ description: >-
 - 〜13:46: 同一オリジン以外の Origin 付き POST は 403
 - 14:41: どの Origin(chrome-extension / http / https)でも 200 に変化(b12949 のまま)
 - 2026-12-04 14:29: 引き続き全 Origin で 200(ACAO は Origin を反射、OPTIONS プリフライト 200、b12949 のまま)
+
+## 拡張のページ翻訳(2026-12-09 追加、ChromeExt/NanoTranslator の注入方式を参考)
+- 右クリック「ページを Gemma で翻訳 / 元に戻す」/ Alt+P → `chrome.scripting.executeScript(files:["page.js"])`。再実行で原文に戻して終了(`globalThis.__gemmaPage.stop`)
+- page.js → `chrome.runtime.sendMessage({type:"gemma-batch", texts, target})` → background.js が b5401004l:8080 へ `/api/translate-batch` と同じ要求(json_schema で件数固定、原文のまま返った英文の再送も同じ)。サーバー(server.mjs)不要、Mixed Content も無関係(SW から送るため)
+- 1 まとまり(40 件・2500 字)訳すごとに集め直し、表示中→近い順。scroll(capture)・resize・MutationObserver(childList)で追加分を訳す。nodeValue の書き換えは childList に掛からない
+- バッジは閉じた Shadow DOM(`gemma-translate-badge`)。訳先は `chrome.storage.local` の `gt.page.target`
+- 接続失敗は `stop:true` で即中止し「中止: 翻訳サーバーに接続できません」を表示
+- 検証(2026-12-09、Playwright 1.62.1 同梱 Chromium + `--load-extension`、テスト用コピーに host_permissions `<all_urls>` を追加して SW から `translatePage` を呼ぶ): 英語ページ 11 件 → 日本語 約 6 秒、画面外の節も訳す、後から追加した段落も訳す、原文/訳文切替、英語へ切替で日本語段落だけ訳す、再実行で原文に戻りバッジ消去
+  - 閉じた Shadow DOM 内のボタンは CDP `DOM.getDocument({pierce:true})` + `DOM.getBoxModel` の座標クリックで操作できる
+- 制限: インライン要素で分かれた文は断片ごと(実測「このガイドでは、 設定方法と プロジェクトの設定および…」)。NanoTranslator の目印 `<n>…</n>` 方式は未移植

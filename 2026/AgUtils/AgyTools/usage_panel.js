@@ -370,7 +370,7 @@ return {
 
 // 🤖 AI変更: HTML(agy-panel.html)は静的ソースとして直接編集する。ここでは動的生成せず、usage_data.js のみ書き出す
 function writePanel(data = buildData()) {
-  const outPath = path.join(__dirname, 'usage_data.js');
+  const outPath = path.join(os.homedir(), '.gemini', 'usage', 'usage_data.js'); // 🤖 ホームディレクトリ相対 (コードの配置場所に依存しない。パネル HTML も同じ場所に置く)
   fs.writeFileSync(outPath, 'window.__USAGE = ' + JSON.stringify(data) + ';\n', 'utf8'); // ページが再読込せずに読み直すデータ
   return { outPath, data };
 }

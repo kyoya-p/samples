@@ -1,5 +1,7 @@
 # ClaudeCodeTools
 
+> 🤖 2026-12-09〜: 実行時のファイルは `~/.claude/usage/` に配置する（`2026/AgUtils/usage-install.mjs`、`mise run on-hooks`）。hook は `~/.claude/usage/bin/usage_hook.js`、パネルは `~/.claude/usage/` の HTML と `usage_data.js`。コード更新後は `mise run on-hooks` を再実行。
+
 Claude Code の使用率（5時間枠・週次）とモデル別トークン使用量を記録し、HTML パネルで表示するツール。
 
 ## ファイル
@@ -52,7 +54,7 @@ Claude Code の使用率（5時間枠・週次）とモデル別トークン使�
 - 5時間枠・週次の使用率推移: 現在値と残り時間バッジ、100% 到達予測（枠開始基準、直近ペース基準: 5時間枠は1時間前・週次は1日前。週次グラフは表示期間が3d以下の間のみ1時間前）、更新時刻（週次グラフはドットを描画せず折れ線のみ）
 - トークン使用量: 「モデル別」「Effort別」「モデル×Effort別」および「累積」「/時」を切り替えて積み上げエリアで表示。凡例ボタン（`.cl-toggle`）で系列ごとの表示／非表示をトグル可能
 - 各グラフの表示範囲: 1h / 5h / 12h / 24h / 3d / 7d / 15d / 30d（ブラウザに保存、右端は枠の最終日時または100%到達日時の早いほう）
-- 画面アクティブ時（表示中）に30秒間隔で `usage_data.js`（同じフォルダ）を読み直して再描画する。ページのリロードはしない（ドラッグ中・非表示中は停止、タブ復帰時に更新）。範囲・凡例の選択は localStorage から復元、横ドラッグ位置は再描画後も維持（範囲変更で解除）。`usage_panel.js` は `claude-panel.html` と `usage_data.js` を同時に出力する
+- 画面アクティブ時（表示中）に30秒間隔で `usage_data.js`（同じフォルダ = `~/.claude/usage/`）を読み直して再描画する。ページのリロードはしない（ドラッグ中・非表示中は停止、タブ復帰時に更新）。範囲・凡例の選択は localStorage から復元、横ドラッグ位置は再描画後も維持（範囲変更で解除）。`usage_panel.js` は `claude-panel.html` と `usage_data.js` を同時に出力する
 
 ## セットアップ
 
@@ -60,7 +62,7 @@ Claude Code の使用率（5時間枠・週次）とモデル別トークン使�
 
 ```json
 "Stop": [
-  { "hooks": [ { "type": "command", "command": "node <path-to-ClaudeCodeTools>/usage_hook.js", "timeout": 300, "async": true } ] }
+  { "hooks": [ { "type": "command", "command": "node ~/.claude/usage/bin/usage_hook.js", "timeout": 300, "async": true } ] }
 ]
 ```
 
@@ -73,7 +75,7 @@ Claude Code に次のように指示する（パスは環境に合わせて置�
 
 ```text
 ~/.claude/settings.json の hooks.Stop に、次のコマンドを async で追加して。
-  node <path-to-ClaudeCodeTools>/usage_hook.js
+  node ~/.claude/usage/bin/usage_hook.js
 timeout は 300。既存の Stop フックは残すこと。
 usage_sample.js を直接登録しないこと（claude -p が Stop を再発火して無限再帰になるため）。
 追加後、JSON として読めることと、参照先ファイルが存在することを確認して。

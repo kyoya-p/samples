@@ -1,0 +1,5 @@
+# 🤖 AI生成: AgUtils 用タスク。hook 登録の本体は 2026/mise.agents.toml (agy-hook / claude-hook) に一元化し、ここでは呼び出すだけ
+[tasks.on-hooks]
+alias = ["on-hook"]
+description = "各 Agent (agy, claude) の usage hook を有効化 (agy-hook + claude-hook。再実行しても重複しない)"
+depends = ["agy-hook", "claude-hook"]

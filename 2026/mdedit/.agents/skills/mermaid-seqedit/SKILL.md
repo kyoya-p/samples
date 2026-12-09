@@ -11,8 +11,8 @@ update: 2026-12-09
 
 ## 対象ファイル
 
-- エディタ本体: `C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seqedit.html`
-- 9レンダラ比較表: `C:\Users\kyoya\projs\samples\2026\mdedit\mermaid_seq\seq_renderers_comparison.html`
+- エディタ本体: `mermaid_seq/seqedit.html`（`2026/mdedit/` からの相対パス）
+- 9レンダラ比較表: `mermaid_seq/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
 - 🤖 アプリ起動・タスク定義: `mermaid_seq/launch-app.mjs`, `mermaid_seq/mise.toml`
 - 🤖 スナップショット: `seqedit.261202.html`（`seqedit.html` と改行コードを除き同一）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 

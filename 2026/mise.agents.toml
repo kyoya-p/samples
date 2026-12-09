@@ -1,17 +1,16 @@
 # Google Antigravity (agy) & Claude Code 関連タスク
+# 🤖 2026-12-09: hook・パネルはホームディレクトリ (~/.claude/usage, ~/.gemini/usage) に配置して使う。コードの配置場所に依存しない
 
 ["agy-panel"]
-description = "AgyTools の使用率パネル (agy-panel.html) をブラウザで開く（採取・生成は hook 経由）"
-dir = "AgUtils/AgyTools"
+description = "AgyTools の使用率パネル (~/.gemini/usage/agy-panel.html) をブラウザで開く（採取・生成は hook 経由。配置は agy-hook）"
 run = [
-    "node ../../open-panel.mjs agy-panel.html",
+    "node open-panel.mjs ~/.gemini/usage/agy-panel.html",
 ]
 
 ["claude-panel"]
-description = "ClaudeCodeTools の使用率パネル (claude-panel.html) をブラウザで開く（採取・生成は hook 経由）"
-dir = "AgUtils/ClaudeCodeTools"
+description = "ClaudeCodeTools の使用率パネル (~/.claude/usage/claude-panel.html) をブラウザで開く（採取・生成は hook 経由。配置は claude-hook）"
 run = [
-    "node ../../open-panel.mjs claude-panel.html",
+    "node open-panel.mjs ~/.claude/usage/claude-panel.html",
 ]
 
 [agents-panels]
@@ -20,21 +19,21 @@ description = "AgyTools・ClaudeCodeTools 両方のパネルをブラウザで�
 depends = ["agy-panel", "claude-panel"]
 
 ["agy-hook"]
-description = "Antigravity (T3 Code & CLI) に AgyTools の Stop フックを登録"
-dir = "AgUtils/AgyTools"
-run = '''node -e "const fs=require('fs'),os=require('os'),p=require('path');const cmd='node '+p.join(process.cwd(),'usage_hook.js').replace(/\\/g,'/');const reg=f=>{const j=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):{};j['agy-usage']={Stop:[{type:'command',command:cmd,timeout:300}]};fs.mkdirSync(p.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n');console.log('Registered agy-usage Stop hook in',f);};reg(p.join(os.homedir(),'.gemini','config','hooks.json'));const t3p=p.join(os.homedir(),'.t3','userdata','providers','antigravity');if(fs.existsSync(t3p)){for(const d of fs.readdirSync(t3p)){const prof=p.join(t3p,d);if(fs.existsSync(p.join(prof,'antigravity-acp')))reg(p.join(prof,'config','hooks.json'));}}"'''
+description = "AgyTools を ~/.gemini/usage へ配置し、Antigravity (CLI & T3 Code) に Stop フックを登録（再実行で上書き。コード更新後も再実行）"
+dir = "AgUtils"
+run = "node usage-install.mjs agy"
 
 ["t3code-hook"]
 alias = ["t3-hook", "t3code-hooks"]
-description = "T3 Code (Antigravity & Claude Agent) の Usage 採取 Stop フックを有効化"
+description = "T3 Code (Antigravity & Claude Agent) の Usage 採取 Stop フックを有効化（~/.gemini/usage へ配置）"
 depends = ["claude-hook"]
-dir = "AgUtils/AgyTools"
-run = '''node -e "const fs=require('fs'),os=require('os'),p=require('path');const cmd='node '+p.join(process.cwd(),'usage_hook.js').replace(/\\/g,'/');const t3p=p.join(os.homedir(),'.t3','userdata','providers','antigravity');let n=0;if(fs.existsSync(t3p)){for(const d of fs.readdirSync(t3p)){const prof=p.join(t3p,d);if(!fs.existsSync(p.join(prof,'antigravity-acp')))continue;const f=p.join(prof,'config','hooks.json');const j=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):{};j['agy-usage']={Stop:[{type:'command',command:cmd,timeout:300}]};fs.mkdirSync(p.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n');console.log('Registered T3 Code agy-usage Stop hook in',f);n++;}}if(!n)console.warn('No T3 Code Antigravity profile found under',t3p);"'''
+dir = "AgUtils"
+run = "node usage-install.mjs agy --t3-only"
 
 ["claude-hook"]
-description = "Claude Code (~/.claude/settings.json) に ClaudeCodeTools の UserPromptSubmit/Stop フックを登録(再実行で重複せず置換)"
-dir = "AgUtils/ClaudeCodeTools"
-run = '''node -e "const fs=require('fs'),os=require('os'),p=require('path'),f=p.join(os.homedir(),'.claude','settings.json'),cmd='node '+p.join(process.cwd(),'usage_hook.js').replace(/\\/g,'/'),j=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):{};j.hooks=j.hooks||{};for(const ev of ['UserPromptSubmit','Stop']){j.hooks[ev]=(j.hooks[ev]||[]).filter(x=>!JSON.stringify(x).includes('usage_hook.js'));j.hooks[ev].unshift({hooks:[{type:'command',command:cmd,timeout:300,async:true}]});}fs.mkdirSync(p.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n');console.log('Registered ClaudeCodeTools hooks (UserPromptSubmit, Stop) in',f);"'''
+description = "ClaudeCodeTools を ~/.claude/usage へ配置し、~/.claude/settings.json に UserPromptSubmit/Stop フックを登録（再実行で重複せず置換。コード更新後も再実行）"
+dir = "AgUtils"
+run = "node usage-install.mjs claude"
 
 ["enable-hook"]
 alias = ["enable-hooks", "agents-hooks"]

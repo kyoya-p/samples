@@ -11,16 +11,26 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 
 ## ディレクトリ構成
 - リポジトリ: `2026/AgUtils/AgyTools`（`AgUtils` 配下。旧 `2026/AgyTools` から移動）
-- [usage_hook.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_hook.js): Stop フック入口（`{"decision":""}` の標準出力、10分間隔／リセット時のみ追記判定、追記時のみ `usage_data.js` 更新、`process.exit(0)` による確実な終了、mise shim `node.exe` 自動検出）
-- [usage_sample.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_sample.js): `agy -p "/usage"` の結果および各 `brain` ログを集計し追記（欠損枠は直近の既知値を自動継承）
-- [usage_panel.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_panel.js): 集計データを自動更新用データ (`usage_data.js`) に書き出す（HTML は書き出さない）（3パネル構成、全系列トグル表示、欠損値 forward-fill、過去サンプルの `unknown` 再解決）
-- [agy-panel.html](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/agy-panel.html): HTML パネル（静的ファイル・git管理下。直接編集する。動的生成しない）
-- [usage_data.js](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/usage_data.js): ブラウザ再読込なしの 30 秒自動更新用データ (`window.__USAGE = ...`)（.gitignore 対象）
+- [usage_hook.js](../../../usage_hook.js): Stop フック入口（`{"decision":""}` の標準出力、10分間隔／リセット時のみ追記判定、追記時のみ `usage_data.js` 更新、`process.exit(0)` による確実な終了、mise shim `node.exe` 自動検出）
+- [usage_sample.js](../../../usage_sample.js): `agy -p "/usage"` の結果および各 `brain` ログを集計し追記（欠損枠は直近の既知値を自動継承）
+- [usage_panel.js](../../../usage_panel.js): 集計データを自動更新用データ (`usage_data.js`) に書き出す（HTML は書き出さない）（3パネル構成、全系列トグル表示、欠損値 forward-fill、過去サンプルの `unknown` 再解決）
+- [agy-panel.html](../../../agy-panel.html): HTML パネル（静的ファイル・git管理下。直接編集する。動的生成しない）
+- `~/.gemini/usage/usage_data.js`: ブラウザ再読込なしの 30 秒自動更新用データ (`window.__USAGE = ...`)（生成物。リポジトリには置かない）
 - 採取データ・ログ配置先（`~/.gemini/usage/`・git管理外）:
   - `usage_samples.jsonl`: 採取データ（1行 = 1サンプリング）
   - `.usage_hook.lock`: 同時実行防止ロック（5分以上前の古いロックは無視）
   - `usage_hook.log`: フック実行エラーログ
-- [README.md](file:///C:/Users/kyoya/projs/samples/2026/AgUtils/AgyTools/README.md): 仕様・フック設定手順
+- [README.md](../../../README.md): 仕様・フック設定手順
+
+## 🤖 配置（2026-12-09〜: コードの配置場所に依存しない）
+- 実行時のファイルはすべて `~/.gemini/usage/` に置く。リポジトリのコード（`2026/AgUtils/AgyTools`）はソース。
+  - `~/.gemini/usage/bin/`: `usage_hook.js` / `usage_sample.js` / `usage_panel.js` のコピー（hook はここから起動）
+  - `~/.gemini/usage/agy-panel.html`: パネル HTML のコピー。`usage_data.js` も同じ場所に生成（`usage_panel.js` の `outPath` はホームディレクトリ相対）
+  - `~/.gemini/usage/usage_samples.jsonl` / `latest_usage.txt` / `usage_hook.log` / `.usage_hook.lock`
+- 配置と登録: `2026/AgUtils/usage-install.mjs`（`mise run on-hooks` / `enable-hook` / `claude-hook` / `agy-hook` / `t3code-hook` から呼ぶ）。コピー → hook 登録（コマンドは `node ~/.gemini/usage/bin/usage_hook.js` の絶対パス）→ `usage_data.js` 生成。再実行しても重複しない。
+- **コード（HTML・JS）を更新したら `mise run on-hooks` を再実行**してホームディレクトリ側へ反映する。コードを移動しても hook・パネルの URL・データは変わらない。
+- パネルを開く: `mise run agy-panel`（`node open-panel.mjs ~/.gemini/usage/agy-panel.html`）。
+- 確認（2026-12-09）: 別フォルダから `node ~/.claude/usage/bin/usage_hook.js` を実行 → `latest_usage.txt` 更新、エラーログ追記なし。両パネルともホームディレクトリ側の HTML で表示。
 
 ## パネル仕様（3パネル構成）
 - **カード配置順**（上から）: 週次（7d）→ 5時間枠（5h）→ 使用量。
@@ -75,6 +85,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
   <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
   - 🤖 hook タスク（`enable-hook` / `agy-hook` / `claude-hook` / `t3code-hook`）は `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。AgyTools 内からも同じ定義で実行される（`AgyTools/mise.toml` に hook タスクを置かない）。
   - 🤖 `enable-hook` = `agy-hook` + `claude-hook`（Claude 側は `UserPromptSubmit` + `Stop`）。
+  - 🤖 `mise run on-hooks`（エイリアス `on-hook`、`2026/AgUtils/mise.toml`）= `agy-hook` + `claude-hook` を depends で呼ぶだけ（本体は `mise.agents.toml`）。2026-12-09 実行: `~/.claude/settings.json`・`~/.gemini/config/hooks.json` とも実行前と差分なし（登録済み・重複なし）。新しいマシンでは `AgUtils` で `mise trust` が必要。
   - 🤖 `t3code-hook`（エイリアス `t3-hook` / `t3code-hooks`）は T3 Code プロファイルのみ登録し、`depends = ["claude-hook"]` で Claude のフックも登録する。
 - **ホイール（全グラフ）**: 下=隣の広い範囲、上=隣の狭い範囲へ切り替え。右端（終端時刻）は変えない。`preventDefault` のためグラフ上のページスクロールは止まる。
 

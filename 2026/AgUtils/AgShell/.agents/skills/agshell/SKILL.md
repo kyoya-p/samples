@@ -13,7 +13,7 @@ update: 2026-12-05
 
 ## ディレクトリ・ツールチェーン構成
 
-- ルート: `C:\Users\kyoya\projs\samples\2026\AgUtils\AgShell`
+- ルート: `2026/AgUtils/AgShell`（リポジトリ相対。配置場所はマシンごとに異なる）
 - `rust-toolchain.toml`: `1.99.1-x86_64-pc-windows-gnu`（Visual Studio Build Tools 不要）
 - `Cargo.toml` 依存クレート: `regex-lite`, `serde`, `serde_json`, `unicode-width`
 

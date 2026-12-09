@@ -1,5 +1,7 @@
 # AgyTools
 
+> 🤖 2026-12-09〜: 実行時のファイルは `~/.gemini/usage/` に配置する（`2026/AgUtils/usage-install.mjs`、`mise run on-hooks`）。hook は `~/.gemini/usage/bin/usage_hook.js`、パネルは `~/.gemini/usage/` の HTML と `usage_data.js`。コード更新後は `mise run on-hooks` を再実行。
+
 Google Antigravity (`agy`) の使用率（5時間枠・週次、および別枠の Gemini 4 Argon 週次）とモデル別トークン使用量を記録し、HTML パネルで表示するツール。
 
 ## ファイル
@@ -65,7 +67,7 @@ Google Antigravity (`agy`) の使用率（5時間枠・週次、および別枠�
    - 凡例の各項目をクリックして表示／非表示を切り替え可能
 - 各グラフの表示範囲: 1h / 5h / 12h / 24h / 3d / 7d / 15d / 30d（ブラウザに保存、右端は枠の最終日時または100%到達日時の早いほう）
 - 全系列・モデル・集計単位の選択状態はブラウザ（`localStorage`）に保存されます。
-- 画面アクティブ時（表示中）に30秒間隔で `usage_data.js`（同じフォルダ）を読み直して再描画する。ページのリロードはしない（ドラッグ中・非表示中は停止、タブ復帰時に更新）。範囲・凡例の選択は localStorage から復元、横ドラッグ位置は再描画後も維持（範囲変更で解除）。`usage_panel.js` は `agy-panel.html` と `usage_data.js` を同時に出力する
+- 画面アクティブ時（表示中）に30秒間隔で `usage_data.js`（同じフォルダ = `~/.gemini/usage/`）を読み直して再描画する。ページのリロードはしない（ドラッグ中・非表示中は停止、タブ復帰時に更新）。範囲・凡例の選択は localStorage から復元、横ドラッグ位置は再描画後も維持（範囲変更で解除）。`usage_panel.js` は `agy-panel.html` と `usage_data.js` を同時に出力する
 
 
 ## セットアップ
@@ -78,7 +80,7 @@ Google Antigravity (`agy`) の使用率（5時間枠・週次、および別枠�
     "Stop": [
       {
         "type": "command",
-        "command": "node <path-to-AgyTools>/usage_hook.js",
+        "command": "node ~/.gemini/usage/bin/usage_hook.js",
         "timeout": 300
       }
     ]
@@ -95,7 +97,7 @@ Google Antigravity (`agy`) の使用率（5時間枠・週次、および別枠�
 
 ```text
 ~/.gemini/config/hooks.json に agy-usage の Stop フックとして次のコマンドを追加して。
-  node <path-to-AgyTools>/usage_hook.js
+  node ~/.gemini/usage/bin/usage_hook.js
 timeout は 300。既存のフック設定（orca-status など）は残すこと。
 usage_sample.js を直接登録しないこと（agy -p が Stop を再発火して無限再帰になるため）。
 追加後、JSON として読めることと、参照先ファイルが存在することを確認して。
