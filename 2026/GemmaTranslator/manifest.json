@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Gemma 翻訳",
   "version": "0.2.0",
-  "description": "右クリックメニュー・Alt+P で社内 Gemma 4(b5401004l)により選択文・表示中のページを翻訳する",
+  "description": "右クリックメニュー・Alt+P で社内 Gemma 4(b5401004l、⚙ 設定で変更可)により表示中のページを翻訳する",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzjjwXdC37dbZH7NHYyVR7CXThURs51+WHBlq3DqxbV6eyRGn76GlKxtXwIAhrM77WENuywG9y23XvrNw5VkBIdATRQwx8RkGeJkvPemCNO8O80No5XS6TrKSOiHORRTmY1k7tx/mZbuxMwpVCC4onp0MBjQkEP2PMB3E0+Qz1fo5eg0iDn37bek9tXajeEdiguBW5oRYD2rvTBXyOLSp2a1Iv5GXDnHk9Nk9r1gpYIWUPjgfnzdxnkxZwsNs+nGbW5hbNqjGllCbz34vgeQJx6ggm2oDJ6+YCVxJqrEabQM2WmobacPwNevh+Ht100jAeA9XDJ6w1cf4QYsxQjaAhQIDAQAB",
   "minimum_chrome_version": "121",
   "permissions": [
@@ -26,7 +26,11 @@
       "suggested_key": {
         "default": "Alt+P"
       },
-      "description": "ページを Gemma で翻訳 / 元に戻す"
+      "description": "ページを Gemma で翻訳"
     }
-  }
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }

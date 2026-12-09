@@ -1,6 +1,6 @@
 ---
 name: mermaid-seqedit
-description: Mermaid sequenceDiagram 単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
+description: Mermaid sequenceDiagram / PlantUML シーケンス図の単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
 update: 2026-12-09
 ---
@@ -14,7 +14,7 @@ update: 2026-12-09
 - エディタ本体: `mermaid_seq/seqedit.html`（`2026/mdedit/` からの相対パス）
 - 9レンダラ比較表: `mermaid_seq/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
 - 🤖 アプリ起動・タスク定義: `mermaid_seq/launch-app.mjs`, `mermaid_seq/mise.toml`
-- 🤖 スナップショット: `seqedit.261202.html`（`seqedit.html` と改行コードを除き同一）、`seqedit.261127.html`（PlantUML 対応前の旧版）
+- 🤖 スナップショット: `seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
 ## `seqedit.html` の主要仕様・レイアウト規約
 
@@ -24,8 +24,8 @@ update: 2026-12-09
    - 双方向矢印（`<<->>`, `<<-->>`）は `marker-start="url(#mF)"` と `orient="auto-start-reverse"` で両端塗り矢じりを描画。
 
 2. **自己呼び出し (`a === b`) の描画**
-   - 右折返し（通常）: `M${x1} ${y}H${x1+36}V${y+10}H${x1+2}`、ラベル中心 `x1 + 18`（`data-self="1"`）。
-   - 左折返し（`<-`, `<--`, `<<-`, `<<--`, `(-`, `(--`）: `M${x1} ${y}H${x1-36}V${y+10}H${x1-2}`、ラベル中心 `x1 - 18`（`data-self="-1"`）。`#bFlip` / 右クリックメニューで左右反転可能。
+   - 右折返し（通常）: `M${x1} ${y}H${x1+32}A4 4 0 0 1 ${x1+36} ${y+4}V${y+6}A4 4 0 0 1 ${x1+32} ${y+10}H${x1+2}`（角は半径 4 の丸め）、ラベル中心 `x1 + 18`（`data-self="1"`）。
+   - 左折返し（`<-`, `<--`, `<<-`, `<<--`, `(-`, `(--`）: `M${x1} ${y}H${x1-32}A4 4 0 0 0 ${x1-36} ${y+4}V${y+6}A4 4 0 0 0 ${x1-32} ${y+10}H${x1-2}`、ラベル中心 `x1 - 18`（`data-self="-1"`）。右クリックメニュー「⇄ 折返し左右を反転」で左右反転（`#bFlip` ボタンは無い、2026-12-09 確認）。
 
 3. **ラベル配置・クランプ・自動折り返し (`wrapTxt` / `clampCX`)**
    - **ブロック枠からはみ出す**: `loop` / `alt` 等の複合フラグメント枠の横幅計算 (`touch(a, b)`) にはメッセージラベル幅 (`tw(txt)`) を含めず、矢印の端点座標のみを渡す。
@@ -40,6 +40,10 @@ update: 2026-12-09
 
 5. **グループ囲み (`box [Color] [Title] ... end`) と途中生成・消滅 (`create` / `destroy`)**
    - `box`: `isCssCol` + `parseBox` で `mermaid.js` (`sequenceDb.ts` の `parseBoxData`) と同等に `CSS.supports('color', c)`（ただし本家 Mermaid / Obsidian 互換のため `#hex` は除外）で先頭トークンを判定（CSS 標準 148 色名、`transparent`、`rgb()` / `rgba()` / `hsl()` / `hsla()`、CSS Color 4 の `rgb(r g b / a)` 形式に対応）。色指定なら背景色として `pboxBg` 最背面レイヤに描画し、残りをタイトルとして解釈。🤖 通常状態では `.pbox{stroke:none}` で枠線なし描画（8px 透明ヒット枠により外周クリック・選択・右クリック可能、選択時は `.sel .pbox` でアクセント色の実線枠を表示）。
+   - 🤖 参加者 (`actor` / `participant`) 右クリック「グループ (box) を作成」(`createBoxFor(i)`, 2026-12-09): `box` 未所属かつ非 `create` の参加者のみ表示。`reorderParts(L,i,i)` で宣言を先頭へ正規化後、対象行を `box rgba(59, 130, 246, 0.14) グループ` ... `end`（PlantUML: `box "グループ" #3B82F624` ... `end box`）で包み、box 行を選択・インライン編集開始。
+   - 🤖 box 範囲変更・グループ間移動 (2026-12-09): `layout` が `geo.boxes=[{idx,x0,x1}]` を返し、box 左右端に `.bedge` ハンドル (幅 10px, `ew-resize`, 最前面 `edgeS`) を描画。端ドラッグ (`drag.mode='bedge'`) は `boxRangeFor(bi,side,x)` で新メンバー (先頭宣言参加者の連続範囲、他 box 所属者の手前で停止、途中生成は読み飛ばし、最低1名) を求め `reorderParts(L,i,i,false,{boxOf})` で宣言部を再構築。参加者の横ドラッグは `boxAtX(x)` で落とし先 box を判定 (プレビュー破線枠) し `reorderParts(...,{box})` で所属変更 (box 外へ落とすと脱退、最後の1名が抜けた box は消滅)。
+   - 🤖 ドラッグ中プレビュー (2026-12-09): `endDrag` の処理本体を `applyDrop(p,L,dry)` に分離。`pointermove` 毎 (rAF) に `dragPreview(p)` が `dryRun` を立てて `applyDrop(...,true)` を実行し、`edit()` が実編集せず結果テキストを記録 (`flash` も抑止、create の互換性確認ダイアログ経路はスキップ)。結果を `parse`→`layout` して `#dragPv` (stage 内 absolute、元図を覆う、破線枠) に描画し、移動対象行 (`pendingSel`) に `.sel` を付与。変化なし・構文エラー増加時はプレビュー非表示 (元図とガイド線を表示)。結果テキストが前回と同じなら再描画しない。描画時は FLIP アニメーション: `animKeys(svg,L,parts)` が `.el` / `line.life[data-pid]` を「種別+ソース行内容+出現順」(参加者は ID) で対応付け、直前表示 (前回プレビュー or 元図) との画面位置差を `translate` (CTM 倍率で除算) で与えて `transition: transform .3s` で新位置へ移動、対応なし要素はフェードイン (box 背景の伸縮はアニメなし)。位置計測は `animRect(el)`: 選択時のみ表示される端点ハンドル `.mh` を除いた子要素の外接矩形 (含めると元図=非選択 / プレビュー=`.sel` で矩形が変わり、矢印ラベルが横に数百 px ずれた位置から斜めに移動する不具合になる、2026-12-09 契約手順.md で再現・修正)。
+   - 🤖 Ctrl (mac: ⌘)+ドラッグでコピー (2026-12-09): `COPY_MODES=['move','note','to','from']` で `drag.copy` を立て、`move` は `copyRange(L,a,b,y)` (元を残して複製、範囲内ドロップは直後へ)、`note` は複製後に対象参加者をずらす (縦移動 12px 以下なら直後へ複製)、矢印端 `to`/`from` は端を変えたメッセージを直後行に追加。ドラッグ中の Ctrl 押下/解放 (`keydown`/`keyup`) で即プレビュー更新、カーソル `copy`。参加者・box 端ドラッグはコピー対象外。
    - `create participant|actor ...`: 直後にその参加者が関わるメッセージがあれば生成メッセージの Y 位置にボックスを配置し、矢印をボックス側面に接続。直後に宛先メッセージが存在しない場合は `validateCreateDestroy` で構文エラーを警告（大文字小文字違いも検出）。
    - `destroy <id>`: 本家 Mermaid / Obsidian 準拠で、直後にその参加者が関わるメッセージがある場合はそのメッセージの直後（`dy = Math.max(cursor + 6, my + 18)`）に `✕` マークを描画してライフラインを停止し（単独行時もフォールバック描画）、開いている活性バーを閉じて末尾の参加者ボックスを非表示化。直後に関与メッセージが無い場合や大文字小文字の不一致がある場合は `validateCreateDestroy` で Mermaid 互換性エラーを警告。
    - **途中生成参加者の横位置移動 (ドラッグ並べ替え)**: `create` 参加者を左右ドラッグで他の参加者の前後に移動した際、Mermaid 記法では公式の事前宣言制限（重複 ID エラー）を説明する互換性警告モーダルを表示し、同意を得てから先頭宣言を追加して並べ替える。一方 **PlantUML 記法**では先頭宣言を追加するとプラグイン側で途中生成にならず上部配置となるため左右移動を禁止し（上下ドラッグで生成順を変更）、既に先頭事前宣言と `create` が共存している場合は `parsePuml` / `validateCreateDestroy` で警告しつつ描画位置も実挙動（上部配置）と一致させ、`reorderParts` / `toPlantUml` では先頭宣言を出力・維持しない。上下ドラッグは出現行（生成タイミング）の変更としてそのまま動作。
@@ -55,7 +59,7 @@ update: 2026-12-09
    - `deletePart(i)` は該当参加者の宣言行（および単独メンバーだった `box ... end`）に加え、接続する全メッセージ矢印 (`it.k === 'msg'`)、活性制御 (`it.k === 'act'`)、`destroy` (`it.k === 'destroy'`)、および `Note` の対象リスト（単独対象なら Note 行ごと）を一括削除する。
 
 8. **デフォルトソース (`SAMPLE`) とサンプル読込ボタン (`#bSample`)**
-   - `SAMPLE` 定数は **Mermaid コードブロック (` ```mermaid `)** と **PlantUML コードブロック (` ```plantuml `)** の2つを含む Markdown ドキュメント形式。ヘッダーの図選択ドロップダウン (`#sBlock`) で `1 [Mermaid]` と `2 [PlantUML]` を切り替えて比較・編集できる。
+   - `SAMPLE` 定数は **Mermaid コードブロック (` ```mermaid `)** と **PlantUML コードブロック (` ```plantuml `)** の2つを含む Markdown ドキュメント形式。ヘッダーの図選択ドロップダウン (`#sBlk`、表示 `1 [Mermaid]: <タイトル>`) で `1 [Mermaid]` と `2 [PlantUML]` を切り替えて比較・編集できる。
    - **ブロック1 (` ```mermaid `)**: `title`、`autonumber`、`box ... end` (`rgba`)、`actor` / `participant` と `<br/>` 改行、`U->W` / `W-->U` / `U->>U` / `U<-U` を含む矢印各種、`create` / `destroy`、`+`/`-` および `activate`/`deactivate` によるネスト活性区間、長文自動折り返し、Note 3種 `left of` / `right of` / `over`、複合フラグメント・背景ハイライト全7種 `rect` (淡色 `rgba(..., 1)` + ネスト `rgba(..., 1)`) / `alt`+`else` / `loop` / `opt` / `break` / `par`+`and` / `critical`+`option`、`%%` コメントを網羅。
    - **ブロック2 (` ```plantuml `)**: `@startuml`〜`@enduml`、`title` (`\n` 改行)、`autonumber`、`box "Title" #RRGGBBaa ... end box`、`actor` / `participant` (`"表示名" as ID`・`\n` 改行)、`create` / `destroy`、`++`/`--` 活性制御、`note left/right/over`、`group #ECF3FEFF` 背景ハイライト、`alt`+`else` / `loop` / `opt`、PlantUML 矢印 (`->`, `-->`, `->>`, `-->>`, `<-`)、`'` コメントを網羅。
    - ヘッダーの「サンプル」ボタン (`#bSample`) でいつでも `SAMPLE` を再読込可能。
@@ -89,10 +93,10 @@ update: 2026-12-09
 
 12. **要素のキーボード削除と右クリック「囲む」** <!-- 🤖 2026-12-05 実コード確認 -->
     - 図上で要素を選択中に `Delete` キーで `deleteLine(sel)` により削除（`Escape` で選択解除）。入力欄フォーカス時は無効。
-    - メッセージ・Note・ブロックの右クリックメニュー `wrapRow`（「囲む」行）から `BLOCKS` 7種で囲み追加（旧版にあった `Ctrl/Cmd+X` 削除および空き領域「ここにブロックを追加」は現行 `seqedit.html` には存在しない）。
+    - メッセージ・Note・ブロックの右クリックメニュー `wrapRow`（「囲む」行）から `BLOCKS` 7種で囲み追加（🤖 `Ctrl/Cmd+X` は 2026-12-09 に再追加 (図側フォーカス時、選択要素を `Delete` と同じ `deleteLine(sel)` で削除、クリップボードには入れない。テキストエリア内では通常の切り取り)。空き領域「ここにブロックを追加」は現行 `seqedit.html` には存在しない）。
 
 13. **SVG 描画順（ライフライン前後関係）とテキスト縁取り** <!-- 🤖 2026-12-09 実装・検証 -->
-    - 描画順 (`layout`): `pboxBg` → `bgS` → `life` → `msgLines`（矢印本体＋`.hit`）→ `barS`（`level` 昇順・高さ降順でソートし、ネスト活性バーを外側の手前に描画）→ `blkLbl`（複合フラグメントの `.tab`・種別/条件テキスト）→ `fg`（`Note` / `destroy ✕`）→ `lbl`（通常テキスト `textLines` (`y - 5`) + `numBadge` + 端点ハンドル `.mh`）→ `boxes`。
+    - 描画順 (`layout`): `pboxBg` → `bgS` → `life` → `msgLines`（矢印本体＋`.hit`）→ `barS`（`level` 昇順・高さ降順でソートし、ネスト活性バーを外側の手前に描画）→ `blkLbl`（複合フラグメントの `.tab`・種別/条件テキスト）→ `fg`（`Note` / `destroy ✕`）→ `lbl`（通常テキスト `textLines` (`y - 7`、🤖 2026-12-09 矢印との干渉回避で 2px 上げ) + `numBadge` + 端点ハンドル `.mh`）→ `boxes`。
     - 全図テキスト (`.t`: `title`, `box` タイトル, `participant`/`actor`, メッセージラベル, `Note`, 複合フラグメントタブ・条件ラベル) に `paint-order:stroke fill;stroke:${C.panel};stroke-width:4;stroke-linejoin:round;stroke-linecap:round` を適用して背景色縁取り（ライト `#ffffff` 白縁取り / ダーク `--panel`）を描画（`.nbt` 連番バッジ文字は対象外）。
     - `lbl` グループおよび `blkLbl` グループにも `data-kind` / `data-line` を付与し、`startEdit` は `.el[data-line="${n}"] text.t` を参照、`pointerdown` は `data-lbl` ドラッグを `'move'` 扱いにして選択・インライン編集・右クリック・ドラッグ移動・`.sel` 強調を維持。
 
@@ -121,3 +125,10 @@ update: 2026-12-09
 - file:// で開くため PWA としてのインストールは不可 (manifest/Service Worker は http(s) が必要)。
 - file:// で開いたページでは Chrome メニューの「ショートカットを作成」がグレーで使えない (2026-12-02 ユーザー確認)。ブラウザの操作でアプリ化するには http(s) で配信する必要がある。
 - `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。
+
+## 図ブロックの無い Markdown を開く <!-- 🤖 AI 追記: 2026-12-09 ユーザー指示「mermaid 図がなくてもファイルを開けるとする (md 形式として)」 -->
+- `loadText`: 拡張子 `.md` / `.markdown` は図ブロックが無くても `doc.md = true` で全文を開く (以前は「シーケンス図ブロックが無いため開けません」で拒否)。トースト「Markdown として開きました…」、ファイル名表示 `[Markdown・図なし]`
+- `update`: `doc.md && !curBlk` のときは空文字を `parse` (Markdown 本文を図として解釈しない)。図の欄は「シーケンス図ブロックなし (図の欄を右クリック →「参加者を追加」で末尾に図ブロックを追加)」
+- `addParticipant`: 図なし Markdown では末尾に ```` ```mermaid ```` (記法 PlantUML 選択時は ```` ```plantuml ````) ブロックを追加し参加者 1 名を編集状態に
+- `reloadFromExternal`: 外部更新で図ブロックが無くなっても中止せず Markdown のまま反映 (`md: doc.md || d.md`)
+- 検証 (Edge、Playwright `scratchpad/seqmd/t.cjs`): 図なし md (CRLF) → 全文表示・エラー 0・図欄に案内 → 右クリック「参加者を追加」で ```` ```mermaid ```` ブロック追加・参加者 1・CRLF 維持 → 外部更新で図なしに戻しても `[Markdown・図なし]` → 図ありの .md・.mmd は従来どおり。pageerror なし。スクリーンショット `1_nodiagram.png` / `2_added.png`

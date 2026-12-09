@@ -53,6 +53,8 @@ main{flex:1;min-height:0;display:flex}
 #src{position:absolute;inset:0;width:100%;height:100%;border:0;resize:none;outline:0;background:transparent;color:var(--ink);
   font:13px/20px var(--mono);padding:8px 8px 8px 52px;white-space:pre;overflow:auto;tab-size:2}
 #stage{flex:1;min-width:0;overflow:auto;position:relative;padding:12px;background:var(--panel)}
+#dragPv{position:absolute;pointer-events:none;background:var(--panel);z-index:3;outline:2px dashed var(--accent);outline-offset:4px}
+#dragPv svg{display:block}
 #view svg{display:block;background:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
 #menu{position:fixed;z-index:20;display:none;min-width:210px;max-width:320px;padding:4px;background:var(--panel);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22);font-size:13px}
 #menu>button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:5px 10px;border-radius:5px}
@@ -655,7 +657,7 @@ function layout(m){
         g=`<g class="el" data-kind="msg" data-self="-1" data-x1="${x1}" data-x2="${x1-36}" data-line="${it.line}"><path class="${cls}" d="${d}H${x1-2}" marker-end="${mk}"${ms}/>`+
           `<path class="hit" d="${d}H${x1}" fill="none" stroke="transparent" stroke-width="14"/></g>`;
         lbl.push(`<g class="el" data-kind="msg" data-lbl="1" data-self="-1" data-x1="${x1}" data-x2="${x1-36}" data-line="${it.line}">`+
-          textLines(txt,cx,y-5,'middle')+numBadge(x1,y)+
+          textLines(txt,cx,y-7,'middle')+numBadge(x1,y)+
           `<circle class="mh" data-end="from" cx="${x1}" cy="${y}" r="5"/><circle class="mh" data-end="to" cx="${x1-2}" cy="${y+10}" r="5"/></g>`);
         touch(x1-36,x1);minL=Math.min(minL,x1-36,cx-hw);maxR=Math.max(maxR,cx+hw);
       }else{
@@ -664,7 +666,7 @@ function layout(m){
         g=`<g class="el" data-kind="msg" data-self="1" data-x1="${x1}" data-x2="${x1+36}" data-line="${it.line}"><path class="${cls}" d="${d}H${x1+2}" marker-end="${mk}"${ms}/>`+
           `<path class="hit" d="${d}H${x1}" fill="none" stroke="transparent" stroke-width="14"/></g>`;
         lbl.push(`<g class="el" data-kind="msg" data-lbl="1" data-self="1" data-x1="${x1}" data-x2="${x1+36}" data-line="${it.line}">`+
-          textLines(txt,cx,y-5,'middle')+numBadge(x1,y)+
+          textLines(txt,cx,y-7,'middle')+numBadge(x1,y)+
           `<circle class="mh" data-end="from" cx="${x1}" cy="${y}" r="5"/><circle class="mh" data-end="to" cx="${x1+2}" cy="${y+10}" r="5"/></g>`);
         touch(x1,x1+36);minL=Math.min(minL,cx-hw);maxR=Math.max(maxR,x1+36,cx+hw);
       }
@@ -682,7 +684,7 @@ function layout(m){
       g=`<g class="el" data-kind="msg" data-x1="${fx}" data-x2="${tx}" data-line="${it.line}"><line class="${cls}" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" marker-end="${mk}"${ms}/>`+
         `<line class="hit" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="transparent" stroke-width="14"/></g>`;
       lbl.push(`<g class="el" data-kind="msg" data-lbl="1" data-x1="${fx}" data-x2="${tx}" data-line="${it.line}">`+
-        textLines(txt,cx,y-5,'middle')+numBadge(fx,y)+
+        textLines(txt,cx,y-7,'middle')+numBadge(fx,y)+
         `<circle class="mh" data-end="from" cx="${fx}" cy="${y}" r="5"/><circle class="mh" data-end="to" cx="${tx}" cy="${y}" r="5"/></g>`);
       {const l=Math.min(x1,x2,cx-hw),r=Math.max(x1,x2,cx+hw);touch(Math.min(x1,x2),Math.max(x1,x2));minL=Math.min(minL,l);maxR=Math.max(maxR,r)}
       if(it.act==='-')closeBar(a,y);
@@ -805,7 +807,7 @@ function layout(m){
   const by=cursor+6,H=by+BH+(hasBox?18:14);
   const C={ink:cv('--ink'),panel:cv('--panel'),l2:cv('--line-2'),mu:cv('--muted'),ac:cv('--accent'),note:cv('--note'),box:cv('--box'),bar:cv('--bar'),tab:cv('--tab')};
   /* group boxes (box ... end) */
-  const pboxBg=[];
+  const pboxBg=[],boxGeo=[],edgeS=[]; /* 🤖 AI: edgeS = box 左右端ハンドル (最前面) */
   if(hasBox){
     const boxY0=top-boxHeaderH+2,boxY1=by+BH+10;
     for(const b of m.boxes){
@@ -814,7 +816,8 @@ function layout(m){
       let x1=Math.max(...b.parts.map(p=>x[p.idx]+bw[p.idx]/2))+10;
       const twb=b.title?tw(b.title)+24:0;
       if(twb>x1-x0){const pad=(twb-(x1-x0))/2;x0-=pad;x1+=pad}
-      minL=Math.min(minL,x0);maxR=Math.max(maxR,x1);
+      minL=Math.min(minL,x0);maxR=Math.max(maxR,x1);boxGeo.push({idx:b.idx,x0,x1});
+      edgeS.push(...['L','R'].map(sd=>`<rect class="bedge" data-side="${sd}" data-bi="${b.idx}" x="${(sd==='L'?x0:x1)-5}" y="${boxY0}" width="10" height="${boxY1-boxY0}" fill="transparent" style="cursor:ew-resize"><title>ドラッグでグループの範囲を変更</title></rect>`)); /* 🤖 AI: box 端ドラッグ / 参加者のグループ移動用 */
       const col=b.color?b.color.replace(/[^\w(),.%\s/-]/g,''):'';
       const op=col?(/^(?:rgba|hsla)\s*\(/i.test(col)||/\//.test(col)||/^(?:rgb|hsl)\s*\([^,]+,[^,]+,[^,]+,/i.test(col)?'1':/^transparent$/i.test(col)?'0':'.22'):'.45';
       const fill=col?`fill:${col};fill-opacity:${op}`:`fill:${C.box};fill-opacity:.45`;
@@ -832,7 +835,7 @@ function layout(m){
     const topY=createY[i]!=null?createY[i]:top;
     const ly0=topY+BH,ly1=destroyY[i]!=null?Math.max(ly0,destroyY[i]):by;
     if(ly1>ly0){
-      life.push(`<line class="life" x1="${x[i]}" y1="${ly0}" x2="${x[i]}" y2="${ly1}"/>`+
+      life.push(`<line class="life" data-pid="${encodeURIComponent(p.id)}" x1="${x[i]}" y1="${ly0}" x2="${x[i]}" y2="${ly1}"/>`+
         `<rect class="lh" data-i="${i}" x="${x[i]-12}" y="${ly0}" width="24" height="${ly1-ly0}" fill="transparent"/>`);
     }
     const drawY=destroyY[i]!=null?[topY]:[topY,by];
@@ -860,14 +863,14 @@ function layout(m){
     `<marker id="mX" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="7" refY="6" orient="auto"><path d="M2 1L12 11M12 1L2 11" fill="none" stroke="${C.ink}" stroke-width="1.6"/></marker></defs>`;
   const bgS=bg.sort((a,b)=>a.depth-b.depth||b.area-a.area).map(o=>o.s).join('');
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vbX} 0 ${vbW} ${H}" width="${vbW*zoom}" height="${H*zoom}" font-family='${FONT.replace(/"/g,'&quot;')}'>`+
-    style+defs+titleS+pboxBg.join('')+bgS+life.join('')+msgLines.join('')+barS+blkLbl.join('')+fg.join('')+lbl.join('')+boxes.join('')+`</svg>`;
-  return {svg,x,ys,vbX,vbW,H,top:top+BH,bottom:cursor};
+    style+defs+titleS+pboxBg.join('')+bgS+life.join('')+msgLines.join('')+barS+blkLbl.join('')+fg.join('')+lbl.join('')+boxes.join('')+edgeS.join('')+`</svg>`;
+  return {svg,x,ys,vbX,vbW,H,top:top+BH,bottom:cursor,boxes:boxGeo};
 }
 
 /* ---------- render / selection ---------- */
 function render(){
   geo=layout(model);
-  view.innerHTML=geo?geo.svg:'<p style="color:var(--muted)">参加者 / メッセージを入力してください</p>';
+  view.innerHTML=geo?geo.svg:`<p style="color:var(--muted)">${doc.md&&!curBlk?'シーケンス図ブロックなし (図の欄を右クリック →「参加者を追加」で末尾に図ブロックを追加)':'参加者 / メッセージを入力してください'}</p>`; /* 🤖 AI: 図なし Markdown の案内 */
   applySel();
 }
 function selEndLine(){
@@ -938,6 +941,7 @@ function lineOffsets(){
   return {L:fullL.slice(curBlk.start,curBlk.end+1),off:off.slice(curBlk.start,curBlk.end+2)};
 }
 function edit(a,b,txt){
+  if(dryRun){dryRun.full=ta.value.slice(0,a)+txt+ta.value.slice(b);dryRun.delta=txt.length-(b-a);dryRun.sel=pendingSel;return} /* 🤖 AI: ドラッグ中プレビュー用の試算 (実編集しない) */
   const had=document.activeElement===ta,st0=ta.scrollTop;
   ta.focus({preventScroll:true});ta.setSelectionRange(a,b);
   const ok=txt===''?document.execCommand('delete'):document.execCommand('insertText',false,txt);
@@ -1117,7 +1121,7 @@ function blockEnd(L,n){let d=0;for(let i=n;i<L.length;i++){const t=L[i].trim();i
 function lastContent(L){let n=L.length-1;while(n>0&&(!L[n].trim()||/^\s*@enduml\b/i.test(L[n])))n--;return n}
 function topIndent(L){const l=L.find(l=>l.trim()&&!/^\s*(sequenceDiagram|@startuml|@enduml)\b/i.test(l));return l?indentOf(l):(isPuml()?'':'  ')}
 let flashT=null;
-function flash(msg){st.textContent=msg;st.classList.add('on');clearTimeout(flashT);flashT=setTimeout(()=>st.classList.remove('on'),2200)}
+function flash(msg){if(dryRun)return;st.textContent=msg;st.classList.add('on');clearTimeout(flashT);flashT=setTimeout(()=>st.classList.remove('on'),2200)}
 function rewrite(L,selLine,editLine){
   const v=L.join('\n'),o=curBlk?ta.value.slice(curBlk.c0,curBlk.c1):ta.value,c0=curBlk?curBlk.c0:0;
   if(v===o)return false;
@@ -1142,6 +1146,21 @@ function headEnd(L){
     else break;
   }
   return e;
+}
+/* 🤖 AI: Ctrl+ドラッグ用。a..b 行を y 位置へ複製 (元は残す) */
+function copyRange(L,a,b,y){
+  const tg=dropTarget(y,a,b);
+  let ins=tg?tg.line:lastContent(L)+1;
+  while(ins>0&&!L[ins-1].trim()&&(ins-1<a||ins-1>b))ins--;
+  const he=headEnd(L);if(ins<he&&a>=he)ins=he;
+  if(ins>a&&ins<=b)ins=b+1;
+  let ind;
+  if(tg&&tg.line>=he){const t=L[tg.line].trim();ind=indentOf(L[tg.line])+(/^(end|else|and|option)\b/i.test(t)?'  ':'')}
+  else if(ins===b+1||ins===a)ind=indentOf(L[a]);
+  else ind=topIndent(L);
+  const chunk=L.slice(a,b+1),base=Math.min(...chunk.filter(l=>l.trim()).map(l=>indentOf(l).length));
+  const out=L.slice();out.splice(ins,0,...chunk.map(l=>l.trim()?ind+l.slice(base):l));
+  return {L:out,at:ins};
 }
 function moveRange(L,a,b,y){
   const tg=dropTarget(y,a,b);
@@ -1174,7 +1193,7 @@ function moveRange(L,a,b,y){
   return {L:out,at:pos};
 }
 /* rebuild participant declarations in the given order (preserving box...end and create) */
-function reorderParts(L,from,to,allowAddTop=false){
+function reorderParts(L,from,to,allowAddTop=false,opt={}){
   const hasTop=p=>{const cr=model.items.find(it=>it.k==='create'&&it.p===p);return !p.created||(!isPuml()&&cr&&p.line!=null&&p.line!==cr.line)};
   const fp=model.parts[from];
   if(fp&&!hasTop(fp)){
@@ -1198,8 +1217,14 @@ function reorderParts(L,from,to,allowAddTop=false){
     box:p.box!=null?model.boxes[p.box]:null,
     line:p.line!=null&&hasTop(p)?L[p.line].trim():(isPuml()?`participant "${p.label}" as ${p.id}`:`participant ${p.id}${p.label&&p.label!==p.id?' as '+p.label:''}`)
   }));
+  /* 🤖 AI: opt.boxOf(p) → 全参加者の所属 box を上書き (box 端ドラッグ)、opt.box → 移動参加者の移動先 box (null=box 外) */
+  if(opt.boxOf)items.forEach(it=>{const b=opt.boxOf(it.p);if(b!==undefined)it.box=b});
   const [mv]=items.splice(fi,1);items.splice(ti,0,mv);
-  if(mv.box&&mv.box.parts.length>1){
+  if(opt.boxOf){}
+  else if(opt.box!==undefined){
+    mv.box=opt.box;const prev=items[ti-1],next=items[ti+1];
+    if(mv.box&&items.some(it=>it!==mv&&it.box===mv.box)&&(!prev||prev.box!==mv.box)&&(!next||next.box!==mv.box))mv.box=null;
+  }else if(mv.box&&mv.box.parts.length>1){
     const prev=items[ti-1],next=items[ti+1];
     if((!prev||prev.box!==mv.box)&&(!next||next.box!==mv.box))mv.box=null;
   }
@@ -1253,6 +1278,16 @@ function dedentInner(L,n,e){
   }
   if(!minEx||minEx===Infinity)return;
   for(let i=n+1;i<e;i++)if(L[i].trim())L[i]=base+L[i].slice(base.length+minEx);
+}
+/* 🤖 AI: 参加者をグループ (box) で囲む。宣言を先頭へ正規化後、対象行を box ... end で包む */
+function createBoxFor(i){
+  const P=model.parts[i];if(!P||P.box!=null||P.created)return;
+  const r=reorderParts(getL(),i,i);if(!r||r.needConfirm)return;
+  const L=r.L,at=r.at,ind=indentOf(L[at]),pm=isPuml();
+  L[at]=ind+'  '+L[at].trim();
+  L.splice(at+1,0,ind+(pm?'end box':'end'));
+  L.splice(at,0,ind+(pm?'box "グループ" #3B82F624':'box rgba(59, 130, 246, 0.14) グループ'));
+  rewrite(L,at,at);
 }
 function unwrapBox(n){
   const b=model.boxes.find(b=>b.line===n),L=getL();
@@ -1350,13 +1385,33 @@ view.addEventListener('dblclick',e=>{
   addAt(p.y,isPuml()?`${model.parts[j].id} -> ${model.parts[k].id} : メッセージ`:`${model.parts[j].id}->>${model.parts[k].id}: メッセージ`);
 });
 
+/* 🤖 AI: x 位置にある box (geo.boxes) */
+function boxAtX(x){return (geo.boxes||[]).find(o=>x>=o.x0&&x<=o.x1)||null}
+/* 🤖 AI: box 端を x までドラッグした時の新メンバー (先頭宣言参加者の連続範囲、他 box 手前で停止、最低1名) */
+function boxRangeFor(bi,side,x){
+  const b=model.boxes[bi];if(!b||!b.parts.length)return null;
+  const idx=b.parts.map(p=>p.idx).sort((a,c)=>a-c);let lo=idx[0],hi=idx[idx.length-1];
+  const ok=k=>{const q=model.parts[k];return q&&!q.created&&(q.box==null||q.box===bi)};
+  const skip=k=>model.parts[k].created; /* 途中生成は box 外 (範囲判定では読み飛ばし) */
+  if(side==='R'){
+    if(x>geo.x[hi]){for(let k=hi+1;k<model.parts.length&&geo.x[k]<x;k++){if(skip(k))continue;if(!ok(k))break;hi=k}}
+    else{while(hi>lo&&geo.x[hi]>x)hi--}
+  }else{
+    if(x<geo.x[lo]){for(let k=lo-1;k>=0&&geo.x[k]>x;k--){if(skip(k))continue;if(!ok(k))break;lo=k}}
+    else{while(lo<hi&&geo.x[lo]<x)lo++}
+  }
+  const ids=[];for(let k=lo;k<=hi;k++)if(!model.parts[k].created)ids.push(k);
+  return ids.length?{ids}:null;
+}
 /* ---------- drag ---------- */
 const drag={on:false,moved:false};
 view.addEventListener('pointerdown',e=>{
   if(e.button!==0||!geo||editEl||colPopState||justClosedColPop)return;
-  const p=svgPt(e),D={on:true,moved:false,sx:p.x,sy:p.y,mode:null,line:null};
+  const p=svgPt(e),D={on:true,moved:false,sx:p.x,sy:p.y,mode:null,line:null,copy:false,lp:null};
   const h=e.target.closest('.lh'),g=e.target.closest('.el');
+  const be=e.target.closest('.bedge');
   if(h){D.mode='new';D.i=+h.dataset.i}
+  else if(be){D.mode='bedge';D.bi=+be.dataset.bi;D.side=be.dataset.side}
   else if(g){
     const k=g.dataset.kind;D.line=g.dataset.line!=null?+g.dataset.line:null;
     if(k==='part'){D.mode='part';D.i=+g.dataset.pi}
@@ -1372,7 +1427,7 @@ view.addEventListener('pointerdown',e=>{
   if(D.mode)Object.assign(drag,D);
 });
 view.addEventListener('pointermove',e=>{
-  if(!drag.on)return;
+  if(!drag.on)return;setDragCopy(e.ctrlKey||e.metaKey);
   const p=svgPt(e);
   if(!drag.moved){if(Math.hypot(p.x-drag.sx,p.y-drag.sy)<5)return;drag.moved=true;try{view.setPointerCapture(e.pointerId)}catch(_){}}
   const A=cv('--accent'),vb=view.querySelector('svg').viewBox.baseVal;
@@ -1392,29 +1447,106 @@ view.addEventListener('pointermove',e=>{
       if(isPartVert(pr,p)){
         if(p.y>geo.top){const t=dropPartTarget(p.y,cr?cr.line:-1);s=hl_(t?(t.ay??t.y):geo.bottom)}
         else s=hl_(geo.top);
-      }else s=vl(p.x,2)+`<rect x="${p.x-30}" y="0" width="60" height="${vb.height}" fill="${A}" opacity=".08"/>`;
+      }else{
+        const tb=boxAtX(p.x);
+        s=(tb?`<rect x="${tb.x0}" y="0" width="${tb.x1-tb.x0}" height="${vb.height}" fill="none" stroke="${A}" stroke-width="2" stroke-dasharray="6 4"/>`:'')+vl(p.x,2)+`<rect x="${p.x-30}" y="0" width="60" height="${vb.height}" fill="${A}" opacity=".08"/>`;
+      }
+      break}
+    case 'bedge':{
+      const r=boxRangeFor(drag.bi,drag.side,p.x),gb=geo.boxes.find(o=>o.idx===drag.bi);
+      if(r&&gb){const xa=drag.side==='L'?Math.min(p.x,gb.x1):gb.x0,xb=drag.side==='R'?Math.max(p.x,gb.x0):gb.x1;
+        s=`<rect x="${xa}" y="0" width="${xb-xa}" height="${vb.height}" fill="${A}" opacity=".08" stroke="${A}" stroke-width="2" stroke-dasharray="6 4"/>`+r.ids.map(i=>vl(geo.x[i],2)).join('')}
       break}
   }
   overlay(s);
+  cancelAnimationFrame(pvRaf);const pp={x:p.x,y:p.y};drag.lp=pp;pvRaf=requestAnimationFrame(()=>{if(drag.on&&drag.moved)dragPreview(pp)});
 });
+let dryRun=null,pvRaf=0;
+/* 🤖 AI: Ctrl (mac: ⌘) 押下中のドラッグはコピー (メッセージ・Note・ブロック・矢印端)。押下/解放で即プレビュー更新 */
+const COPY_MODES=['move','note','to','from'];
+function setDragCopy(on){
+  on=!!on&&COPY_MODES.includes(drag.mode);
+  view.style.cursor=drag.on&&on?'copy':'';
+  if(drag.copy===on)return false;drag.copy=on;return true;
+}
+for(const ev of ['keydown','keyup'])addEventListener(ev,e=>{
+  if((e.key!=='Control'&&e.key!=='Meta')||!drag.on||!drag.moved)return;
+  if(setDragCopy(e.ctrlKey||e.metaKey)&&drag.lp)dragPreview(drag.lp);
+});
+/* 🤖 AI: ドラッグ中、ドロップした場合の図を #dragPv に重ねて表示 (移動対象はアクセント色) */
+function dragPreview(p){
+  const sp=pendingSel,se=pendingEdit;let res=null;
+  dryRun={};
+  try{applyDrop(p,getL(),true);res=dryRun.full!=null?dryRun:null}catch(_){res=null}
+  dryRun=null;pendingSel=sp;pendingEdit=se;
+  let pv=$('#dragPv');
+  if(!res){if(pv)pv.remove();return false}
+  const c0=curBlk?curBlk.c0:0,c1=curBlk?curBlk.c1:ta.value.length;
+  const m=parse(res.full.slice(c0,c1+res.delta));if(m.errors.length>model.errors.length){if(pv)pv.remove();return false}
+  const g=layout(m);if(!g){if(pv)pv.remove();return false}
+  const nt=res.full.slice(c0,c1+res.delta);
+  if(pv&&pv._txt===nt)return true;
+  /* 🤖 AI: 直前の表示 (前回プレビュー or 元図) の要素位置を記録 → 新図で旧位置から移動アニメーション (FLIP) */
+  const old=pv?animKeys(pv.querySelector('svg'),pv._txt.split('\n'),pv._parts):animKeys(view.querySelector('svg'),getL(),model.parts);
+  if(!pv){pv=document.createElement('div');pv.id='dragPv';stage.appendChild(pv)}
+  pv.style.left=view.offsetLeft+'px';pv.style.top=view.offsetTop+'px';pv.style.minWidth=view.offsetWidth+'px';pv.style.minHeight=view.offsetHeight+'px';
+  pv.innerHTML=g.svg;pv._txt=nt;pv._parts=m.parts;
+  if(res.sel!=null)pv.querySelectorAll(`.el[data-line="${res.sel}"]`).forEach(e=>e.classList.add('sel'));
+  const svg=pv.querySelector('svg'),sc=svg.getScreenCTM()?.a||1,nw=animKeys(svg,nt.split('\n'),m.parts),moved=[];
+  for(const [k,el] of nw.els){
+    const o=old.rect.get(k),r=nw.rect.get(k);
+    if(!o){el.style.opacity='0';moved.push(el);continue}
+    const dx=(o.left-r.left)/sc,dy=(o.top-r.top)/sc;
+    if(Math.abs(dx)+Math.abs(dy)>.5){el.style.transform=`translate(${dx}px,${dy}px)`;moved.push(el)}
+  }
+  if(moved.length){svg.getBoundingClientRect();moved.forEach(el=>{el.style.transition='transform .3s ease,opacity .3s ease';el.style.transform='';el.style.opacity=''})}
+  return true;
+}
+/* 🤖 AI: 位置計測用の外接矩形。選択時のみ表示される端点ハンドル (.mh) を除外 (含めると選択有無で幅が変わり斜め移動になる) */
+function animRect(el){
+  if(!el.querySelector('.mh'))return el.getBoundingClientRect();
+  let l=Infinity,t=Infinity;
+  for(const c of el.children){if(c.classList.contains('mh'))continue;const r=c.getBoundingClientRect();if(!r.width&&!r.height)continue;l=Math.min(l,r.left);t=Math.min(t,r.top)}
+  return l===Infinity?el.getBoundingClientRect():{left:l,top:t};
+}
+/* 🤖 AI: 図要素 → 対応付けキー (種別+ソース行内容+出現順 / 参加者 ID) と画面上の位置 */
+function animKeys(svg,L,parts){
+  const els=new Map(),rect=new Map(),cnt={};if(!svg)return {els,rect};
+  svg.querySelectorAll('.el,line.life').forEach(el=>{
+    if(el.closest('#ov'))return;
+    let k;
+    if(el.classList.contains('life'))k='life|'+el.dataset.pid;
+    else if(el.dataset.kind==='part')k='part|'+(parts[+el.dataset.pi]?.id??el.dataset.pi);
+    else if(el.dataset.line!=null)k=el.dataset.kind+'|'+((L[+el.dataset.line]||'').trim());
+    else return;
+    cnt[k]=(cnt[k]||0)+1;k+='#'+cnt[k];
+    els.set(k,el);rect.set(k,animRect(el));
+  });
+  return {els,rect};
+}
+function hidePv(){cancelAnimationFrame(pvRaf);const pv=$('#dragPv');if(pv)pv.remove()}
 async function endDrag(e){
-  if(!drag.on)return;drag.on=false;overlay('');
+  if(!drag.on)return;drag.copy=(e.ctrlKey||e.metaKey)&&COPY_MODES.includes(drag.mode);drag.on=false;view.style.cursor='';overlay('');hidePv();
   const g=view.querySelector('#ov');if(g)g.remove();
   if(!drag.moved)return;
   setTimeout(()=>{drag.moved=false},0);
   if(e.type==='pointercancel')return;
-  const p=svgPt(e),L=getL();
+  await applyDrop(svgPt(e),getL(),false);
+}
+/* 🤖 AI: ドロップ処理本体。dry=true ではエディタを変更せず dryRun に結果テキストを記録 (プレビュー用) */
+async function applyDrop(p,L,dry){
   switch(drag.mode){
     case 'new':{
       const j=nearestPart(p.x,40);if(j<0)break;
       addAt(drag.sy,isPuml()?`${model.parts[drag.i].id} -> ${model.parts[j].id} : メッセージ`:`${model.parts[drag.i].id}->>${model.parts[j].id}: メッセージ`);break}
     case 'to':case 'from':{
       const j=nearestPart(p.x,40),o=msgP(L[drag.line]);if(j<0||!o)break;
-      o[drag.mode==='to'?'t':'f']=model.parts[j].id;L[drag.line]=msgS(o);rewrite(L,drag.line);break}
-    case 'move':{const r=moveRange(L,drag.a,drag.b,p.y);if(r)rewrite(r.L,r.at);break}
+      o[drag.mode==='to'?'t':'f']=model.parts[j].id;if(drag.copy){L.splice(drag.line+1,0,indentOf(L[drag.line])+msgS(o).trim());rewrite(L,drag.line+1)}else{L[drag.line]=msgS(o);rewrite(L,drag.line)}break}
+    case 'move':{const r=drag.copy?copyRange(L,drag.a,drag.b,p.y):moveRange(L,drag.a,drag.b,p.y);if(r)rewrite(r.L,r.at);break}
     case 'note':{
       let L2=L,at=drag.line;
-      if(Math.abs(p.y-drag.sy)>12){const r=moveRange(L,drag.a,drag.b,p.y);if(r){L2=r.L;at=r.at}}
+      if(drag.copy){const r=Math.abs(p.y-drag.sy)>12?copyRange(L,drag.a,drag.b,p.y):(()=>{const o2=L.slice();o2.splice(drag.b+1,0,...L.slice(drag.a,drag.b+1));return {L:o2,at:drag.b+1}})();L2=r.L;at=r.at}
+      else if(Math.abs(p.y-drag.sy)>12){const r=moveRange(L,drag.a,drag.b,p.y);if(r){L2=r.L;at=r.at}}
       const d=nearestPart(p.x)-nearestPart(drag.sx),o=noteP(L2[at]);
       if(d&&o){
         const idx=o.ps.map(id=>model.parts.findIndex(q=>q.id===id)),lo=Math.min(...idx),hi=Math.max(...idx);
@@ -1429,12 +1561,21 @@ async function endDrag(e){
       if(drag.mode==='nR')hi=j;else lo=j;if(lo>hi)[lo,hi]=[hi,lo];
       o.pos='over';o.ps=lo===hi?[model.parts[lo].id]:[model.parts[lo].id,model.parts[hi].id];
       L[drag.line]=noteS(o);rewrite(L,drag.line);break}
+    case 'bedge':{
+      const r=boxRangeFor(drag.bi,drag.side,p.x);if(!r)break;
+      const b=model.boxes[drag.bi],set=new Set(r.ids.map(i=>model.parts[i]));
+      const rr=reorderParts(L,r.ids[0],r.ids[0],false,{boxOf:q=>set.has(q)?b:(q.box===drag.bi?null:undefined)});
+      if(rr&&rr.L){const at=rr.L.findIndex(l=>l.trim()===L[b.line].trim());rewrite(rr.L,at>=0?at:rr.at)}
+      break}
     case 'part':{
       const from=drag.i,pr=model.parts[from];
       if(isPartVert(pr,p)){const r=movePartY(L,from,p.y);if(r)rewrite(r.L,r.at);break}
-      const to=geo.x.filter((x,k)=>k!==from&&x<p.x).length;if(to===from)break;
-      let r=reorderParts(L,from,to,false);
+      const to=geo.x.filter((x,k)=>k!==from&&x<p.x).length,tb=boxAtX(p.x),nb=tb?model.boxes[tb.idx]:null;
+      const curB=pr.box!=null?model.boxes[pr.box]:null;
+      if(to===from&&nb===curB)break;
+      let r=reorderParts(L,from,to,false,nb!==curB?{box:nb}:{});
       if(r&&r.needConfirm){
+        if(dry)break;
         if(isPuml()){
           flash('⚠ PlantUML では create 参加者を先頭宣言すると途中生成にならず上部配置されるため、左右移動はできません（上下ドラッグで生成位置を変更できます）');
         }else{
@@ -1883,6 +2024,7 @@ function menuFor(g,p,pt){
       {h:'種別',row:[{t:'participant',on:P.type!=='actor',f:()=>setPartType(i,'participant')},{t:'actor',on:P.type==='actor',f:()=>setPartType(i,'actor')}]},
       {h:'並び',row:[{t:'← 左へ',dis:P.created||i===0,f:()=>{const r=reorderParts(getL(),i,i-1);if(r)rewrite(r.L,r.at)}},{t:'右へ →',dis:P.created||i===model.parts.length-1,f:()=>{const r=reorderParts(getL(),i,i+1);if(r)rewrite(r.L,r.at)}}]},
       {t:'参加者を追加',f:addParticipant},
+      ...(P.box==null&&!P.created?[{t:'グループ (box) を作成',f:()=>createBoxFor(i)}]:[]),
       {t:'末尾で破棄 (destroy) を追加',dis:P.destroyed,f:()=>insertEnd('destroy '+P.id,false)},
       '-',{t:'削除（関連する矢印も削除、Note の対象から除外）',f:()=>deletePart(i)}];
   }
@@ -2004,12 +2146,20 @@ document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){e.preventDefault();const st0=ta.scrollTop;ta.focus({preventScroll:true});
     document.execCommand(k==='y'||e.shiftKey?'redo':'undo');ta.blur();ta.scrollTop=st0;return}
-  if(e.key==='Delete'&&sel!=null){e.preventDefault();deleteLine(sel)}
+  /* 🤖 AI: Ctrl (⌘)+X も選択要素の削除 (Delete と同じ動作、クリップボードには入れない) */
+  if(sel!=null&&(e.key==='Delete'||(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&k==='x')){e.preventDefault();deleteLine(sel)}
   else if(e.key==='Escape'){sel=null;applySel()}
 });
 
 /* ---------- toolbar ---------- */
 function addParticipant(){
+  /* 🤖 AI: 図ブロックの無い Markdown: 末尾に Mermaid (PlantUML 選択時は plantuml) ブロックを追加 */
+  if(doc.md&&!curBlk){
+    const F='`'.repeat(3),pm0=isPuml(),t=ta.value,nl=t&&!t.endsWith('\n')?'\n':'';
+    const body=pm0?'@startuml\nparticipant "新規" as P1\n@enduml':'sequenceDiagram\n  participant P1 as 新規';
+    doc.idx=0;pendingSel=1;pendingEdit=1;
+    edit(t.length,t.length,`${nl}${t?'\n':''}${F}${pm0?'plantuml':'mermaid'}\n${body}\n${F}\n`);refreshBlocks();return;
+  }
   const {L}=lineOffsets(),pm=isPuml();let last=headEnd(L)-1;
   if(last<0)L.forEach((l,i)=>{if(/^\s*(sequenceDiagram|@startuml|title|autonumber)\b/i.test(l))last=i});
   let k=model.parts.length+1,id='P'+k;while(model.parts.some(p=>p.id===id))id='P'+(++k);
@@ -2085,7 +2235,7 @@ function fullText(){return doc.crlf?ta.value.replace(/\n/g,'\r\n'):ta.value}
 function showName(){
   const st=doc.handle?(doc.perm==='prompt'?' [要許可:クリック]':' [自動追従]'):(doc.name?' [追従不可]':'');
   const langLbl=isPuml()?'plantuml':'mermaid';
-  const n=(doc.name||'無題')+(doc.md?` [${langLbl} ブロック]`:` [${langLbl}]`)+st;
+  const n=(doc.name||'無題')+(doc.md?(curBlk?` [${langLbl} ブロック]`:' [Markdown・図なし]'):` [${langLbl}]`)+st;
   $('#fn').textContent=n;$('#fn').style.cursor=doc.handle&&doc.perm==='prompt'?'pointer':'';
   $('#bReload').hidden=!doc.name;
   const sLang=$('#sLang');if(sLang)sLang.value=langLbl;
@@ -2097,10 +2247,12 @@ $('#fn').onclick=async()=>{
 };
 function loadText(t,name,handle,meta,silent){
   const d=splitDoc(t);
-  if(/\.(md|markdown)$/i.test(name||'')&&!d.md){flash('⚠ mermaid / plantuml のシーケンス図ブロックが無いため開けません(図以外は編集不可)');return}
+  /* 🤖 AI: 2026-12-09 ユーザー指示「mermaid 図がなくてもファイルを開ける (md 形式として)」: .md は図ブロックが無くても Markdown として全文を開く */
+  const isMdExt=/\.(md|markdown)$/i.test(name||''),asMd=d.md||isMdExt;
   const isPumlExt=/\.(puml|plantuml|iuml)$/i.test(name||'');
-  doc={pre:d.pre,post:d.post,crlf:d.crlf,md:d.md,lang:isPumlExt?'plantuml':d.lang,idx:d.idx,name:name||'',handle:handle||null,orig:t,mtime:meta?meta.mtime:0,size:meta?meta.size:-1,lastPrompted:null,perm:handle?'granted':null};
-  ta.value=d.md?t.replace(/\r\n/g,'\n'):d.body;savedSrc=ta.value;sel=null;update();fillBlocks(d);keepHandle();
+  doc={pre:d.pre,post:d.post,crlf:d.crlf,md:asMd,lang:isPumlExt?'plantuml':d.lang,idx:d.idx,name:name||'',handle:handle||null,orig:t,mtime:meta?meta.mtime:0,size:meta?meta.size:-1,lastPrompted:null,perm:handle?'granted':null};
+  ta.value=asMd?t.replace(/\r\n/g,'\n'):d.body;savedSrc=ta.value;sel=null;update();fillBlocks(d);keepHandle();
+  if(asMd&&!d.md&&!silent)flash('Markdown として開きました (シーケンス図ブロックなし。参加者の追加で末尾に図ブロックを追加)');
   if(curBlk)ta.scrollTop=Math.max(0,PAD+curBlk.start*LH-20);
   if(d.cnt>1&&!silent)flash('シーケンス図 '+d.cnt+' 個: 右上のプルダウンで編集対象を選択');
 }
@@ -2619,14 +2771,13 @@ function reloadFromExternal(cur){
   const oldLbl=doc.md&&$('#sBlk').selectedOptions[0]?$('#sBlk').selectedOptions[0].textContent.replace(/^\d+(?:\s*\[[^\]]+\])?:\s*/,''):null;
   let d=splitDoc(cur,doc.idx);
   if(doc.md){
-    if(!d.md){flash('⚠ 外部更新でシーケンス図ブロックが無くなったため再読込を中止');return}
     if(oldLbl&&d.blocks[d.idx]&&d.blocks[d.idx].replace(/^\d+(?:\s*\[[^\]]+\])?:\s*/,'')!==oldLbl){
       const ni=d.blocks.findIndex(b=>b.replace(/^\d+(?:\s*\[[^\]]+\])?:\s*/,'')===oldLbl);
       if(ni>=0)d=splitDoc(cur,ni);
     }
   }
   const newBody=cur.replace(/\r\n/g,'\n');
-  doc={...doc,pre:d.pre,post:d.post,crlf:d.crlf,md:d.md,lang:d.lang,idx:d.md?d.idx:0,orig:cur,lastPrompted:null};
+  doc={...doc,pre:d.pre,post:d.post,crlf:d.crlf,md:doc.md||d.md,lang:d.lang,idx:d.md?d.idx:0,orig:cur,lastPrompted:null}; /* 🤖 AI: 図ブロックが無くなっても Markdown のまま */
   ta.value=newBody;savedSrc=newBody;
   if(oldSel!=null){
     const nl=(d.md?d.body:newBody).split('\n');
@@ -2694,7 +2845,7 @@ function save(){
 }
 function update(){
   const blk=computeBlk();
-  model=parse(blk?blk.L.join('\n'):ta.value,blk?blk.lang:null);
+  model=parse(blk?blk.L.join('\n'):doc.md?'':ta.value,blk?blk.lang:doc.md?doc.lang:null); /* 🤖 AI: 図ブロックの無い Markdown は空の図 */
   if(pendingSel!==null){sel=pendingSel;pendingSel=null}
   if(sel!=null&&!model.byLine[sel])sel=null;
   render();status();showName();save();$('#cAuto').checked=model.items.some(i=>i.k==='auto');

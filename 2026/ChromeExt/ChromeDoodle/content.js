@@ -947,15 +947,6 @@
       } catch (_) {}
     }
 
-    if (ctx) {
-      try {
-        const pixel = ctx.getImageData(px, py, 1, 1).data;
-        if (pixel[3] > 0) {
-          return rgbToHex(pixel[0], pixel[1], pixel[2]);
-        }
-      } catch (_) {}
-    }
-
     const hit = hitTest(x, y);
     if (hit) {
       if (hit.color) return hit.color;
@@ -2552,8 +2543,8 @@
           new ClipboardItem({ 'image/png': blob })
         ]);
         return;
-      } catch (directErr) {
-        console.warn('[ChromeDoodle] Direct clipboard.write failed, trying extension helper:', directErr);
+      } catch (_) {
+        // Fallback to extension helper popup when direct clipboard write is blocked
       }
     }
 
@@ -2769,9 +2760,6 @@
       showToast(`✅ ${title} (${Math.round(width)}×${Math.round(height)}) をクリップボードにコピーしました！`, 'success');
     } catch (err) {
       const invalidated = isInvalidatedError(err);
-      if (!invalidated) {
-        console.warn('[ChromeDoodle] Auto clipboard write failed, showing fallback modal:', err);
-      }
       showCaptureResultModal(
         blob,
         title,

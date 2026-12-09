@@ -4,3 +4,4 @@ translator = { description = "Gemma 翻訳を起動してブラウザで開く(h
 ext-sync = { description = "public/ の画面を Chrome 拡張(プロジェクト直下)へ複製", run = "node tools/sync-extension.mjs", dir = "{{config_root}}" }
 bookmarklet = { description = "Gemma 翻訳サーバーを起動し、ページ翻訳ブックマークレットの導入ページを開く", run = "node server.mjs --open=/bookmarklet.html", dir = "{{config_root}}" }
 translator-serve = { description = "Gemma 翻訳のサーバーだけ起動(ブラウザは開かない)", run = "node server.mjs", dir = "{{config_root}}" }
+gear-embed = { description = "icons/gear.png を page.js に埋め込む(歯車アイコンを描き直したら実行)", run = "node tools/embed-gear.mjs", dir = "{{config_root}}" }

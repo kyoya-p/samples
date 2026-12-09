@@ -11,6 +11,8 @@
 //   分割はキーフレーム位置で書き出し先を切り替える (MediaRecorder を作り直さないので、つなぎ目で音声が欠けない)。
 // - 保存: 記憶済みのフォルダ (File System Access) に逐次書き込む。書き込み許可がない間はメモリにため、「📁 保存を許可」か停止のクリックで許可を得て書き出す。
 //   最後まで許可が得られない場合はブラウザのダウンロードで保存する (録画データを失わない)。
+// - 自動録画: tick (Worker 50ms) で音量・画面の変化量を見て、どちらかがしきい値以上の状態が合わせて 1 秒続くと待機 (armed) から開始。
+//   無音かつ静止 30 秒で自動停止し、自動開始を ON にして待機へ戻る。手動停止では自動開始を OFF (2026-12-03 / 12-04 ユーザー指示)。
 "use strict";
 const $ = (id) => document.getElementById(id);
 const log = (m) => { const el = $("log"); el.textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`; el.scrollTop = el.scrollHeight; };

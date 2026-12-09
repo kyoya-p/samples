@@ -1,18 +1,19 @@
 ---
 name: chrome-recorder
 description: >-
-  Chrome 拡張 ChromeRecorder (getDisplayMedia + MediaRecorder でデスクトップ画面とシステム音を webm に保存) の構成、
-  Playwright による検証手順、検証結果と落とし穴。ChromeRecorder の修正・検証時、ブラウザでの画面・システム音録画の話題で使用する。
+  Chrome 拡張 ChromeRecorder (getDisplayMedia / 右クリック tabCapture の画面を合成し MediaRecorder で webm に保存。
+  音・画面の動きによる自動開始/終了、キーフレーム位置での分割・先読み) の構成、Playwright (Edge) による検証手順、
+  検証結果と落とし穴。ChromeRecorder の修正・検証時、ブラウザでの画面・システム音録画の話題で使用する。
 ---
 
-> 🤖[AI 生成 (Claude)。2026-11-09〜12-04 の各セッションで確認した事実を日付付きで記載]
+> 🤖[AI 生成 (Claude)。2026-11-09〜12-09 の各セッションで確認した事実を日付付きで記載]
 
 # ChromeRecorder 開発・検証スキル
 
 ## 構成 (2026-12-01 全面書き直し版)
 🤖 ユーザー指示「最初から作り直して」(選択 b: 全機能を新規に書き直す)。理由: 実 Chrome で「録画・停止とも押せない」「保存されない」「画面削除 × が効かない」が続き、原因 (どの await で止まったか) を特定できなかったため。旧版の内部構成 (bindWriter / startPre / tempSrc / composite など) は廃止。旧版の経緯は下の「旧版 (〜2026-12-01)」
 - [manifest.json](~/projs/samples/2026/ChromeExt/ChromeRecorder/manifest.json): MV3。権限 `contextMenus` `activeTab` `tabCapture`。アイコン `icons/rec{16,32,48,128}.png`
-- [background.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/background.js) (変更なし): アイコンで録画ページを開く。右クリック「Record」→ `recordTab(tab)`: 録画ページが無ければ `recorder.html#record=<tabId>` を対象タブの隣に非アクティブで作成、あれば `tabs.sendMessage({cmd:"record", tabId})` (拡張ページの `runtime.onMessage` で受信できることを Edge で確認)
+- [background.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/background.js) (書き直しの対象外、2026-11-27 版): アイコンで録画ページを開く。右クリック「Record」→ `recordTab(tab)`: 録画ページが無ければ `recorder.html#record=<tabId>` を対象タブの隣に非アクティブで作成、あれば `tabs.sendMessage({cmd:"record", tabId})` (拡張ページの `runtime.onMessage` で受信できることを Edge で確認)
 - [ticker.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/ticker.js): Worker の setInterval。ページ側のタイマーは裏のタブで 1 秒単位に間引かれるため、合成描画 (1000/fps ms) とレベル計測 (50ms) に使う。拡張ページの CSP で blob: Worker は使えないのでファイルにする
 - [webmcut.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/webmcut.js) `WebmCutter`: MediaRecorder の webm を要素単位で読み、ブロック `{bytes, video, key, t, ctc}` に分ける。書き出し先 `sink` が無い間は `items` にため `keepMs` (待機中 10000、録画中 Infinity) で古い分をキーフレーム位置で捨てる。`open(sink)` = ためた分 (先頭の映像キーフレームから) + 以後を sink へ、`cut(sink)` = 次の映像キーフレームから書き出し先を切り替え前の sink で解決 (分割)。各ファイル = ヘッダー (EBML + Segment(長さ不定) + Info + Tracks) + Cluster(長さ不定、Timecode = ctc − 開始キーフレームの ctc)
 - [recorder.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/recorder.js):
@@ -22,7 +23,7 @@ description: >-
   - 録画 `Recording`: `MediaRecorder(mixer.stream, {videoKeyFrameIntervalDuration: 2000})` を `start(1000)`、データを WebmCutter へ。待機中 (armed) も同じ 1 本で録り続け、開始時は `keepAll()` してそのまま使う (先読み)
   - 保存: `folder(interactive)` = 記憶したハンドルの `queryPermission` が granted ならそれ、interactive (`navigator.userActivation.isActive`) のときだけフォルダ選択・`requestPermission`。使えなければ `sess.pending` = メモリにため「📁 保存を許可」を出して録画ページを前面へ。押す (または停止) で許可 → `rec.attach(openFile())` でためた分から書き出す。最後まで許可なし → 停止時に `bufferParts()` を Blob にして `<a download>` (ブラウザのダウンロード)
   - 分割 `split()`: 新しいファイルを先に作り `rec.split(file)` (次のキーフレームで切替) → 前のファイルを close。自動分割は tick で経過時間を見る (setTimeout は使わない)
-  - 自動録画: tick (50ms、Worker) で音量 (AnalyserNode) と画面の変化量 (合成キャンバス・各フレームを 96x54 に縮小して比較、250ms ごと) を判定。armed で「音あり」or「動きあり」→ `beginRecording(true)`、録画中に無音かつ静止 30 秒 → `stopRecording(true)` (自動開始 ON なら再待機)
+  - 自動録画: tick (50ms、Worker) で音量 (AnalyserNode) と画面の変化量 (合成キャンバス・各フレームを 96x54 に縮小して比較、250ms ごと) を判定。armed で「音あり」or「動きあり」→ `beginRecording(true)`、録画中に無音かつ静止 30 秒 → `stopRecording(true)` → 自動開始チェックを ON にして再待機 (2026-12-03〜。手動 ■ では OFF)。開始判定は 2026-12-04 から音・動きの合算カウント `runActive` (下記)
   - 右クリック `recordTab(tabId)`: 同じタブが一覧で共有中ならそれを使い、なければ `captureTab` (tabCapture + getUserMedia、元タブが消音になるので AudioContext で再生。再生できないときはログで案内) で追加し、一覧の全画面で録画開始。録画中・保存中は無視
 - 検証 (2026-12-01、Edge 158、`scratchpad/pw/v2/all.cjs` `two.cjs`、試験音 gain 0.02 のため試験中は音声しきい値 10%):
   - 右クリック Record (裏タブ) → 6 秒 → 分割 → 5 秒 → 停止: 2 ファイル (62 / 57 フレーム ≒ 10fps)、ffmpeg エラーなし
@@ -39,7 +40,7 @@ description: >-
     - 右クリック経路 (録画ページは背面で作成、録画ページへの操作なし): `mctx` / `playCtx` とも running、音声 52%、静止画面でも無音・静止カウント 0 のまま 41 秒録画継続 (自動停止の誤動作なし)、1272x762・813369 bytes。Playwright は背面タブも visible と報告するため実環境の背面・自動再生制限は未確認
     - 試験側の落とし穴: `--use-fake-ui-for-media-stream` 付きでは tabCapture の `getUserMedia` が `NotFoundError: Requested device not found`。SW の `chrome.tabs.query({url})` は tabs 権限なしで他サイトのタブを返さない (`{active:true, lastFocusedWindow:true}` で取得)
 
-- 🤖 作業ツリー巻き戻り (2026-12-02): recorder.js 等が 09:39 に 4657e6d の内容へ戻っていた (原因不明)。書き直し版は未コミットだったため、会話記録 jsonl の Write/Edit/Bash を再生して復元。確認は `git diff --stat 4657e6d -- .` と `grep WebmCutter recorder.js`。書き直し版は e7f0f7ec (2026-12-04) でコミット済み。旧版の最終コミットは 4657e6d7 (2026-11-17、`ChromeExt/ChromeRecorder/`)、`webmtrim.js` と 11-27〜12-01 の旧版の変更は git になし。scratchpad の `pw/v2/*.cjs` は 2026-12-04 時点で消失 (常設の試験は `scripts/ext_test.cjs`)
+- 🤖 作業ツリー巻き戻り (2026-12-02): recorder.js 等が 09:39 に 4657e6d の内容へ戻っていた (原因不明)。書き直し版は未コミットだったため、会話記録 jsonl の Write/Edit/Bash を再生して復元。確認は `git diff --stat 4657e6d -- .` と `grep WebmCutter recorder.js`。書き直し版は e7f0f7ec (2026-12-04) でコミット済み。旧版の最終コミットは 4657e6d7 (2026-11-17、`ChromeExt/ChromeRecorder/`)、`webmtrim.js` と 11-27〜12-01 の旧版の変更は git になし。scratchpad の `pw/v2/*.cjs` (all / two / two_ui / auto / autoflag) は元のセッション (2a8e07ba…) の scratchpad に存在 (2026-12-09 確認)。別セッションからは見えないため、常設の試験は `scripts/ext_test.cjs` `scripts/content_test.cjs`
 
 - 🤖 照合・修正 (2026-12-04、ユーザー指示「ck」→ 選択 c): 未使用の `body.compact` CSS (365c298e で追加、付与する処理なし) を削除。古いコメント (グラフの横線 -30/-10 dB、videoKeyFrameIntervalDuration =「Chromium の拡張」) を修正。README の環境要件に書き直し版の API を追記 (MediaStreamTrackProcessor / Generator = Chrome 94・実験的、`showDirectoryPicker` = Chrome / Edge 86・Firefox / Safari 非対応、`videoKeyFrameIntervalDuration` = W3C 仕様・Chrome の対応版は未確認)。`stopRecording` の例外で stopping のまま残る不具合を修正
   - 検証 `scripts/ext_test.cjs` (Edge、FAKE、ROUNDS=2): 各回 ⏺ → 分割 → ■ で 2 ファイル、2 回目はフォルダ選択なし、停止中の例外 (`rec.stop` を差し替え) → idle・⏺ 有効・■ 無効・ログにエラー → ALL OK。出力 4 ファイル vp9 1280x720 + opus、40〜53 フレーム・音声 4.07〜5.13 秒。1 ファイル目 (分割前) のみ ffmpeg `-f null` で `non monotonically increasing dts ... stream 0: 36 >= 36` (stream 0 = opus) 1 件 → 下記 content_test で原因確認 (ファイル内のタイムスタンプ重複ではない)
@@ -53,6 +54,8 @@ description: >-
     - 検証 content_test.cjs D (ALL OK): 動きしきい値 12%、音 ON → 0.3 秒後に画面の動き ON (左右の乱数ブロック、変化量 ≒ 24〜34%) → 0.6 秒で音 OFF → 音 ON から 1.01〜1.03 秒で開始 (音だけ・動きだけでは 1 秒続かない)。表示: 音 ON 0.2 秒後「音声 62% (太字)・開始まで 0.1 / 1 秒 (音声から)」、音 OFF 後「画面 33.8% (太字)・開始まで 0.7 / 1 秒 (音声から)」、ログ「音声検知: 先頭 10.4 秒分」、ファイル先頭は音 ON の 9.9 秒前。録画中「無音・静止 0 / 30 秒」→ 動き OFF の約 0.5 秒後からカウント (黒への切替で変化量が残るため) → 3 秒後「2 / 30 秒」。ext_test.cjs も ALL OK。画面の見た目 (スクリーンショット) は未確認
     - 合成ソースの時刻ブロックだけで変化量が最大 11.1% (試験映像の特性)。実画面での動きしきい値の妥当性は未確認
   - 残る点: C のように検知が待機開始から約 1 秒以内だと、最初の dataavailable (1 秒ごと) が未到着で `span()` = 0 → ログは「音声検知」のみで「先頭 … 秒分」が出ない (ファイルは待機開始から入っている)
+
+- 🤖 HEAD 365c298 (2026-12-02) の「ポップアップ版」(365x248 の小窓 `?compact=1`・`streamId` で表示中タブを既定追加) は e7f0f7e (2026-12-04) の書き直し版コミットで置換。残っていた `body.compact` CSS も 2026-12-04 に削除
 
 - 🤖 自動開始チェックの連動 (2026-12-03 ユーザー指示): `stopRecording(rearm)` で自動停止 (rearm=true) なら `#autoStart` を ON にして `arm()`、手動停止なら OFF。検証 `scratchpad/pw/v2/autoflag.cjs` (自動開始 OFF で手動 ⏺ → 無音 30 秒で停止 → 自動開始=true・待機中 → 音で再開 → ■ で false)
 
@@ -142,11 +145,11 @@ TEMP=<別ディレクトリ> TMP=<同> PW_PROFILE=<新しいプロファイル> 
 - 🤖 1 秒ごとに MediaRecorder を作り直して後で結合する方式はつなぎ目で音声が欠ける (2026-11-27 実験、Edge、`scratchpad/seam/rec.cjs` `ana.cjs` `seg.cjs`): 映像 = フレーム番号の白黒ブロック (10fps)、音声 = 440Hz 連続音を 20 秒、1 本録画と同時に 1 秒ローテーション 2 方式 (停止→開始 / 開始→旧停止) で録り ffmpeg concat で結合。結果: 1 本録画の音声 20.04 秒に対し、両方式とも 1 本あたり音声 0.960 秒ちょうど・合計 19.20 秒 (つなぎ目ごとに約 40ms 欠落、重ねて録っても同じ)。つなぎ目 19 か所すべてで正弦波の不連続点 + 約 7ms の無音 (各ファイル先頭の無音。1 本録画でも先頭に 1 回)。映像はフレーム番号の欠番なし (つなぎ目で末尾フレームが次の先頭と同じ番号。100ms 未満の欠落は検出不可)。ffmpeg rawvideo 出力で dts 非単調の警告あり
   - 🤖 連続映像で再検証 (ユーザー指摘「サンプル画像は連続画像に」、`scratchpad/seam/v2/`): 320x180・30fps、上部に経過時間 (10ms 単位 12bit)、下部に一定速度の縦帯 + 色相変化を requestAnimationFrame で描画。映像: つなぎ目の時刻差 0〜40ms (= 1 フレーム間隔以内)、結合全体でも最大間隔 70ms (1 本録画と同じ)、映像の欠落なし。音声: 1 本 20.10 秒に対し両方式 19.20 秒、不連続点 15〜16 → 結論は同じ (音声のみ欠ける)
 - 🤖 MediaRecorder の webm を単純にバイト連結 (Blob 連結相当) しても 1 本にならない (2026-11-27、1 秒 × 20 本): ffprobe は duration N/A・unknown-length Segment の警告、ffmpeg デコードは 241 フレームだが time=1.00 (タイムスタンプが毎回 0 から)。Edge の `<video>` は duration 0.993 秒・ended 0.993 で、シークバーが成立しない。結合には ffmpeg concat (再エンコードまたはタイムスタンプの書き換え) が必要。ブラウザ内の手段 (ffmpeg.wasm、JS の webm 再構成) は未検証
-- 🤖 webm の切断はライブラリなしのバイト操作で可 (2026-11-27、Edge): MediaRecorder の webm = ヘッダー (先頭〜最初の Cluster `1F 43 B6 75`) + Cluster (約 1 秒ごと)。ヘッダー + キーフレームを含む Cluster 以降 → ffmpeg エラーなし・Edge で再生可 (duration は元の末尾時刻 20.069、時刻は約 8 秒から)。キーフレームのない Cluster から → ffmpeg `Decoding error`、Edge は再生進まず (duration null)。既定のキーフレーム間隔は映像次第: 白黒ブロック 10fps では 0 / 8.275 / 16.76 秒、連続映像 30fps (v2) では約 3.2 秒ごと (0 / 3.19 / 6.47 / 9.76 / 13.07 / 16.25 / 19.57)。連続映像でも同じ結果 (キーフレーム Cluster から: エラーなし・Edge 再生可、それ以外: Decoding error・再生不可)。Chromium のオプション `videoKeyFrameIntervalDuration: 1000` で約 1.1 秒ごと (Edg/158 で確認) → 1 本の常時録画から約 1 秒単位で頭を切れる見込み (未実装)
+- 🤖 webm の切断はライブラリなしのバイト操作で可 (2026-11-27、Edge): MediaRecorder の webm = ヘッダー (先頭〜最初の Cluster `1F 43 B6 75`) + Cluster (約 1 秒ごと)。ヘッダー + キーフレームを含む Cluster 以降 → ffmpeg エラーなし・Edge で再生可 (duration は元の末尾時刻 20.069、時刻は約 8 秒から)。キーフレームのない Cluster から → ffmpeg `Decoding error`、Edge は再生進まず (duration null)。既定のキーフレーム間隔は映像次第: 白黒ブロック 10fps では 0 / 8.275 / 16.76 秒、連続映像 30fps (v2) では約 3.2 秒ごと (0 / 3.19 / 6.47 / 9.76 / 13.07 / 16.25 / 19.57)。連続映像でも同じ結果 (キーフレーム Cluster から: エラーなし・Edge 再生可、それ以外: Decoding error・再生不可)。Chromium のオプション `videoKeyFrameIntervalDuration: 1000` で約 1.1 秒ごと (Edg/158 で確認) → 1 本の常時録画から約 1 秒単位で頭を切れる見込み (2026-11-27 webmtrim.js で実装、現在は webmcut.js・2 秒間隔)
 - Google Chrome は起動フラグ `--load-extension` で拡張が読み込まれなかった (service worker が現れず)。自動検証は Edge で行う。Chrome への手動読み込み (`chrome://extensions`) は未確認
 - 初版はファイル名を `toISOString()` から作っており、UTC かつ秒の 1 桁が欠けていた (`rec_2026110906562`)。現地時刻で組み立てる形に修正済み
 - 🤖 MediaRecorder の webm は Duration が入らない(ffprobe で `duration=N/A`、シーク不可の場合あり)。長さは `ffmpeg -i <webm> -map 0:a -f null -` の最終 `time=` で取得。シーク可能にするには `ffmpeg -i in.webm -c copy out.webm` で再多重化(未検証)
-- 🤖 実 Chrome で録画が始まらない件 (2026-12-01、未解決): ユーザーの Chrome で「画面を追加 / 右クリック Record → 録画」後に録画・停止ボタンとも無効のまま、ファイル未作成 (Downloads\Rec に 15:27 以降なし)、タブ名に REC mm:ss なし。Edge (OPFS・実フォルダとも) では再現しない。違い: Edge 試験は Playwright 起動・`--allowlisted-extension-id`・SW から `recordTab()` 直呼び (実メニューのクリックではない)。止まり得る await: `getDir()` の requestPermission、`buildComposite()` の loadedmetadata (3 秒上限を追加済み)、`startSegment()` の getFileHandle/createWritable。10 秒監視の警告ログ (`警告: 録画の開始処理が「…」で止まっています`) を入れたので、次回はそのログで箇所を特定する
+- 🤖 実 Chrome で録画が始まらない件 (2026-12-01、未解決): ユーザーの Chrome で「画面を追加 / 右クリック Record → 録画」後に録画・停止ボタンとも無効のまま、ファイル未作成 (Downloads\Rec に 15:27 以降なし)、タブ名に REC mm:ss なし。Edge (OPFS・実フォルダとも) では再現しない。違い: Edge 試験は Playwright 起動・`--allowlisted-extension-id`・SW から `recordTab()` 直呼び (実メニューのクリックではない)。止まり得る await: `getDir()` の requestPermission、`buildComposite()` の loadedmetadata (3 秒上限を追加済み)、`startSegment()` の getFileHandle/createWritable。10 秒監視の警告ログを入れた。→ 2026-12-01 全面書き直しで対処 (状態機械・`run()` の 10 秒警告「警告: 「label」が 10 秒以上終わりません」・許可待ちのメモリ録画・ダウンロード保存)。実 Chrome での再確認は未実施
 - 🤖 新しいタブの録画ページでは、同じセッション内でフォルダを選んだ直後でも `queryPermission` が granted でない (Edge 実フォルダ試験 `scratchpad/pw/grant.cjs`)。ユーザー操作なしで requestPermission を呼ばない設計 (右クリック起動はメモリ録画 + 「📁 保存を許可」)
 - 🤖 ユーザーの実ブラウザの調査 (orca computer、Windows): `orca computer list-windows --app chrome` → `get-app-state --app chrome --window-id <id> --no-screenshot --json` の treeText で録画ページのログ・ボタン状態 (disabled) を読める。読めるのは前面のタブのみ (裏の録画ページは不可、タブ名はタブ項目で読める)。右クリックは `background_unavailable` (実マウスが要り前面化) で拒否される → ユーザー承諾なしに `--restore-window` を使わない。会議中など画面を使用中は操作しない。OS のフォルダ選択ダイアログは要素 index で「フォルダーの選択」を押せるが、「フォルダー:」欄は set-value 不可 (value_not_settable)
 - 🤖 試験ページの音: Playwright で開いたテストページの発信音は実スピーカーに出る → GainNode 0.02 (ユーザー指示「テスト音量下げて」)。自動再生制限を外すフラグ (`--autoplay-policy=no-user-gesture-required`) は実環境との差になるため、本番条件の試験では付けない (ページ上のボタンをクリックして再生)
