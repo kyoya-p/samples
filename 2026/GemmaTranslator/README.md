@@ -36,6 +36,21 @@ mise run translator-serve  # サーバーだけ起動
 - 直下の `translate.html`・`app.js` は `public/` の複製。画面を直したら `mise run ext-sync` で反映し、`chrome://extensions` で再読み込み
 - llama.cpp が Origin を制限している場合に備え、この拡張が b5401004l へ送る要求だけ Origin ヘッダーを外す(declarativeNetRequest)
 
+## ページ翻訳(ブックマークレット)
+
+```
+mise run bookmarklet   # サーバー起動 + 導入ページ http://127.0.0.1:18081/bookmarklet.html を開く
+```
+
+- 導入ページの「Gemma ページ翻訳」をブックマークバーへドラッグ。以後は `mise run translator-serve` で起動しておき、翻訳したいページでクリック
+- ページ内の文(テキストノード)を集め、中継ウィンドウ(`/bridge.html`)へ postMessage で渡し、`/api/translate-batch` で最大 40 件ずつ翻訳して置き換える。見えている部分から順に訳す
+- https のページから http のサーバーへは直接送れない(Mixed Content)ため中継ウィンドウを使う
+- 訳先は中継ウィンドウで「日本語へ」(既定)/「英語へ」を選ぶ。選択は中継ウィンドウの localStorage に保存し、切り替えるとページを訳し直す。日本語へ訳すときは、かなを含む文は訳さない
+- もう一度クリックで原文/訳文を切り替え
+- 訳さない: 入力欄・`code`/`pre`・`translate="no"`・`.notranslate`・非表示の要素
+- 一括翻訳は llama.cpp の `response_format`(JSON スキーマで要素数を固定)で、入力と同じ件数・順の訳を返させる
+- 制限: 太字などで分かれた文は部分ごとに訳す。クリック後に追加された部分は訳さない。COOP(`Cross-Origin-Opener-Policy: same-origin`)のサイトでは中継ウィンドウと通信できない
+
 ## 画面の動作モード
 
 - `server.mjs` から開いたとき(127.0.0.1:18081): 中継モード(`/api/…` 経由)

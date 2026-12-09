@@ -1,0 +1,34 @@
+<!-- 🤖 AI生成: ページ翻訳ブックマークレットの中継ウィンドウ。ブックマークレットから postMessage で受けた文を /api/translate-batch で翻訳して返す -->
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemma ページ翻訳</title>
+<style>
+  :root { --bg:#f7f7f8; --fg:#1f2328; --muted:#636c76; --line:#d0d7de; --ok:#1a7f37; --ng:#cf222e; --bar:#0969da; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181c; --fg:#e6edf3; --muted:#9198a1; --line:#30363d; --ok:#3fb950; --ng:#f85149; --bar:#4493f8; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px 16px; background: var(--bg); color: var(--fg); font: 14px/1.6 system-ui, "Segoe UI", "Yu Gothic UI", sans-serif; }
+  h1 { font-size: 15px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.ng { background: var(--ng); }
+  #model { color: var(--muted); font-weight: normal; font-size: 12px; }
+  .row { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  #state { margin: 8px 0 6px; }
+  .track { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  #bar { height: 100%; width: 0; background: var(--bar); transition: width .3s; }
+  .err { color: var(--ng); }
+  .tgt { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 13px; }
+  select { font: inherit; padding: 2px 6px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1><span id="dot" class="dot"></span>Gemma ページ翻訳 <span id="model"></span></h1>
+<label class="tgt">訳先 <select id="target"><option value="ja">日本語へ</option><option value="en">英語へ</option></select><span class="row">切り替えるとページを訳し直す</span></label>
+<div class="row" id="page">ブックマークレットからの依頼を待っています</div>
+<div id="state">翻訳中はこのウィンドウを開いたままにしてください</div>
+<div class="track"><div id="bar"></div></div>
+<script src="bridge.js"></script>
+</body>
+</html>
