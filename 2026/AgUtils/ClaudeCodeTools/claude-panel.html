@@ -181,7 +181,8 @@ function usageChart() {
     const grid = [0, 25, 50, 75, 100].map(v => '<line x1="' + PL + '" x2="' + (W - PR) + '" y1="' + yPct(v) + '" y2="' + yPct(v) + '" stroke="var(--line)"/><text x="' + (PL - 5) + '" y="' + (yPct(v) + 5) + '" font-size="15" text-anchor="end" fill="var(--mut)">' + (100 - v) + '%</text>').join('');
 
     const span = t1 - t0;
-    const stepMin = [10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160, 43200].find(m => span / (m * 60000) <= 6) || 43200;
+    // 🤖 AI変更: 日付のみラベル(1日以上の刻み)は幅が狭いため目盛数上限を 10 に拡大（7d で 1 日間隔）。3d/5d 刻みを追加
+    const stepMin = [10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10080, 20160, 43200].find(m => span / (m * 60000) <= (m >= 1440 ? 10 : 6)) || 43200;
     let xLabels = '';
     for (const ms of localTicks(t0, t1, stepMin)) {
       const lx = x(ms);
@@ -504,7 +505,8 @@ function cumChart() {
     const y = v => H - PB - (v / max) * (H - PT - PB);
     const grid = [0, 0.25, 0.5, 0.75, 1].map(f => '<line x1="' + PL + '" x2="' + (W - PR) + '" y1="' + y(max * f) + '" y2="' + y(max * f) + '" stroke="var(--line)"/><text x="' + (PL - 6) + '" y="' + (y(max * f) + 5) + '" font-size="15" text-anchor="end" fill="var(--mut)">' + k(Math.round(max * f)) + '</text>').join('');
     const span = t1 - t0;
-    const stepMin = [10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160, 43200].find(m => span / (m * 60000) <= 4) || 43200;
+    // 🤖 AI変更: 日付のみラベル(1日以上の刻み)は目盛数上限を 8 に拡大。3d/5d 刻みを追加
+    const stepMin = [10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10080, 20160, 43200].find(m => span / (m * 60000) <= (m >= 1440 ? 8 : 4)) || 43200;
     const edge = (ms, anchor) => '<text x="' + x(ms).toFixed(1) + '" y="' + (H - 5) + '" font-size="15" text-anchor="' + anchor + '" fill="var(--mut)">' + fmtT(ms) + '</text>';
     let xl = edge(t0, 'start') + edge(t1, 'end');
     for (const ms of localTicks(t0, t1, stepMin)) {

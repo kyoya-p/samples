@@ -20,6 +20,7 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
   - `CHROME_DOODLE_OPEN_DESKTOP_CAPTURE` / `CHROME_DOODLE_DESKTOP_RESULT`（フォールバック用ポップアップウィンドウ連携）
   - `CHROME_DOODLE_CLIPBOARD_WRITE_IMAGE` / `CHROME_DOODLE_CLIPBOARD_GET_DATA` / `CHROME_DOODLE_CLIPBOARD_RESULT`（画像のクリップボード書き込み用ポップアップ `clipboard_helper.html` 連携。ウィンドウを閉じると `cancelled`）
   - `CHROME_DOODLE_STATE_CHANGED`（バッジ `ON` 表示の同期）
+- [page_lock.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/page_lock.js): 🤖 `document_start` で `window` キャプチャ段階へ先行リスナーを登録し、表示中のイベントを `content.js` のロック処理へ渡す（§1.5）
 - [content.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/content.js): Shadow DOM UI・Canvas 描画エンジン・図形ハンドル・スポイト・編集モード・クロップ・スクロール撮影・Undo/Redo・ズーム非連動 UI 制御
 - [desktop_capture.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.html) / [desktop_capture.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.js): HTTP ページや `Permissions-Policy` で `getDisplayMedia` が拒否された場合に拡張機能オリジン上で画面採取を行うポップアップ
 - [clipboard_helper.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/clipboard_helper.html) / [clipboard_helper.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/clipboard_helper.js): 拡張機能オリジンのポップアップで画像（PNG）を `navigator.clipboard.write` する。自動書き込みが拒否された場合はワンクリックコピーのボタンを出す
@@ -39,12 +40,20 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
   - `.cd-crop-actions` 等のフローティングUIも同じコンテナスタイル（`rgba(24, 24, 27, 0.92)`・`border-radius: 14px`・`backdrop-filter: blur(16px)`）・`.cd-action-icon-btn`・同一 SVG アイコンを共有し、独自デザインへ分岐させない。
   - **起動時トーストを出さない**: `setActive(true)` 時に「ChromeDoodleを起動しました」等の余計なトースト（`showToast`）を表示しない（ツールバーの表示自体で起動が自明であり、画面キャプチャや閲覧の邪魔になるため）。
 
-### 1.5 起動中の元ページのロック
-- ChromeDoodle 起動中は元の Web ページをロックし、マウス・キーなどのイベントをページへ渡さない（ページのリンク・ボタン・ショートカットを反応させない）。
-- 例外は HTML 編集モード（`edit`）のみ。`designMode` でページを編集させ、`<a>` 遷移は `window` キャプチャフェーズの `click` で抑止する。
-- 実装（`setupPageLock`）: キー・マウス・ポインタ・ホイール・タッチ・クリップボード系イベントを対象に、(1) `window` キャプチャ段階でページ宛てのイベントを `stopImmediatePropagation`（ホイール・タッチ移動・修飾キーなしのキーは `preventDefault`、Ctrl/Alt 付きとファンクションキーはブラウザに残す）、(2) `hostEl` のバブリング段階で UI 宛てのイベントを `stopPropagation`（描画面上のホイールは `preventDefault`）。
-- ChromeDoodle 自身の `window` リスナーは必ず `ownOn(type, fn)` で登録する（ロック中はページへ伝わらないため、`setupPageLock` が直接呼ぶ）。`window.addEventListener` を直接使うと、ロック中に呼ばれなくなる。
-- 制限: ページが content script より先に `window` のキャプチャ段階へ登録したリスナーは先に動く。
+### 1.5 表示中の元ページのロック
+<!-- 🤖[AI 更新 (Claude) 2026-12-10: ユーザー指示「Doodle表示中すべてのイベントは背景のアプリに渡らないように」] -->
+- ChromeDoodle 表示中は元の Web ページをロックし、イベントをページ側のリスナー（要素・`document`・`window`、キャプチャ段階を含む）へ渡さない。
+- HTML 編集モード（`edit`）も同じくページのリスナーへは渡さない。`designMode` による編集・選択・スクロールなどの既定動作だけ残す（`<a>` 遷移は `ownOn('click')` で `preventDefault`）。
+- 対象イベント（`LOCK_TYPES`、[page_lock.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/page_lock.js) の `TYPES` と同一に保つ）: キー、マウス（`mouseover` / `mouseenter` 等のホバー系含む）、ポインタ、ホイール、タッチ、ドラッグ&ドロップ、`beforeinput` / `input` / `change`、IME 変換、選択、`focusin` / `focusout` / `focus` / `blur`、クリップボード。
+- 対象外: `scroll` / `resize`、および `window` 自身宛ての `focus` / `blur`（全範囲撮影時の遅延読込や自身の処理に必要）。
+- 実装（`setupPageLock` の `lockAtWindow`、`window` キャプチャ段階）:
+  - ページ宛て: `runOwn`（`ownOn` 登録分を直接呼ぶ）→ `stopImmediatePropagation`。`edit` 以外ではホイール・タッチ移動・ドラッグ&ドロップ・修飾キーなしのキーを `preventDefault`（Ctrl/Alt 付きとファンクションキーはブラウザに残す）。
+  - ChromeDoodle の UI 宛て（`composedPath()` に `hostEl` を含む）: 元イベントを `window` で止め、`composed: false` の複製（`cloneForShadow`）を Shadow DOM 内の元ターゲットへ `dispatchEvent`。複製は Shadow DOM の外へ伝播しない。既定動作（フォーカス・文字入力・`select`）は元イベント側で行われ、複製側の `preventDefault` は元イベントへ反映する。UI 側ハンドラが受け取るイベントは `isTrusted === false`。
+  - 以前は UI 宛てを `hostEl` のバブリング段階で止めるだけで、ページの `window` / `document` キャプチャリスナーには届いていた（2026-12-10 Playwright で確認・修正）。`hostEl` のバブリング段階リスナーは複製に失敗したイベント用のフォールバックとして残す。
+- `page_lock.js` は `manifest.json` で `document_start` に注入し、ページのスクリプトより先に `window` キャプチャリスナーを登録する。`window.__CHROME_DOODLE_EARLY_LOCK__.handler` に `lockAtWindow` を設定して使い、破棄時は `null` に戻す。無い場合（`demo.html` 等）は `content.js` が自分で登録する。
+- ChromeDoodle 自身の `window` / `document` リスナーでロック対象イベントを扱うものは必ず `ownOn(type, fn)` で登録する。`addEventListener` を直接使うと、表示中は呼ばれない。
+- 制限: `page_lock.js` が先に動いていないタブ（拡張機能の導入・更新前から開いていたタブへの動的注入）では、ページが先に `window` のキャプチャ段階へ登録したリスナーは先に動く。iframe 内は対象外（通常モードは modal `dialog` によりページ全体が `inert`）。
+- 検証（2026-12-10、Edge headless + Playwright、`file://` の検証ページに `page_lock.js` → ページのリスナー → `content.js` の順で読込）: 表示中・編集モードともページ側リスナー受信 0、描画・ツールバーのクリック/ドラッグ/最小化・キーショートカット・Undo・テキスト入力・`select`・閉じる、編集モードの文字入力とリンク遷移抑止が動作。拡張機能として Chrome に読み込んだ状態は未検証。
 
 ### 2. ページズームと連動しないフローティング UI
 - ページズーム倍率（Ctrl + `-`/`+`）は `background.js` の `chrome.tabs.getZoom` と `chrome.tabs.onZoomChange` で取得する（`window.devicePixelRatio` 単独では OS DPI 倍率と区別しづらいためタブズーム API を基準にする）。
@@ -65,20 +74,21 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
 - **画像の情報ラベル**: 選択中の `image` の上（画面上端付近は下）に、フレーミング後の元画像 pixel サイズ（`sw×sh`）と元画像比の縦横倍率（`表示サイズ×devicePixelRatio ÷ sw/sh`、貼付直後は 100%）を `drawSelectionBox` 内で描画（スポイトの Hex バッジと同配色）。
 - **矢印キー移動**: 選択ツールで選択中に `←↑→↓` で 1px、`Shift` 併用で 10px 移動（`moveObject` 流用、キー毎に `MODIFY` 履歴）。
 - **オブジェクト削除**: 選択ツールで選択中に `Delete` / `Backspace`（`REMOVE` 履歴、Undo 可）。`Ctrl+X` は `Ctrl+C` と同じ内部クリップボード（`copiedDoodleObject` + JSON テキスト）へ保存してから削除（カット、`Ctrl+V` で貼付）。
-- **スポイト（`eyedropper`）**: 起動時に `hostEl` を隠して `captureVisibleTab` の背景＋既存描画をオフスクリーン合成し、カーソルに十字クロスヘア＋拡大ルーペ＋Hex バッジを描画する（`Shift+クリック` で OS ネイティブ `EyeDropper` API）。
+- **スポイト（`eyedropper`）**: 起動時に `hostEl` を隠して `captureVisibleTab` の背景＋既存描画をオフスクリーン合成し、カーソルに十字クロスヘア＋拡大ルーペ＋Hex バッジを描画する（`Shift+クリック` で OS ネイティブ `EyeDropper` API）（🤖 2026-12-09 確認: `ctx.getImageData` フォールバックは廃止され、`hitTest(x, y)` の `hit.color` へ直接フォールバック）。
 
 ### 4. キャプチャ系（領域・全範囲スクロール・Desk/Win）
 - **UI の一時非表示**: `captureVisibleTab` / `getDisplayMedia` のフレーム取得直前に `hostEl.style.visibility = 'hidden'` にし、取得後・`catch`/`finally` で必ず `'visible'` に戻す。
 - **Chrome Quota 対策**: 全範囲スクロール撮影（`copyFullPageScrollToClipboard`）は `captureTabWithThrottle()` で最低 `560ms` 間隔を空け、`MAX_CAPTURE_VISIBLE_TAB` エラー時は `650ms` 待ってリトライする。
 - **固定要素・スクロール対策**: 2 枚目以降のスクロール中に `position: fixed` / `sticky` 要素を一時非表示にし、完了後 `finally` で元に戻す。`html, body, * { scroll-behavior: auto !important; }` を一時挿入し、`canvas` 上限（`MAX_DIM=30000`, `MAX_AREA=180000000`）内に自動スケールダウンする。
 - **Desktop/Window フォールバック**: `navigator.mediaDevices.getDisplayMedia` が非 HTTPS 環境や `Permissions-Policy`（350ms 未満の即時 `NotAllowedError`）でブロックされた場合は `CHROME_DOODLE_OPEN_DESKTOP_CAPTURE` で拡張機能ポップアップ（`desktop_capture.html`）を開く。
-- **クリップボードフォールバック**: 自動 `navigator.clipboard.write` が拒否された場合は `showCaptureResultModal` でプレビュー・ワンクリックコピー・キャンバス貼付・PNG 保存ボタンを出す。
+- **クリップボードフォールバック**: 自動 `navigator.clipboard.write` が拒否された場合は `showCaptureResultModal` でプレビュー・ワンクリックコピー・キャンバス貼付・PNG 保存ボタンを出す（🤖 2026-12-09 確認: 直接 `clipboard.write` 失敗時・モーダルフォールバック時は `console.warn` を出力せず静かにフォールバック）。
 
 ## 検証手順・落とし穴
 - **構文チェック**: 変更後は必ず各 JS に構文チェックを実行する（ChromeDoodle フォルダで実行）。
   ```bash
   node --check content.js
   node --check background.js
+  node --check page_lock.js
   node --check desktop_capture.js
   node --check clipboard_helper.js
   ```

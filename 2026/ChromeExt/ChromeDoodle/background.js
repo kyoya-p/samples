@@ -17,7 +17,7 @@ chrome.action.onClicked.addListener(async (tab) => {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ['content.js']
+        files: ['page_lock.js', 'content.js']
       });
       const response = await chrome.tabs.sendMessage(tab.id, { type: 'CHROME_DOODLE_TOGGLE' });
       updateBadge(tab.id, response?.active);

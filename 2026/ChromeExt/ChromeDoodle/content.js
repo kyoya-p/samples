@@ -1506,9 +1506,10 @@
   }
 
   function setupHtmlEditHighlightEvents() {
-    document.addEventListener('mouseleave', () => {
-      if (currentTool === 'edit') clearHtmlHoverHighlight();
-    }, { signal: lifecycleSignal });
+    // 🤖[AI 生成 (Claude)] ロック中は document へ伝播しないため ownOn 経由（setupPageLock から直接呼ばれる）
+    ownOn('mouseleave', (e) => {
+      if (e.target === document && currentTool === 'edit') clearHtmlHoverHighlight();
+    });
     window.addEventListener('blur', () => {
       if (currentTool === 'edit') clearHtmlHoverHighlight();
     }, { signal: lifecycleSignal });
@@ -1520,39 +1521,90 @@
       }
       renderHtmlHoverHighlight();
     }, { capture: true, signal: lifecycleSignal });
-    document.addEventListener('input', () => {
+    ownOn('input', () => {
       if (isActive && currentTool === 'edit' && hoveredHtmlEl) {
         renderHtmlHoverHighlight();
       }
-    }, { capture: true, signal: lifecycleSignal });
+    });
   }
 
-  // 🤖[AI 生成 (Claude)] 起動中は元の Web ページをロックする（HTML 編集モードを除く）。
+  // 🤖[AI 生成 (Claude)] 表示中は元の Web ページをロックする。
   // ページ側の要素・document・window のリスナーへイベントを渡さない。ChromeDoodle 自身の window リスナー（ownOn）は直接呼ぶ。
-  // 制限: ページが content script より先に window のキャプチャ段階へ登録したリスナーは先に動く
+  // HTML 編集モード（edit）も同様にページのリスナーへは渡さず、既定動作（designMode による編集・選択・スクロール）だけ残す。
+  // page_lock.js（document_start）があればその先行リスナー経由で処理し、ページが先に登録した window キャプチャリスナーより前に止める。
+  // 対象外: scroll / resize / focus / blur（全範囲撮影の遅延読込や自身の処理に必要、キャンセル不可）
   function setupPageLock() {
-    const LOCK_TYPES = ['keydown', 'keyup', 'keypress', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick',
-      'contextmenu', 'pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'wheel', 'touchstart', 'touchmove', 'touchend',
+    const LOCK_TYPES = ['keydown', 'keyup', 'keypress',
+      'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave',
+      'click', 'dblclick', 'auxclick', 'contextmenu',
+      'pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave',
+      'pointerrawupdate', 'gotpointercapture', 'lostpointercapture',
+      'wheel', 'mousewheel', 'touchstart', 'touchmove', 'touchend', 'touchcancel',
+      'dragstart', 'drag', 'dragend', 'dragenter', 'dragleave', 'dragover', 'drop',
+      'beforeinput', 'input', 'change', 'compositionstart', 'compositionupdate', 'compositionend',
+      'selectstart', 'selectionchange', 'focusin', 'focusout', 'focus', 'blur',
       'paste', 'copy', 'cut'];
-    const isLocked = () => isActive && currentTool !== 'edit';
+    // 既定動作も止めるイベント（edit 以外）: スクロール・ドラッグ&ドロップ
+    const PREVENT_TYPES = new Set(['wheel', 'mousewheel', 'touchmove', 'dragstart', 'dragover', 'drop']);
+    const isEdit = () => currentTool === 'edit';
     const runOwn = e => { for (const fn of ownWindowHandlers[e.type] || []) fn(e); };
     // 既定動作（スクロール・文字入力）を止めるキー: 修飾キーなし、ファンクションキー以外（ブラウザのショートカットは残す）
     const isPlainKey = e => e.type.startsWith('key') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^F\d+$/.test(e.key);
-    for (const type of LOCK_TYPES) {
-      // ページ宛て: ChromeDoodle の処理だけ行い、ページへは渡さない
-      window.addEventListener(type, e => {
-        if (!isLocked() || e.composedPath().includes(hostEl)) return; // ChromeDoodle の UI 宛ては hostEl で止める
-        runOwn(e);
+    // ChromeDoodle の UI 宛てイベントの複製（composed: false）。Shadow DOM の外（host / document / window）へは伝播しない
+    const cloneForShadow = e => {
+      const init = {};
+      for (const k in e) { const v = e[k]; if (typeof v !== 'function') init[k] = v; }
+      init.composed = false;
+      return new e.constructor(e.type, init);
+    };
+    const lockAtWindow = e => {
+      if (!isActive) return;
+      if (e.target === window) return; // window 自身の focus / blur 等は対象外（自身の処理に必要）
+      const path = e.composedPath();
+      if (path.includes(hostEl)) {
+        // ChromeDoodle の UI 宛て: 元イベントは window で止め（ページの window / document キャプチャリスナーにも渡さない）、
+        // 複製を Shadow DOM 内だけへ配送する。既定動作（フォーカス・文字入力・select 等）は元イベント側で行われる
+        const target = path[0];
+        if (target === hostEl) { e.stopImmediatePropagation(); return; } // host 自身宛て（mouseenter 等）: UI 側に受け手なし
+        let clone = null;
+        try {
+          if (target && target !== hostEl && typeof target.getRootNode === 'function' && target.getRootNode() !== document) clone = cloneForShadow(e);
+        } catch (_) { clone = null; }
+        if (!clone) return; // 複製できないイベントは従来どおり hostEl のバブリング段階で止める
         e.stopImmediatePropagation();
-        if (type === 'wheel' || type === 'touchmove' || isPlainKey(e)) e.preventDefault();
-      }, { capture: true, passive: false, signal: lifecycleSignal });
+        target.dispatchEvent(clone);
+        runOwn(clone);
+        if (!e.cancelable) return;
+        if (clone.defaultPrevented) e.preventDefault();
+        if (isEdit()) return;
+        if ((e.type === 'wheel' || e.type === 'mousewheel') && (target === canvas || target === canvasWrapEl)) e.preventDefault(); // 描画面上のホイールでページをスクロールさせない
+        if (isPlainKey(e) && !target.closest?.('textarea, input, select')) e.preventDefault();
+        return;
+      }
+      // ページ宛て: ChromeDoodle の処理だけ行い、ページへは渡さない
+      runOwn(e);
+      e.stopImmediatePropagation();
+      if (isEdit()) return; // 編集モード: ページのリスナーには渡さず、既定動作は残す
+      if (e.cancelable && (PREVENT_TYPES.has(e.type) || isPlainKey(e))) e.preventDefault();
+    };
+    const early = window.__CHROME_DOODLE_EARLY_LOCK__;
+    const earlyTypes = new Set(early?.types || []);
+    if (early) {
+      early.handler = lockAtWindow;
+      lifecycleSignal.addEventListener('abort', () => { if (early.handler === lockAtWindow) early.handler = null; });
+    }
+    for (const type of LOCK_TYPES) {
+      if (!earlyTypes.has(type)) {
+        window.addEventListener(type, lockAtWindow, { capture: true, passive: false, signal: lifecycleSignal });
+      }
       // ChromeDoodle の UI 宛て: UI 側の処理後、ページの document / window へ伝えない
       hostEl.addEventListener(type, e => {
-        if (!isLocked()) return;
+        if (!isActive) return;
         runOwn(e);
         e.stopPropagation();
+        if (isEdit() || !e.cancelable) return;
         const t = e.composedPath()[0];
-        if (type === 'wheel' && (t === canvas || t === canvasWrapEl)) e.preventDefault(); // 描画面上のホイールでページをスクロールさせない
+        if ((type === 'wheel' || type === 'mousewheel') && (t === canvas || t === canvasWrapEl)) e.preventDefault(); // 描画面上のホイールでページをスクロールさせない
         if (isPlainKey(e) && !t?.closest?.('textarea, input, select')) e.preventDefault();
       }, { passive: false, signal: lifecycleSignal });
     }
@@ -3395,13 +3447,14 @@
     }
 
     // In edit mode: prevent clicking links from navigating away
-    window.addEventListener('click', (e) => {
+    // 🤖[AI 生成 (Claude)] ロック中は setupPageLock から直接呼ばれる（ownOn）
+    ownOn('click', (e) => {
       if (!isActive || currentTool !== 'edit') return;
       const link = e.target?.closest?.('a');
       if (link) {
         e.preventDefault();
       }
-    }, { capture: true, signal: lifecycleSignal });
+    });
 
     // Ctrl(Cmd) 押下中 = 貼付画像のフレーミングモード (隠れ部分を半透明表示)
     const setFramingMode = (on) => {

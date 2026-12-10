@@ -75,6 +75,11 @@ main{flex:1;min-height:0;display:flex}
 #menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 #menu .sw{width:19px;height:19px;padding:0;border-radius:4px;border:1px solid var(--line-2);position:relative;overflow:hidden;flex-shrink:0}
 #menu .sw.on{outline:2px solid var(--accent);outline-offset:1px}
+/* 🤖 AI: 矢印メニュー (実描画に沿った SVG アイコン、4 列グリッド) */
+#menu .row.arr{display:grid;grid-template-columns:repeat(4,1fr)}
+#menu .row.arr span{grid-column:1/-1}
+#menu .row.arr button{display:flex;align-items:center;justify-content:center;padding:3px 4px;line-height:0}
+#menu .row.arr svg{display:block;fill:none;stroke:currentColor;overflow:visible}
 .sw-bg{background-image:conic-gradient(#d8dce4 25%,#fff 25% 50%,#d8dce4 50% 75%,#fff 75%);background-size:8px 8px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sw-bg{background-image:conic-gradient(#343b48 25%,#232832 25% 50%,#343b48 50% 75%,#232832 75%)}}
 :root[data-theme="dark"] .sw-bg{background-image:conic-gradient(#343b48 25%,#232832 25% 50%,#343b48 50% 75%,#232832 75%)}
@@ -166,6 +171,8 @@ body.view-only #view svg *{cursor:default!important}
   <button id="bOpen" class="edit-only" title=".md / .mmd / .puml を開く(.md は mermaid / plantuml シーケンス図ブロックのみ編集)。ダイアログは最後に使ったフォルダから開始">開く</button>
   <button id="bReload" class="edit-only" title="開いているファイルを再読込(カーソル・選択・スクロール維持)" hidden>再読込</button>
   <button id="bSave" class="edit-only" title="保存 (Ctrl+S: Mermaid .md/.mmd / PlantUML .puml/.md / 単体 .html を選択可能)">保存 ▾</button>
+  <!-- 🤖 AI: edit → view モード遷移ボタン -->
+  <button id="bView" class="edit-only" title="表示モード (?e なし) で開く" aria-label="表示モードで開く" style="display:inline-flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <input id="file" type="file" accept=".mmd,.md,.puml,.plantuml,.iuml,.txt" hidden>
 </header>
 <main>
@@ -183,6 +190,13 @@ const ta=$('#src'), view=$('#view'), stage=$('#stage'), hl=$('#hl'), st=$('#st')
 const VIEW_MODE=!new URLSearchParams(location.search).has('e');
 if(VIEW_MODE){document.body.classList.add('view-only');ta.readOnly=true}
 $('#bEdit').onclick=()=>{const u=new URL(location.href);u.searchParams.set('e','');location.href=u.href.replace(/([?&]e)=([&#]|$)/,'$1$2')};
+/* 🤖 AI: edit → view モード遷移。未反映の編集内容を localStorage / URL ハッシュへ書き出してから ?e を外して遷移 */
+$('#bView').onclick=async()=>{
+  stopEdit(true);closeColPop(true);clearTimeout(saveT);
+  if(!EMBEDDED_DATA)try{localStorage.setItem('seqedit.src',ta.value);localStorage.setItem('seqedit.doc',JSON.stringify({pre:doc.pre,post:doc.post,name:doc.name,crlf:doc.crlf,md:doc.md,lang:doc.lang,idx:doc.idx,saved:savedSrc}))}catch(e){}
+  let h;try{h=window.CompressionStream?'#z='+await pack(ta.value):'#src='+encodeURIComponent(ta.value)}catch(e){h='#src='+encodeURIComponent(ta.value)}
+  const u=new URL(location.href);u.searchParams.delete('e');u.hash='';location.href=u.href+h;
+};
 const FONT='"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif';
 const LH=20, PAD=8;
 const ctx=document.createElement('canvas').getContext('2d'); ctx.font='13px '+FONT;
@@ -332,6 +346,43 @@ const ARROWS=['->>','-->>','->','-->','-x','--x','-)','--)','<<->>','<<-->>','<-
 const REV_PAIR={'->>':'<<-','-->>':'<<--','->':'<-','-->':'<--','-)':'(-','--)':'(--','<<-':'->>','<<--':'-->>','<-':'->','<--':'-->','(-':'-)','(--':'--)'};
 const PUML_TO_MMD_ARR={'->':'->>','-->':'-->>','->>':'-)','-->>':'--)','->x':'-x','-->x':'--x','<->':'<<->>','<-->':'<<-->>','<-':'<<-','<--':'<<--','<<-':'(-','<<--':'(--'};
 const MMD_TO_PUML_ARR={'->>':'->','-->>':'-->','->':'->','-->':'-->','-x':'->x','--x':'-->x','-)':'->>','--)':'-->>','<<->>':'<->','<<-->>':'<-->','<-':'<-','<--':'<--','<<-':'<-','<<--':'<--','(-':'<<-','(--':'<<--'};
+/* 🤖 AI: 矢印種別 → 描画スタイル。図の描画 (drawMsg) と右クリックメニューのアイコン (arrowIcon) で共有し、表示の食い違いを防ぐ */
+function arrowStyle(a){
+  const bi=a.startsWith('<<')&&a.endsWith('>>'),rev=!bi&&/^[<(]/.test(a),dash=a.includes('--');
+  let head;
+  if(bi)head='F';
+  else if(rev)head=a.startsWith('(')?'O':'F';
+  else{const k=a.replace(/^--?/,'');head=k==='>>'?'F':k==='x'?'X':k===')'?'O':''}
+  return {bi,rev,dash,head};
+}
+/* 🤖 AI: メニュー用の矢印アイコン。線種・矢じり形状は図の marker (mF / mO / mX) と同寸。
+   self: 自己呼び出し (折返し表示)、dir: 送信元→宛先が右向きなら 1 / 左向きなら -1 (実際の図と同じ向きで描く) */
+function arrowIcon(a,self,dir){
+  const s=arrowStyle(a),da=s.dash?' stroke-dasharray="6 4"':'';
+  /* (ex,ey): 線の終点、d: 終点での進行方向 */
+  const head=(k,ex,ey,d)=>k==='F'?`<path data-head="F" d="M${ex-10*d} ${ey-4.5}L${ex+.5*d} ${ey}L${ex-10*d} ${ey+4.5}z" fill="currentColor" stroke="none"/>`
+    :k==='O'?`<path data-head="O" d="M${ex-9*d} ${ey-4.5}L${ex} ${ey}L${ex-9*d} ${ey+4.5}"/>`
+    :k==='X'?`<path data-head="X" d="M${ex-5} ${ey-5}L${ex+5} ${ey+5}M${ex+5} ${ey-5}L${ex-5} ${ey+5}" stroke-width="1.6"/>`:'';
+  const svg=(W,H,body)=>`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${body}</svg>`;
+  if(self){
+    const W=48,H=20,d=s.rev?-1:1,lx=d>0?6:W-6,y=5,sw=d>0?1:0;
+    const p=`M${lx} ${y}H${lx+32*d}A4 4 0 0 ${sw} ${lx+36*d} ${y+4}V${y+6}A4 4 0 0 ${sw} ${lx+32*d} ${y+10}H${lx+2*d}`;
+    return svg(W,H,`<line data-life="1" x1="${lx}" y1="0" x2="${lx}" y2="${H}" stroke-width="1" opacity=".45"/><path data-line="1" d="${p}"${da}/>`+
+      head(s.head,lx+2*d,y+10,-d)+(s.bi?head('F',lx,y,-d):''));
+  }
+  const W=48,H=14,y=7,d=(s.rev?-1:1)*(dir<0?-1:1),pad=s.head==='X'?8:1,tx=d>0?1:W-1,ex=d>0?W-pad:pad; /* 線長 46px: 破線 6-4 が端で半端に切れない。✕ は終点中心のため内側へ寄せる */
+  return svg(W,H,`<path data-line="1" d="M${tx} ${y}H${ex}"${da}/>`+head(s.head,ex,y,d)+(s.bi?head('F',tx,y,-d):''));
+}
+/* 🤖 AI: メッセージ端 (接続先変更) のドラッグ判定幅。pointerdown の判定と、カーソル表示用ゾーン (.hz) の描画で共有 */
+const MSG_END_HIT=18,SELF_END_HIT=12;
+/* 🤖 AI: 矢印ボタンのツールチップ (線種・矢じり・用途・向き + 現在の記法での表記) */
+function arrowTip(a,self,pm){
+  const s=arrowStyle(a);
+  const kind=s.bi?'双方向':s.head==='F'?'塗り矢印':s.head==='O'?'開矢印':s.head==='X'?'✕終端':'矢じり無し';
+  const use=s.bi?(s.dash?'双方向ストリーム':'双方向同期'):s.head==='F'?(s.dash?'応答':'同期呼出'):s.head==='O'?(s.dash?'非同期応答':'非同期送信'):s.head==='X'?(s.dash?'エラー通知':'失敗/破棄'):'';
+  const dirS=self?(s.rev?'・左折返し':'・右折返し'):(s.rev?'・逆向き':'');
+  return `${s.dash?'破線':'実線'}・${kind}${use?`（${use}）`:''}${dirS}  記法: ${pm?(MMD_TO_PUML_ARR[a]||a):a}`;
+}
 function detectLang(text){
   if(curBlk&&curBlk.lang)return curBlk.lang;
   if(/^\s*@startuml\b/im.test(text))return 'plantuml';
@@ -663,13 +714,8 @@ function layout(m){
     const stepNum=auto?++num:null;
     const numBadge=(bx,by)=>stepNum!=null?`<g pointer-events="none"><circle class="nb" cx="${bx}" cy="${by}" r="7.5"/><text class="nbt" x="${bx}" y="${by+3.5}" text-anchor="middle">${stepNum}</text></g>`:'';
     const txt=formatMsgText(it),Ln=lines(txt).length;
-    const bi=it.arrow.startsWith('<<')&&it.arrow.endsWith('>>');
-    const rev=!bi&&(/^[<(]/.test(it.arrow));
-    const dash=it.arrow.includes('--');
-    let mk='';
-    if(bi)mk='url(#mF)';
-    else if(rev)mk=it.arrow.startsWith('(')?'url(#mO)':'url(#mF)';
-    else{const kind=it.arrow.replace(/^--?/,'');mk=kind==='>>'?'url(#mF)':kind==='x'?'url(#mX)':kind===')'?'url(#mO)':''}
+    const {bi,rev,dash,head:hd}=arrowStyle(it.arrow); /* 🤖 AI: メニューのアイコンと共有 */
+    const mk=hd?`url(#m${hd})`:'';
     const ms=bi?' marker-start="url(#mF)"':'';
     const cls='msg'+(dash?' dash':'');
     if(it.act==='+')act[b].push({y0:0,line:it.line});
@@ -683,7 +729,8 @@ function layout(m){
         const x1=edge(a,lvT,-1),w=tw(txt),cx=clampCX(x1-18,w),hw=w/2+4;
         const d=`M${x1} ${y}H${x1-32}A4 4 0 0 0 ${x1-36} ${y+4}V${y+6}A4 4 0 0 0 ${x1-32} ${y+10}`;
         g=`<g class="el" data-kind="msg" data-self="-1" data-x1="${x1}" data-x2="${x1-36}" data-line="${it.line}"><path class="${cls}" d="${d}H${x1-2}" marker-end="${mk}"${ms}/>`+
-          `<path class="hit" d="${d}H${x1}" fill="none" stroke="transparent" stroke-width="14"/></g>`;
+          `<path class="hit" d="${d}H${x1}" fill="none" stroke="transparent" stroke-width="14"/>`+
+          `<path class="hz" d="M${x1-36+SELF_END_HIT} ${y}H${x1-32}A4 4 0 0 0 ${x1-36} ${y+4}V${y+6}A4 4 0 0 0 ${x1-32} ${y+10}H${x1-36+SELF_END_HIT}" fill="none" stroke="transparent" stroke-width="14"/></g>`; /* 🤖 AI: 折返し先端 = 接続先変更 (左右カーソル) */
         lbl.push(`<g class="el" data-kind="msg" data-lbl="1" data-self="-1" data-x1="${x1}" data-x2="${x1-36}" data-line="${it.line}">`+
           textLines(txt,cx,y-7,'middle')+numBadge(x1,y)+
           `<circle class="mh" data-end="from" cx="${x1}" cy="${y}" r="5"/><circle class="mh" data-end="to" cx="${x1-2}" cy="${y+10}" r="5"/></g>`);
@@ -692,7 +739,8 @@ function layout(m){
         const x1=edge(a,lvT,1),w=tw(txt),cx=clampCX(x1+18,w),hw=w/2+4;
         const d=`M${x1} ${y}H${x1+32}A4 4 0 0 1 ${x1+36} ${y+4}V${y+6}A4 4 0 0 1 ${x1+32} ${y+10}`;
         g=`<g class="el" data-kind="msg" data-self="1" data-x1="${x1}" data-x2="${x1+36}" data-line="${it.line}"><path class="${cls}" d="${d}H${x1+2}" marker-end="${mk}"${ms}/>`+
-          `<path class="hit" d="${d}H${x1}" fill="none" stroke="transparent" stroke-width="14"/></g>`;
+          `<path class="hit" d="${d}H${x1}" fill="none" stroke="transparent" stroke-width="14"/>`+
+          `<path class="hz" d="M${x1+36-SELF_END_HIT} ${y}H${x1+32}A4 4 0 0 1 ${x1+36} ${y+4}V${y+6}A4 4 0 0 1 ${x1+32} ${y+10}H${x1+36-SELF_END_HIT}" fill="none" stroke="transparent" stroke-width="14"/></g>`;
         lbl.push(`<g class="el" data-kind="msg" data-lbl="1" data-self="1" data-x1="${x1}" data-x2="${x1+36}" data-line="${it.line}">`+
           textLines(txt,cx,y-7,'middle')+numBadge(x1,y)+
           `<circle class="mh" data-end="from" cx="${x1}" cy="${y}" r="5"/><circle class="mh" data-end="to" cx="${x1+2}" cy="${y+10}" r="5"/></g>`);
@@ -709,8 +757,11 @@ function layout(m){
       const x2=createdIdx===dst?x[dst]-dir*(bw[dst]/2):edge(dst,lv2,-dir);
       const w=tw(txt),cx=clampCX((x1+x2)/2,w),hw=w/2+4;
       const fx=rev?x2:x1,tx=rev?x1:x2;
+      /* 🤖 AI: 線の両端 = 接続先変更 (左右カーソル)、中央 = 上下移動 (上下カーソル)。宛先側の判定が優先 (pointerdown と同じ) */
+      const mLen=Math.abs(tx-fx),sg=tx>=fx?1:-1,zt=Math.min(MSG_END_HIT,mLen),zf=Math.min(MSG_END_HIT,Math.max(0,mLen-MSG_END_HIT));
+      const hz=`<line class="hz" x1="${tx-sg*zt}" y1="${y}" x2="${tx}" y2="${y}" stroke="transparent" stroke-width="14"/>`+(zf>0?`<line class="hz" x1="${fx}" y1="${y}" x2="${fx+sg*zf}" y2="${y}" stroke="transparent" stroke-width="14"/>`:'');
       g=`<g class="el" data-kind="msg" data-x1="${fx}" data-x2="${tx}" data-line="${it.line}"><line class="${cls}" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" marker-end="${mk}"${ms}/>`+
-        `<line class="hit" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="transparent" stroke-width="14"/></g>`;
+        `<line class="hit" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="transparent" stroke-width="14"/>`+hz+`</g>`;
       lbl.push(`<g class="el" data-kind="msg" data-lbl="1" data-x1="${fx}" data-x2="${tx}" data-line="${it.line}">`+
         textLines(txt,cx,y-7,'middle')+numBadge(fx,y)+
         `<circle class="mh" data-end="from" cx="${fx}" cy="${y}" r="5"/><circle class="mh" data-end="to" cx="${tx}" cy="${y}" r="5"/></g>`);
@@ -884,7 +935,7 @@ function layout(m){
       const ln=p.line!=null?` data-line="${p.line}"`:'';
       const isAct=p.type==='actor',tx=isAct?x[i]+8:x[i],ix=x[i]-bw[i]/2+16,iy=yy+BH/2;
       const ico=isAct?`<g stroke="${C.ink}" fill="none" stroke-width="1.5" stroke-linecap="round"><circle cx="${ix}" cy="${iy-4}" r="4.5"/><path d="M${ix-6.5} ${iy+7}c0-5.2 13-5.2 13 0"/></g>`:'';
-      const partG=`<g class="el" data-kind="part" data-pi="${i}"${ln}><rect class="box" x="${x[i]-bw[i]/2}" y="${yy}" width="${bw[i]}" height="${BH}" rx="5"/>${ico}`+
+      const partG=`<g class="el" data-kind="part" data-pi="${i}"${ln}${m.lang==='plantuml'&&p.created?' data-vonly="1"':''}><rect class="box" x="${x[i]-bw[i]/2}" y="${yy}" width="${bw[i]}" height="${BH}" rx="5"/>${ico}`+
         lines(p.label).map((l,k,a)=>`<text class="t" ${al(p.label,tx)} y="${yy+BH/2+5+(k-(a.length-1)/2)*LHT}" font-weight="600">${esc(l)}</text>`).join('')+`</g>`;
       boxes.push(partG);
       if(createY[i]==null&&yy===top)stickyBoxes.push(partG);
@@ -898,8 +949,9 @@ function layout(m){
   const style=`<style>.t{fill:${C.ink};font-size:13px;paint-order:stroke fill;stroke:${C.panel};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.box{fill:${C.box};stroke:${C.l2};stroke-width:1.2}.pbox{stroke:none}.life{stroke:${C.l2}}`+
     `.msg{stroke:${C.ink};stroke-width:1.5;fill:none}.dash{stroke-dasharray:6 4}.bar{fill:${C.bar};stroke:${C.ink};stroke-width:1}.destroy{stroke:${C.ink};stroke-width:2.4;stroke-linecap:round}`+
     `.note{fill:${C.note};stroke:${C.l2};stroke-width:.6}.blk{fill:none;stroke:${C.mu};stroke-width:1.2}.rblk{stroke:none}.tab{fill:${C.tab};stroke:${C.mu}}.sep{stroke:${C.mu};stroke-dasharray:6 4}`+
-    `.el{cursor:pointer}.lh{cursor:crosshair}.el[data-kind=msg],.el[data-kind=note],.el[data-kind=bstart],.el[data-kind=bsep],.el[data-kind=destroy]{cursor:move}`+
-    `.el[data-kind=bend],.btop{cursor:ns-resize}.bbody{fill:transparent;pointer-events:none}.sel .bbody{pointer-events:all;cursor:move}.el[data-kind=part]{cursor:move}.nh{fill:transparent;pointer-events:none}.sel .nh{pointer-events:all;cursor:ew-resize}.mh{display:none;fill:#fff;stroke:#ef4444;stroke-width:2;cursor:ew-resize}.sel .mh{display:block}.nb{fill:${C.ink};stroke:${cv('--panel')};stroke-width:1.2}.nbt{fill:${cv('--panel')};font-size:10px;font-weight:700}`+
+    /* 🤖 AI: カーソルはドラッグ時の動きに合わせる。上下移動のみ = ns-resize (メッセージ・ブロック枠/タブ/区切り/上下辺・destroy・PlantUML の途中生成参加者)、左右のみ = ew-resize (.hz / .mh / .nh / .bedge)、両方 = move (Note・参加者) */
+    `.el{cursor:pointer}.lh{cursor:crosshair}.el[data-kind=note]{cursor:move}.el[data-kind=msg],.el[data-kind=bstart],.el[data-kind=bsep],.el[data-kind=destroy]{cursor:ns-resize}.hz{cursor:ew-resize}`+
+    `.el[data-kind=bend],.btop{cursor:ns-resize}.bbody{fill:transparent;pointer-events:none}.sel .bbody{pointer-events:all;cursor:ns-resize}.el[data-kind=part]{cursor:move}.el[data-kind=part][data-vonly]{cursor:ns-resize}.nh{fill:transparent;pointer-events:none}.sel .nh{pointer-events:all;cursor:ew-resize}.mh{display:none;fill:#fff;stroke:#ef4444;stroke-width:2;cursor:ew-resize}.sel .mh{display:block}.nb{fill:${C.ink};stroke:${cv('--panel')};stroke-width:1.2}.nbt{fill:${cv('--panel')};font-size:10px;font-weight:700}`+
     `.sel .msg,.sel .box,.sel .pbox,.sel .note,.sel .blk,.sel .bar,.sel .tab,.sel .destroy{stroke:${C.ac};stroke-width:2.6}.sel .t{fill:${C.ac}}</style>`;
   const defs=`<defs><marker id="mF" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse"><path d="M0 1.5L10.5 6L0 10.5z" fill="${C.ink}"/></marker>`+
     `<marker id="mO" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1.5L10 6L1 10.5" fill="none" stroke="${C.ink}" stroke-width="1.5"/></marker>`+
@@ -1223,6 +1275,8 @@ function moveRange(L,a,b,y){
     let d=0,lim=blockEnd(L,a);
     for(let i=a+1;i<lim;i++){const t=L[i].trim();if(BSTART.test(t))d++;else if(/^end$/i.test(t))d--;else if(d===0&&/^(else|and|option)\b/i.test(t)){lim=i;break}}
     if(ins>lim)return null;
+    /* 🤖 AI: 上辺を下げて中身 (最初の区切り / end まで) が空になる移動は拒否 */
+    if(ins>a&&!L.slice(ins,lim).some(l=>l.trim()))return null;
     /* 🤖 AI: ブロック開始行の移動では他ブロックと交差する不整合位置を拒否 */
     let bal=0;
     if(ins<a){for(let i=a-1;i>=ins;i--){const t=L[i].trim();if(/^end$/i.test(t))bal++;else if(BSTART.test(t))bal--;if(bal<0)return null}if(bal!==0)return null}
@@ -1241,6 +1295,8 @@ function moveRange(L,a,b,y){
       if(!out[a-1]?.trim()){out.splice(a-1,1);a--}
       for(let i=at;i<a;i++)if(out[i].trim())out[i]='  '+out[i];
     }else if(at>a){
+      /* 🤖 AI: 下方向縮小時、ブロック開始行の直前にあった区切り空行 (深さ 0・ヘッダ直後以外) を残さない (新位置の直前に再挿入される) */
+      if(a-1>he&&!out[a-1].trim()&&out[a-2]?.trim()){let d0=0;for(let i=0;i<a-1;i++){const t=out[i].trim();if(BANY.test(t))d0++;else if(/^end(\s+box)?$/i.test(t))d0--}if(d0===0){out.splice(a-1,1);a--;at--}}
       if(!out[a]?.trim()){out.splice(a,1);at--}
       for(let i=a;i<at;i++)if(out[i].trim()&&out[i].startsWith(ind+'  '))out[i]=ind+out[i].slice(ind.length+2);
     }
@@ -1488,7 +1544,7 @@ view.addEventListener('pointerdown',e=>{
     if(k==='part'){D.mode='part';D.i=+g.dataset.pi}
     else if(k==='msg'){
       const x1=+g.dataset.x1,x2=+g.dataset.x2,mh=e.target.closest('.mh');
-      D.mode=mh?mh.dataset.end:g.dataset.lbl?'move':(g.dataset.self?(Math.abs(p.x-x2)<12?'to':'move'):Math.abs(p.x-x2)<18?'to':Math.abs(p.x-x1)<18?'from':'move');
+      D.mode=mh?mh.dataset.end:g.dataset.lbl?'move':(g.dataset.self?(Math.abs(p.x-x2)<SELF_END_HIT?'to':'move'):Math.abs(p.x-x2)<MSG_END_HIT?'to':Math.abs(p.x-x1)<MSG_END_HIT?'from':'move');
       D.fx=g.dataset.self?x1:(D.mode==='from'?x2:x1);
     }
     else if(k==='note'){const x0=+g.dataset.x0,x1=+g.dataset.x1;D.mode=p.x>x1-10?'nR':p.x<x0+10?'nL':'note'}
@@ -1538,7 +1594,9 @@ let dryRun=null,pvRaf=0;
 const COPY_MODES=['move','note','to','from'];
 function setDragCopy(on){
   on=!!on&&COPY_MODES.includes(drag.mode);
-  view.style.cursor=drag.on&&on?'copy':'';
+  /* 🤖 AI: ドラッグ中 (pointer capture 中は #view のカーソルが使われる) も上下移動のオブジェクトは上下カーソル */
+  const vert=drag.mode==='move'||drag.mode==='btop'||(drag.mode==='part'&&isPuml()&&!!model.parts[drag.i]?.created);
+  view.style.cursor=drag.on?(on?'copy':vert?'ns-resize':''):'';
   if(drag.copy===on)return false;drag.copy=on;return true;
 }
 for(const ev of ['keydown','keyup'])addEventListener(ev,e=>{
@@ -1568,6 +1626,8 @@ function dragPreview(p){
   for(const [k,el] of nw.els){
     const o=old.rect.get(k),r=nw.rect.get(k);
     if(!o){el.style.opacity='0';moved.push(el);continue}
+    /* 🤖 AI: 大きさが変わるブロック枠は移動アニメなし (上辺ドラッグ時に新サイズのまま旧位置から滑り、下辺も動いて見えるのを防ぐ) */
+    if(el.dataset.kind==='bstart'&&o.height!=null&&r.height!=null&&(Math.abs(o.height-r.height)>.5||Math.abs(o.width-r.width)>.5))continue;
     const dx=(o.left-r.left)/sc,dy=(o.top-r.top)/sc;
     if(Math.abs(dx)+Math.abs(dy)>.5){el.style.transform=`translate(${dx}px,${dy}px)`;moved.push(el)}
   }
@@ -2048,7 +2108,9 @@ function mbtn(b){
     const sp=document.createElement('span');sp.style.cssText='position:absolute;inset:0;pointer-events:none;background:'+(b.sw||'var(--box)');
     if(b.sw&&!hasAlphaExpr(b.sw)&&!/^transparent$/i.test(b.sw))sp.style.opacity=b.op||'.35';
     e.appendChild(sp);
-  }else e.textContent=b.t;
+  }else if(b.html!=null)e.innerHTML=b.html; /* 🤖 AI: アイコンボタン (内部生成の SVG のみ) */
+  else e.textContent=b.t;
+  if(b.tip){e.title=b.tip;e.setAttribute('aria-label',b.tip)}
   if(b.on)e.classList.add('on');if(b.dis)e.disabled=true;
   e.onclick=()=>{hideMenu();b.f&&b.f()};return e;
 }
@@ -2056,7 +2118,7 @@ function showMenu(x,y,items){
   menu.innerHTML='';
   for(const it of items){
     if(it==='-'){menu.appendChild(document.createElement('hr'));continue}
-    if(it.row){const d=document.createElement('div');d.className='row';const s=document.createElement('span');s.textContent=it.h;d.appendChild(s);it.row.forEach(b=>d.appendChild(mbtn(b)));menu.appendChild(d);continue}
+    if(it.row){const d=document.createElement('div');d.className='row'+(it.cls?' '+it.cls:'');const s=document.createElement('span');s.textContent=it.h;d.appendChild(s);it.row.forEach(b=>d.appendChild(mbtn(b)));menu.appendChild(d);continue}
     menu.appendChild(mbtn(it));
   }
   menu.style.display='block';const r=menu.getBoundingClientRect();
@@ -2106,8 +2168,12 @@ function menuFor(g,p,pt){
     const so=fn=>set(L2=>{fn(o);L2[n]=msgS(o)});
     const noteCmd=pm?`note over ${o.f===o.t?o.f:o.f+', '+o.t} : メモ`:`Note over ${o.f===o.t?o.f:o.f+','+o.t}: メモ`;
     const msgCmd=pm?`${o.t} --> ${o.f} : 応答`:`${o.t}-->>${o.f}: 応答`;
+    /* 🤖 AI: 矢印は実描画に沿ったアイコンで表示 (向き・折返しも対象メッセージの実際の描画に合わせる)。
+       PlantUML では同じ表記になる矢印 (矢じり無し → 塗り矢印) を重複表示しない */
+    const mi=model.items.find(it=>it.k==='msg'&&it.line===n),self=mi?mi.f===mi.t:o.f===o.t,dir=mi&&mi.t.idx<mi.f.idx?-1:1;
+    const arrs=pm?ARROWS.filter(a=>PUML_TO_MMD_ARR[MMD_TO_PUML_ARR[a]]===a):ARROWS;
     return [{t:'文言を編集',f:()=>startEdit(n)},
-      {h:'矢印',row:ARROWS.map(a=>({t:pm?(MMD_TO_PUML_ARR[a]||a):a,on:o.a===a,f:so(o=>o.a=a)}))},
+      {h:'矢印',cls:'arr',row:arrs.map(a=>({html:arrowIcon(a,self,dir),tip:arrowTip(a,self,pm),on:o.a===a,f:so(o=>o.a=a)}))},
       {h:'活性化',row:[{t:'なし',on:!o.act,f:so(o=>o.act='')},{t:(pm?'++':'+')+' 宛先ON',on:o.act==='+',f:so(o=>o.act='+')},{t:(pm?'--':'-')+' 送信元OFF',on:o.act==='-',f:so(o=>o.act='-')}]},
       {t:o.f===o.t?'⇄ 折返し左右を反転':'⇄ 方向を反転',f:so(o=>{if(o.f===o.t&&REV_PAIR[o.a])o.a=REV_PAIR[o.a];else{const t=o.f;o.f=o.t;o.t=t}})},
       wrapRow(n),

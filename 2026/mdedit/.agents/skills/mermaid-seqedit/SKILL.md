@@ -14,7 +14,7 @@ update: 2026-12-10
 - エディタ本体: `seqedit/seqedit.html`（`2026/mdedit/` からの相対パス）
 - 9レンダラ比較表: `seqedit/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
 - 🤖 アプリ起動・タスク定義: `seqedit/launch-app.mjs`, `seqedit/mise.toml`
-- 🤖 スナップショット: `seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
+- 🤖 スナップショット: `seqedit.261210.html`（`2026-12-10` 時点の `seqedit.html` スナップショット。現行との差分は上辺ドラッグ往復時の空行残存修正 (`moveRange`)・プレビューのブロック枠アニメ抑止 (`dragPreview`)・`#bView` 追加・中身が空になる上辺ドラッグの拒否・矢印メニューのアイコン化の 5 点、単体 HTML 保存・アクター 0 件ブロック描画・ブロック上辺/内部ドラッグ・削除メニュー分割・view モード対応込み）、`seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
 ## `seqedit.html` の主要仕様・レイアウト規約
 
@@ -83,7 +83,7 @@ update: 2026-12-10
         - **`box` の半透明色 (`rgba` / `hsla`)・複数行タイトル**: `rgba`/`hsla` は 8桁Hex (`#RRGGBBaa`) に変換、複数行タイトルは1行化。
         - **構文エラー行**: 解釈できないエラー行がある場合は出力から除外される旨を警告。
     - **ブロック設定に合わせた保存 (`saveAsBlockSetting` / `#bSave`)**:
-      - `Ctrl+S`・保存ボタン左クリック・保存メニュー先頭項目は現在のブロック設定に合わせて保存を行う（Markdown モードでは各ブロックの ```` ```mermaid ```` / ```` ```plantuml ```` 設定をそのまま保持して `.md` 保存、単体モードでは PlantUML なら `.puml`、Mermaid なら `.md`/`.mmd` で保存）。
+      - `Ctrl+S`・保存メニュー先頭項目は現在のブロック設定に合わせて保存を行う。🤖 保存ボタン (`#bSave`) 左クリックは直接保存せず保存メニューを表示 (2026-12-10 動作検証で確認)（Markdown モードでは各ブロックの ```` ```mermaid ```` / ```` ```plantuml ```` 設定をそのまま保持して `.md` 保存、単体モードでは PlantUML なら `.puml`、Mermaid なら `.md`/`.mmd` で保存）。
 
 11. **複合フラグメント (`alt` / `par` / `critical`) の解除・削除とセパレータ検証 (`unwrapBlock` / `parsePuml`)**
     - **`unwrapBlock(L, n)`**: ブロック先頭行での削除 (`deleteLine`) や右クリック「囲みを解除」実行時、開始行と終了行 (`end`) を消すだけでなく、直下（深さ1）の内部セパレータ (`else`, `and`, `option`) も同時に削除して孤立セパレータの発生を防ぐ（ネストされた子ブロック内の `else` は保護）。
@@ -108,7 +108,7 @@ update: 2026-12-10
 15. **クエリパラメタ `?e` による view / edit モード切替** <!-- 🤖 2026-12-10 実装・検証 -->
     - `URLSearchParams(location.search).has('e')` が偽（`?e` 未付与）の場合のみ **view モード** (`VIEW_MODE = true`, `body.view-only`) とし、`?e` 付与時のみ **edit モード** (`VIEW_MODE = false`) として動作。
     - view モードではソース欄 (`.src`)・スプリッタ (`#split`)・編集系 UI（`autonumber` / ファイル名 / 記法切替 / Demo / 開く / 再読込 / 保存）を非表示化し、`#src` を `readOnly` に設定、SVG 上のクリック選択・ダブルクリック編集・ドラッグ・右クリックメニュー・D&D 読込・ショートカットキー・`save()` による `localStorage` / `#z=` 書換を無効化（ズーム・`#sBlk` ブロック切替のみ許可）。
-    - view モード時の `<header>` は外枠なしの右上固定ボタン群（`position: fixed; top: 6px; right: 20px; border: 0; background: transparent`・各要素 `height: 22px`・`#sBlk` 最大幅 `110px`）として `<main>` を画面上端から全高展開。図の水平中央配置 (`#view svg`, `#stickyBody svg`, `#dragPv svg` に `margin: 0 auto`) は **edit / view 両モード共通** で適用（`Ctrl+ホイール` ズームは拡大前後の SVG 実オフセット `ox0` / `ox1` を基準にカーソル追従）。倍率表示 `#zv` はクリックで `100%` → 全体表示 (`fitZoom`, `min 0.1`) → 元の倍率をループする `<button>`、右端 `#bEdit` は鉛筆 SVG アイコンボタン（クリックで `#hash` 維持のまま `?e` 付与 URL へ遷移）。
+    - view モード時の `<header>` は外枠なしの右上固定ボタン群（`position: fixed; top: 6px; right: 20px; border: 0; background: transparent`・各要素 `height: 22px`・`#sBlk` 最大幅 `110px`）として `<main>` を画面上端から全高展開。図の水平中央配置 (`#view svg`, `#stickyBody svg`, `#dragPv svg` に `margin: 0 auto`) は **edit / view 両モード共通** で適用（`Ctrl+ホイール` ズームは拡大前後の SVG 実オフセット `ox0` / `ox1` を基準にカーソル追従）。🤖 edit モード側には保存ボタン右に目アイコンの `#bView` (`.edit-only`、2026-12-10 追加) を配置し、クリックで未反映の編集内容を `localStorage` (`EMBEDDED_DATA` 時は除く) と URL ハッシュ (`#z=` / `#src=`) へ書き出してから `?e` を外した URL へ遷移 (編集内容・選択ブロック維持)。倍率表示 `#zv` はクリックで `100%` → 全体表示 (`fitZoom`, `min 0.1`) → 元の倍率をループする `<button>`、右端 `#bEdit` は鉛筆 SVG アイコンボタン（クリックで `#hash` 維持のまま `?e` 付与 URL へ遷移）。
 
 16. **スクロール時の上部アクター固定表示 (`#stickyWrap` / `#stickyHdr`)** <!-- 🤖 2026-12-10 実装・検証 -->
     - `#stage` 内で `#view` の兄弟要素として高さ 0・`position:sticky; top:-12px` の `#stickyWrap` → `#stickyHdr` を配置（`view.querySelector('svg')` を汚さず、トグル時のレイアウトずれ 0px・横スクロール・ズーム (`40%`–`300%`) に 1:1 追従）。
@@ -119,6 +119,10 @@ update: 2026-12-10
 17. **ブロック上辺ドラッグ開始位置変更・選択中ブロック内部移動・削除メニュー分割** <!-- 🤖 2026-12-10 実装・検証 -->
     - `closeBlock` で全ブロック (`rect` / `alt` / `loop` / `opt` / `par` / `critical` / `break` / `group`) の `bstart` `<g>` 内に `<rect class="bbody">`（非選択時は `pointer-events: none`、`.sel .bbody` のみ `pointer-events: all; cursor: move`）と `<line class="btop">`（`cursor: ns-resize`、`stroke-width="10"`）を追加。
     - `.btop` ドラッグ (`D.mode = 'btop'`) は `moveRange` によりブロック開始行のみ移動（初回直下 `else`/`and`/`option` または `blockEnd` を超える移動および他ブロック境界と交差する移動を拒否）。上方向拡大時は境界を跨いだ行へ `+2` 空白インデント付与、下方向縮小時は `-2` 空白デデントを行い、ブロック終端 `end` は変更しない。
+    - 🤖 `moveRange` はトップレベル (深さ 0) のブロック開始行の直前に空行を自動挿入。下方向縮小時は開始行の直前にあった区切り空行 (深さ 0・ヘッダ直後以外) を除去してから新位置の直前に再挿入するため、上→下と往復しても跨いだ行の間に空行は残らない (2026-12-10 修正、修正前は `m1` と `m2` の間に空行が残存)。往復後も `loop` 直前の空行 1 行は自動挿入規約により残る。
+    - 🤖 上辺ドラッグ中プレビュー (`dragPreview` の FLIP) では、大きさが変わるブロック枠 (`data-kind=bstart` かつ幅/高さ変化) は移動アニメを付けず即時に新位置へ描画 (2026-12-10 修正)。修正前は新サイズの枠が旧上辺位置から 0.3 秒かけて滑るため、固定のはずの下辺が最大約 27px 動いて見えた (ユーザー指摘、Playwright で再現・修正確認)。
+    - 🤖 上辺を下げて中身 (最初の区切り `else`/`and`/`option` または `end` まで) が空になる移動は `moveRange` で拒否 (2026-12-10 修正)。修正前は空ブロックの最小高さ 24px 確保により下辺位置が変化 (サンプルの入れ子 `rect` で +16px)。
+    - 🤖 `.btop` / `.bbody` はライフライン交差部では掴めない (ライフラインのヒット領域 `.lh` が前面)。ライフライン上から内部ドラッグを開始するとメッセージ追加になる (2026-12-10 動作検証で確認)。
     - ブロック選択中は `.sel .bbody` によりブロック内の空白領域ドラッグで `rangeOf(D.line)`（開始行〜`end` のブロック全体）を移動。`bgS` の描画順が内側要素より背面のため、内側ブロック・メッセージ・Note 等が前面優先でヒット。
     - ブロック (`bstart`) 右クリックメニューでは従来の「囲みを解除」＋「削除」を **「削除」**（`unwrapBlock` により囲み行のみ解除し内容は保持）と **「削除(内容含む)」**（`rangeOf(n)` 全行削除）へ分割。
 
@@ -130,6 +134,15 @@ update: 2026-12-10
     - 「保存 ▾」(`#bSave`) メニューに **「🌐 単体 HTML (.html) で保存...」** を追加（`showSaveFilePicker` 対応時は `.html`/`.htm` 保存、非対応時は `dl()`）。`doc.handle` や編集元ファイル名は上書きしない。
     - `buildStandaloneHtml(saveName)` で `document.documentElement.cloneNode(true)` を複製し、実行時要素 (`#menu`, `#colPop`, `#pumlPop`, `#edit*`, `#dragPv`, `#view`, `#stickyBody`, `.view-only` 等) を初期化の上、`<head>` に `<script id="embedded-data" type="application/json">`（`{src, name, md, lang, idx, crlf}`、`</>` を `\u003c`/`\u003e` エスケープ）を埋め込んで自己完結 HTML を出力。
     - `init()` の読込優先順を URL `#z=`/`#src=` ＞ `EMBEDDED_DATA` ＞ `localStorage` ＞ `SAMPLE` とし、`EMBEDDED_DATA` 存在時は `localStorage` 書換・IDB ハンドル自動復元をスキップ。出力 HTML 単体で view モード初期表示・複数ブロック切替・`#bEdit` (`?e`) による編集モード切替と再エクスポートが可能。
+
+20. **メッセージ右クリックメニューの矢印行: 実描画に沿ったアイコン表示** <!-- 🤖 2026-12-10 実装・検証。ユーザー指示「ASCIIコードでは実際の表示が分からない。グラフィカル表示に沿った表示を」 -->
+    - 矢印ボタンは記法文字列 (`->>` 等) ではなく SVG アイコンで表示 (`arrowIcon(a,self,dir)`)。線種 (実線 / 破線 `6 4`)・矢じり (塗り / 開 / ✕ / 無し / 両端) は図の marker (`mF` / `mO` / `mX`) と同寸、色は `currentColor` (選択中 `.on`・ダークテーマに追従)。
+    - 向きは対象メッセージの実描画に合わせる: 通常メッセージは送信元→宛先の左右関係 (`dir`) と逆向き種別で矢じりの左右が決まり、自己呼び出しはライフライン付きの折返し (右 / 左) で描く。
+    - 描画スタイルの判定は `arrowStyle(a)` (`{bi,rev,dash,head}`) に一本化し、`drawMsg` とアイコンで共有 (表示の食い違い防止。図の描画は変更前と画素単位で同一であることを確認)。
+    - ツールチップ (`title` / `aria-label`、`arrowTip`): 「実線・塗り矢印（同期呼出）  記法: ->>」の形式 (線種・矢じり・用途・向き + 現在の記法での表記)。用途の語は `SAMPLE` の説明に合わせる (塗り: 同期呼出 / 応答、開: 非同期送信 / 非同期応答、✕: 失敗/破棄 / エラー通知、双方向: 双方向同期 / 双方向ストリーム)。
+    - レイアウト: `.row.arr` を 4 列グリッド (実線・破線が交互に並ぶ)。`mbtn` は `html` (内部生成 SVG) と `tip`、`showMenu` の行は `cls` に対応。
+    - PlantUML 記法では 12 個のみ表示: 同じ表記になる 4 個 (内部 `->` / `-->` / `<-` / `<--`。PlantUML の `->` / `-->` / `<-` / `<--` は塗り矢印として読み戻される) を重複表示しない。
+    - 🤖 確認した事実: `<-` / `<--` は `<<-` / `<<--` と同じ描画 (塗り矢じりの逆向き) で、Mermaid 記法のメニューでは同じアイコンが 2 組並ぶ。一方 `REV_PAIR` と PlantUML 変換の警告は `<-` / `<--` を矢じり無し `->` / `-->` の逆向きとして扱っており、扱いが食い違う (2026-12-10 確認、未変更)。
 
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
@@ -151,6 +164,12 @@ update: 2026-12-10
 - file:// で開くため PWA としてのインストールは不可 (manifest/Service Worker は http(s) が必要)。
 - file:// で開いたページでは Chrome メニューの「ショートカットを作成」がグレーで使えない (2026-12-02 ユーザー確認)。ブラウザの操作でアプリ化するには http(s) で配信する必要がある。
 - `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。
+
+## 動作検証 <!-- 🤖 AI 追記: 2026-12-10 -->
+- Edge headless + Playwright (playwright-core 1.64.1、`file://` 直接、`TEMP`/`TMP` を Temp 外へ変更) で 80 項目 PASS・pageerror なし。
+- 検証済み: view / edit モード、`#sBlk` 切替、`#zv` 循環、上部アクター固定、Delete / Ctrl+X / Ctrl+Z、Mermaid→PlantUML 同意モーダル、Demo、ブロック上辺・内部ドラッグ、削除メニュー分割、アクター 0 件描画、単体 HTML 保存 (`dl()` 経路) と出力 HTML の再表示・再エクスポート、メッセージ移動・Ctrl+ドラッグ複製・`#dragPv`、box 作成・端ドラッグ、ダーク / ライト配色と実行中切替、上辺ドラッグ中プレビューの下辺固定、`#bView` / `#bEdit` 往復、矢印メニューのアイコンと実描画の一致 (通常 2 方向・自己呼び出し・PlantUML、全矢印種)、`.md` / 図なし `.md` / `.puml` のドロップ読込。
+- 未検証: `showSaveFilePicker` 経由の保存、`EyeDropper`。
+- テスト作成時の注意: 参加者ボックス `.el[data-kind=part]` は上下 2 個ずつ描画 (参加者 2 名で 4 個)。ドラッグ開始点は `elementFromPoint` で対象クラスに当たる座標を走査して決める。
 
 ## 図ブロックの無い Markdown を開く <!-- 🤖 AI 追記: 2026-12-09 ユーザー指示「mermaid 図がなくてもファイルを開けるとする (md 形式として)」 -->
 - `loadText`: 拡張子 `.md` / `.markdown` は図ブロックが無くても `doc.md = true` で全文を開く (以前は「シーケンス図ブロックが無いため開けません」で拒否)。トースト「Markdown として開きました…」、ファイル名表示 `[Markdown・図なし]`
