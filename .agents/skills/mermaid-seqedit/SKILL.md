@@ -122,6 +122,15 @@ update: 2026-12-10
     - ブロック選択中は `.sel .bbody` によりブロック内の空白領域ドラッグで `rangeOf(D.line)`（開始行〜`end` のブロック全体）を移動。`bgS` の描画順が内側要素より背面のため、内側ブロック・メッセージ・Note 等が前面優先でヒット。
     - ブロック (`bstart`) 右クリックメニューでは従来の「囲みを解除」＋「削除」を **「削除」**（`unwrapBlock` により囲み行のみ解除し内容は保持）と **「削除(内容含む)」**（`rangeOf(n)` 全行削除）へ分割。
 
+18. **アクター/参加者 0 件時のブロック・タイトル描画** <!-- 🤖 2026-12-10 実装・検証 -->
+    - `layout(m)` で `n === 0`（アクター/参加者なし）でもブロック (`bstart`/`bsep`/`bend`) または `title` が存在する場合は SVG を描画（空白・空図のみ従来どおり案内文を表示）。
+    - `BH = 0`・基準幅 `W = 240`・`stickySvg = ''` とし、`closeBlock` でタブ幅＋条件/セパレータラベル幅に収まる最小幅（160px 以上）で中央配置・入れ子拡張して描画（空 `rect` も最小高さ 24px を確保）。Mermaid / PlantUML 両対応。
+
+19. **単体 HTML (`.html`) 保存 (`buildStandaloneHtml` / `saveAsHtml`)** <!-- 🤖 2026-12-10 実装・検証 -->
+    - 「保存 ▾」(`#bSave`) メニューに **「🌐 単体 HTML (.html) で保存...」** を追加（`showSaveFilePicker` 対応時は `.html`/`.htm` 保存、非対応時は `dl()`）。`doc.handle` や編集元ファイル名は上書きしない。
+    - `buildStandaloneHtml(saveName)` で `document.documentElement.cloneNode(true)` を複製し、実行時要素 (`#menu`, `#colPop`, `#pumlPop`, `#edit*`, `#dragPv`, `#view`, `#stickyBody`, `.view-only` 等) を初期化の上、`<head>` に `<script id="embedded-data" type="application/json">`（`{src, name, md, lang, idx, crlf}`、`</>` を `\u003c`/`\u003e` エスケープ）を埋め込んで自己完結 HTML を出力。
+    - `init()` の読込優先順を URL `#z=`/`#src=` ＞ `EMBEDDED_DATA` ＞ `localStorage` ＞ `SAMPLE` とし、`EMBEDDED_DATA` 存在時は `localStorage` 書換・IDB ハンドル自動復元をスキップ。出力 HTML 単体で view モード初期表示・複数ブロック切替・`#bEdit` (`?e`) による編集モード切替と再エクスポートが可能。
+
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
 比較対象9レンダラ: `mermaid.js (公式)`, `Obsidian (Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
