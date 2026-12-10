@@ -373,8 +373,8 @@ function arrowIcon(a,self,dir){
   const W=48,H=14,y=7,d=(s.rev?-1:1)*(dir<0?-1:1),pad=s.head==='X'?8:1,tx=d>0?1:W-1,ex=d>0?W-pad:pad; /* 線長 46px: 破線 6-4 が端で半端に切れない。✕ は終点中心のため内側へ寄せる */
   return svg(W,H,`<path data-line="1" d="M${tx} ${y}H${ex}"${da}/>`+head(s.head,ex,y,d)+(s.bi?head('F',tx,y,-d):''));
 }
-/* 🤖 AI: メッセージ端 (接続先変更) のドラッグ判定幅。pointerdown の判定と、カーソル表示用ゾーン (.hz) の描画で共有 */
-const MSG_END_HIT=18,SELF_END_HIT=12;
+/* 🤖 AI: メッセージ端 (接続先変更)・Note 端 (範囲変更) のドラッグ判定幅。pointerdown の判定と、カーソル表示用ゾーン (.hz) の描画で共有 */
+const MSG_END_HIT=18,SELF_END_HIT=12,NOTE_EDGE_HIT=10;
 /* 🤖 AI: 矢印ボタンのツールチップ (線種・矢じり・用途・向き + 現在の記法での表記) */
 function arrowTip(a,self,pm){
   const s=arrowStyle(a);
@@ -871,6 +871,8 @@ function layout(m){
       const y=cursor+4;
       fg.push(`<g class="el" data-kind="note" data-x0="${x0}" data-x1="${x1}" data-line="${it.line}"><rect class="note" x="${x0}" y="${y}" width="${x1-x0}" height="${h}"/>`+
         lines(it.text).map((l,k)=>`<text class="t" ${al(it.text,(x0+x1)/2)} y="${y+16+k*LHT-2}">${esc(l)}</text>`).join('')+
+        /* 🤖 AI: 左右端の内側 NOTE_EDGE_HIT = 範囲変更 (左右カーソル)。右端の判定が優先 (pointerdown と同じ) のため右を後に描く */
+        `<rect class="hz" x="${x0}" y="${y}" width="${Math.min(NOTE_EDGE_HIT,x1-x0)}" height="${h}" fill="transparent"/><rect class="hz" x="${Math.max(x0,x1-NOTE_EDGE_HIT)}" y="${y}" width="${Math.min(NOTE_EDGE_HIT,x1-x0)}" height="${h}" fill="transparent"/>`+
         `<rect class="nh" x="${x0-5}" y="${y}" width="10" height="${h}"/><rect class="nh" x="${x1-5}" y="${y}" width="10" height="${h}"/></g>`);
       touch(x0,x1);minL=Math.min(minL,x0);maxR=Math.max(maxR,x1);
       cursor=y+h+14;
@@ -1544,10 +1546,10 @@ view.addEventListener('pointerdown',e=>{
     if(k==='part'){D.mode='part';D.i=+g.dataset.pi}
     else if(k==='msg'){
       const x1=+g.dataset.x1,x2=+g.dataset.x2,mh=e.target.closest('.mh');
-      D.mode=mh?mh.dataset.end:g.dataset.lbl?'move':(g.dataset.self?(Math.abs(p.x-x2)<SELF_END_HIT?'to':'move'):Math.abs(p.x-x2)<MSG_END_HIT?'to':Math.abs(p.x-x1)<MSG_END_HIT?'from':'move');
+      D.mode=mh?mh.dataset.end:g.dataset.lbl?'move':(g.dataset.self?(Math.abs(p.x-x2)<=SELF_END_HIT?'to':'move'):Math.abs(p.x-x2)<=MSG_END_HIT?'to':Math.abs(p.x-x1)<=MSG_END_HIT?'from':'move');
       D.fx=g.dataset.self?x1:(D.mode==='from'?x2:x1);
     }
-    else if(k==='note'){const x0=+g.dataset.x0,x1=+g.dataset.x1;D.mode=p.x>x1-10?'nR':p.x<x0+10?'nL':'note'}
+    else if(k==='note'){const x0=+g.dataset.x0,x1=+g.dataset.x1;D.mode=p.x>=x1-NOTE_EDGE_HIT?'nR':p.x<=x0+NOTE_EDGE_HIT?'nL':'note'}
     else if(k==='bstart'){if(e.target.closest('.btop')){D.mode='btop';D.a=D.b=D.line}else D.mode='move'}
     else if(k==='bsep'||k==='bend'||k==='destroy')D.mode='move';
     if(D.mode==='move'||D.mode==='note')[D.a,D.b]=rangeOf(D.line);
@@ -1555,8 +1557,8 @@ view.addEventListener('pointerdown',e=>{
   if(D.mode)Object.assign(drag,D);
 });
 view.addEventListener('pointermove',e=>{
-  if(!drag.on)return;setDragCopy(e.ctrlKey||e.metaKey);
-  const p=svgPt(e);
+  if(!drag.on)return;
+  const p=svgPt(e);setDragCopy(e.ctrlKey||e.metaKey,p);
   if(!drag.moved){if(Math.hypot(p.x-drag.sx,p.y-drag.sy)<5)return;drag.moved=true;try{view.setPointerCapture(e.pointerId)}catch(_){}}
   const A=cv('--accent'),vb=view.querySelector('svg').viewBox.baseVal;
   const hl_=y=>`<line x1="${vb.x}" x2="${vb.x+vb.width}" y1="${y}" y2="${y}" stroke="${A}" stroke-width="2" stroke-dasharray="6 4"/>`;
@@ -1592,12 +1594,23 @@ view.addEventListener('pointermove',e=>{
 let dryRun=null,pvRaf=0;
 /* 🤖 AI: Ctrl (mac: ⌘) 押下中のドラッグはコピー (メッセージ・Note・ブロック・矢印端)。押下/解放で即プレビュー更新 */
 const COPY_MODES=['move','note','to','from'];
-function setDragCopy(on){
+/* 🤖 AI: ドラッグ中のカーソル (pointer capture 中は #view のカーソルが使われる)。動きの向きに合わせる: 上下 = ns-resize、左右 = ew-resize、両方 = move */
+function dragCursor(p){
+  if(drag.copy)return 'copy';
+  switch(drag.mode){
+    case 'move':case 'btop':return 'ns-resize';
+    case 'to':case 'from':case 'nL':case 'nR':case 'bedge':return 'ew-resize';
+    case 'note':return 'move';
+    case 'new':return 'crosshair';
+    case 'part':{const pr=model.parts[drag.i];return (isPuml()&&pr?.created)||(p&&isPartVert(pr,p))?'ns-resize':'ew-resize'} /* 参加者: 並べ替え = 左右、生成位置の変更 = 上下 */
+  }
+  return '';
+}
+function setDragCopy(on,p){
   on=!!on&&COPY_MODES.includes(drag.mode);
-  /* 🤖 AI: ドラッグ中 (pointer capture 中は #view のカーソルが使われる) も上下移動のオブジェクトは上下カーソル */
-  const vert=drag.mode==='move'||drag.mode==='btop'||(drag.mode==='part'&&isPuml()&&!!model.parts[drag.i]?.created);
-  view.style.cursor=drag.on?(on?'copy':vert?'ns-resize':''):'';
-  if(drag.copy===on)return false;drag.copy=on;return true;
+  const ch=drag.copy!==on;drag.copy=on;
+  view.style.cursor=drag.on?dragCursor(p||drag.lp):'';
+  return ch;
 }
 for(const ev of ['keydown','keyup'])addEventListener(ev,e=>{
   if((e.key!=='Control'&&e.key!=='Meta')||!drag.on||!drag.moved)return;
@@ -1623,12 +1636,15 @@ function dragPreview(p){
   pv.innerHTML=g.svg;pv._txt=nt;pv._parts=m.parts;
   if(res.sel!=null)pv.querySelectorAll(`.el[data-line="${res.sel}"]`).forEach(e=>e.classList.add('sel'));
   const svg=pv.querySelector('svg'),sc=svg.getScreenCTM()?.a||1,nw=animKeys(svg,nt.split('\n'),m.parts),moved=[];
+  /* 🤖 AI: 2 つの辺の移動量のうち絶対値が小さい方 (大きさが同じなら両者は等しい) */
+  const least=(a,b)=>b==null||isNaN(b)||Math.abs(a)<=Math.abs(b)?a:b;
   for(const [k,el] of nw.els){
     const o=old.rect.get(k),r=nw.rect.get(k);
     if(!o){el.style.opacity='0';moved.push(el);continue}
-    /* 🤖 AI: 大きさが変わるブロック枠は移動アニメなし (上辺ドラッグ時に新サイズのまま旧位置から滑り、下辺も動いて見えるのを防ぐ) */
-    if(el.dataset.kind==='bstart'&&o.height!=null&&r.height!=null&&(Math.abs(o.height-r.height)>.5||Math.abs(o.width-r.width)>.5))continue;
-    const dx=(o.left-r.left)/sc,dy=(o.top-r.top)/sc;
+    /* 🤖 AI: 大きさが変わる要素 (上辺を動かしたブロック枠、左右端を動かした box など) を左上基準で旧位置から滑らせると、
+       動かしていない側の辺 (下辺・右辺) まで動いて見える。軸ごとに「移動量が小さい側の辺」を基準にして滑らせ、
+       動かした側の辺は最初から新しい位置に描く (動かしていない辺は、周囲の要素と同じ量だけ動く) */
+    const dx=least(o.left-r.left,o.right-r.right)/sc,dy=least(o.top-r.top,o.bottom-r.bottom)/sc;
     if(Math.abs(dx)+Math.abs(dy)>.5){el.style.transform=`translate(${dx}px,${dy}px)`;moved.push(el)}
   }
   if(moved.length){svg.getBoundingClientRect();moved.forEach(el=>{el.style.transition='transform .3s ease,opacity .3s ease';el.style.transform='';el.style.opacity=''})}

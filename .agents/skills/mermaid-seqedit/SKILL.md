@@ -14,7 +14,7 @@ update: 2026-12-10
 - エディタ本体: `seqedit/seqedit.html`（`2026/mdedit/` からの相対パス）
 - 9レンダラ比較表: `seqedit/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
 - 🤖 アプリ起動・タスク定義: `seqedit/launch-app.mjs`, `seqedit/mise.toml`
-- 🤖 スナップショット: `seqedit.261210.html`（`2026-12-10` 時点の `seqedit.html` スナップショット。現行との差分は上辺ドラッグ往復時の空行残存修正 (`moveRange`)・プレビューのブロック枠アニメ抑止 (`dragPreview`)・`#bView` 追加・中身が空になる上辺ドラッグの拒否・矢印メニューのアイコン化の 5 点、単体 HTML 保存・アクター 0 件ブロック描画・ブロック上辺/内部ドラッグ・削除メニュー分割・view モード対応込み）、`seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
+- 🤖 スナップショット: `seqedit.261210.html`（`2026-12-10` 時点の `seqedit.html` スナップショット。現行との差分は上辺ドラッグ往復時の空行残存修正 (`moveRange`)・プレビューのブロック枠アニメ抑止 (`dragPreview`、後に移動基準変更へ一般化)・`#bView` 追加・中身が空になる上辺ドラッグの拒否・矢印メニューのアイコン化・カーソルをドラッグの向きに合わせる変更 (上下 / 左右)・プレビューの移動基準変更 (動かしていない辺を固定) の 7 点、単体 HTML 保存・アクター 0 件ブロック描画・ブロック上辺/内部ドラッグ・削除メニュー分割・view モード対応込み）、`seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
 ## `seqedit.html` の主要仕様・レイアウト規約
 
@@ -120,7 +120,7 @@ update: 2026-12-10
     - `closeBlock` で全ブロック (`rect` / `alt` / `loop` / `opt` / `par` / `critical` / `break` / `group`) の `bstart` `<g>` 内に `<rect class="bbody">`（非選択時は `pointer-events: none`、`.sel .bbody` のみ `pointer-events: all; cursor: move`）と `<line class="btop">`（`cursor: ns-resize`、`stroke-width="10"`）を追加。
     - `.btop` ドラッグ (`D.mode = 'btop'`) は `moveRange` によりブロック開始行のみ移動（初回直下 `else`/`and`/`option` または `blockEnd` を超える移動および他ブロック境界と交差する移動を拒否）。上方向拡大時は境界を跨いだ行へ `+2` 空白インデント付与、下方向縮小時は `-2` 空白デデントを行い、ブロック終端 `end` は変更しない。
     - 🤖 `moveRange` はトップレベル (深さ 0) のブロック開始行の直前に空行を自動挿入。下方向縮小時は開始行の直前にあった区切り空行 (深さ 0・ヘッダ直後以外) を除去してから新位置の直前に再挿入するため、上→下と往復しても跨いだ行の間に空行は残らない (2026-12-10 修正、修正前は `m1` と `m2` の間に空行が残存)。往復後も `loop` 直前の空行 1 行は自動挿入規約により残る。
-    - 🤖 上辺ドラッグ中プレビュー (`dragPreview` の FLIP) では、大きさが変わるブロック枠 (`data-kind=bstart` かつ幅/高さ変化) は移動アニメを付けず即時に新位置へ描画 (2026-12-10 修正)。修正前は新サイズの枠が旧上辺位置から 0.3 秒かけて滑るため、固定のはずの下辺が最大約 27px 動いて見えた (ユーザー指摘、Playwright で再現・修正確認)。
+    - 🤖 ドラッグ中プレビュー (`dragPreview` の FLIP) の移動量は、軸ごとに「移動量が小さい側の辺」を基準にする (`least(o.left-r.left, o.right-r.right)` / 上下も同様。大きさが同じ要素は従来どおり)。大きさが変わる要素を左上基準で旧位置から滑らせると、動かしていない側の辺まで動いて見えるため: 上辺ドラッグで下辺が最大約 27px (2026-12-10 ユーザー指摘・修正)、box の左辺ドラッグで右辺が約 96px 右へ飛んでから戻る (2026-12-11 ユーザー指摘「ブロックの左辺をドラッグした場合右辺が不自然に動く」・修正)。動かしていない辺は周囲の要素 (box ならその側のメンバー) と同じ量だけ動く。
     - 🤖 上辺を下げて中身 (最初の区切り `else`/`and`/`option` または `end` まで) が空になる移動は `moveRange` で拒否 (2026-12-10 修正)。修正前は空ブロックの最小高さ 24px 確保により下辺位置が変化 (サンプルの入れ子 `rect` で +16px)。
     - 🤖 `.btop` / `.bbody` はライフライン交差部では掴めない (ライフラインのヒット領域 `.lh` が前面)。ライフライン上から内部ドラッグを開始するとメッセージ追加になる (2026-12-10 動作検証で確認)。
     - ブロック選択中は `.sel .bbody` によりブロック内の空白領域ドラッグで `rangeOf(D.line)`（開始行〜`end` のブロック全体）を移動。`bgS` の描画順が内側要素より背面のため、内側ブロック・メッセージ・Note 等が前面優先でヒット。
@@ -144,6 +144,15 @@ update: 2026-12-10
     - PlantUML 記法では 12 個のみ表示: 同じ表記になる 4 個 (内部 `->` / `-->` / `<-` / `<--`。PlantUML の `->` / `-->` / `<-` / `<--` は塗り矢印として読み戻される) を重複表示しない。
     - 🤖 確認した事実: `<-` / `<--` は `<<-` / `<<--` と同じ描画 (塗り矢じりの逆向き) で、Mermaid 記法のメニューでは同じアイコンが 2 組並ぶ。一方 `REV_PAIR` と PlantUML 変換の警告は `<-` / `<--` を矢じり無し `->` / `-->` の逆向きとして扱っており、扱いが食い違う (2026-12-10 確認、未変更)。
 
+21. **マウスカーソルはドラッグ時の動きに合わせる** <!-- 🤖 2026-12-10 実装・検証。ユーザー指示「上下移動をするオブジェクトは上下移動のマウスカーソルに」 -->
+    - 上下移動のみ = `ns-resize`: メッセージの線の中央部とラベル、ブロックの枠・タブ (`bstart`)、選択中ブロックの内部 (`.sel .bbody`)、区切り (`bsep`)、ブロック上辺 (`.btop`)・下辺 (`bend`)、`destroy` ✕、PlantUML の途中生成参加者 (`data-vonly`。左右移動は不可のため)。以前はメッセージ・ブロック枠・区切り・`destroy` が 4 方向の `move` だった。
+    - 左右のみ = `ew-resize`: メッセージの線の両端 (接続先変更。通常は端から `MSG_END_HIT = 18`、自己呼び出しは折返し先端から `SELF_END_HIT = 12`)、Note の左右端の内側 `NOTE_EDGE_HIT = 10` (範囲変更。非選択時も対象、2026-12-11 追加)、端点ハンドル `.mh`、Note ハンドル `.nh`、box 端 `.bedge`。メッセージ端と Note 端はカーソル表示用の透明ゾーン `.hz` を `.hit` / Note の上に描く。ドラッグ種別の判定自体は従来どおり `pointerdown` の x 距離で行い、判定幅の定数を `.hz` の描画と共有 (境界ちょうどの点でも一致するよう判定は境界を含む `<=` / `>=`)。
+    - 上下左右 = `move`: Note 本体、参加者 (左右の並べ替え + 下方向ドラッグで途中生成化、Mermaid の途中生成参加者も同じ)。
+    - ドラッグ中 (pointer capture 中は `#view` のカーソルが使われる): `dragCursor(p)` が動きの向きに合わせて設定 (2026-12-11 ユーザー指示「横移動の場合も縦移動と同様になるように」で左右にも対応)。上下移動 (`move` / `btop` / PlantUML の途中生成参加者) = `ns-resize`、左右 (`to` / `from` / `nL` / `nR` / `bedge`) = `ew-resize`、Note 本体 = `move`、新規メッセージ = `crosshair`、参加者はその時点の向き (`isPartVert`) で並べ替え = `ew-resize` / 生成位置の変更 = `ns-resize`、Ctrl 押下中のコピーは `copy`。
+    - view モードは従来どおり全て `default`。
+    - 🤖 box の端を動かして図の幅が変わると、参加者の間隔の再計算と中央寄せにより動かしていない側の辺も周囲の参加者と一緒に動く (例: 左辺を左へ広げて A を追加 → 右辺とメンバー C が同じく 9px 左へ。2026-12-11 計測、レイアウト由来のため未変更)。
+    - 検証 (Playwright): 図全体を 7px 格子で走査し、各点で「ホバー時のカーソル」と「その場で押下したときの `drag.mode`」を照合。Mermaid 1618 点・PlantUML 399 点・box / Note 入りの図 1182 点で例外なく一致。ドラッグ中カーソルは 9 種のドラッグで確認。box の左右端ドラッグ 4 通りで、プレビュー中に動かしていない側の辺がその側のメンバーから離れないことを確認。図の描画は変更前と画素単位で同一。
+
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
 
 比較対象9レンダラ: `mermaid.js (公式)`, `Obsidian (Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `WebSequenceDiagrams`, `D2 (sequence)`, `Swimlanes.io`, `js-sequence-diagrams`
@@ -166,9 +175,10 @@ update: 2026-12-10
 - `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。
 
 ## 動作検証 <!-- 🤖 AI 追記: 2026-12-10 -->
-- Edge headless + Playwright (playwright-core 1.64.1、`file://` 直接、`TEMP`/`TMP` を Temp 外へ変更) で 80 項目 PASS・pageerror なし。
-- 検証済み: view / edit モード、`#sBlk` 切替、`#zv` 循環、上部アクター固定、Delete / Ctrl+X / Ctrl+Z、Mermaid→PlantUML 同意モーダル、Demo、ブロック上辺・内部ドラッグ、削除メニュー分割、アクター 0 件描画、単体 HTML 保存 (`dl()` 経路) と出力 HTML の再表示・再エクスポート、メッセージ移動・Ctrl+ドラッグ複製・`#dragPv`、box 作成・端ドラッグ、ダーク / ライト配色と実行中切替、上辺ドラッグ中プレビューの下辺固定、`#bView` / `#bEdit` 往復、矢印メニューのアイコンと実描画の一致 (通常 2 方向・自己呼び出し・PlantUML、全矢印種)、`.md` / 図なし `.md` / `.puml` のドロップ読込。
+- Edge headless + Playwright (playwright-core 1.64.1、`file://` 直接、`TEMP`/`TMP` を Temp 外へ変更) で 109 項目 PASS・pageerror なし。
+- 検証済み: view / edit モード、`#sBlk` 切替、`#zv` 循環、上部アクター固定、Delete / Ctrl+X / Ctrl+Z、Mermaid→PlantUML 同意モーダル、Demo、ブロック上辺・内部ドラッグ、削除メニュー分割、アクター 0 件描画、単体 HTML 保存 (`dl()` 経路) と出力 HTML の再表示・再エクスポート、メッセージ移動・Ctrl+ドラッグ複製・`#dragPv`、box 作成・端ドラッグ、ダーク / ライト配色と実行中切替、上辺ドラッグ中プレビューの下辺固定、`#bView` / `#bEdit` 往復、矢印メニューのアイコンと実描画の一致 (通常 2 方向・自己呼び出し・PlantUML、全矢印種)、カーソルとドラッグ動作の一致 (全域走査・ドラッグ中・view モード)、box 左右端ドラッグ時に反対側の辺が不自然に動かないこと、`.md` / 図なし `.md` / `.puml` のドロップ読込。
 - 未検証: `showSaveFilePicker` 経由の保存、`EyeDropper`。
+- テスト作成時の注意: 線の端を狙うときは `boundingBox()` (stroke 幅ぶん左右にも広がる) でなく `x1`/`x2` を `getScreenCTM()` で画面座標へ変換して使う。
 - テスト作成時の注意: 参加者ボックス `.el[data-kind=part]` は上下 2 個ずつ描画 (参加者 2 名で 4 個)。ドラッグ開始点は `elementFromPoint` で対象クラスに当たる座標を走査して決める。
 
 ## 図ブロックの無い Markdown を開く <!-- 🤖 AI 追記: 2026-12-09 ユーザー指示「mermaid 図がなくてもファイルを開けるとする (md 形式として)」 -->
