@@ -72,14 +72,29 @@
   function saveStamps(list) {
     try { localStorage.setItem('cd.stamps', JSON.stringify(list)); } catch (e) {}
   }
+  // 🤖[AI 生成 (Claude)] 文字列をスタンプ一覧 (localStorage とプルダウン) へ追加。登録済みなら何もしない
+  function addStampToList(selectEl, text) {
+    const list = loadStamps();
+    if (list.includes(text)) return;
+    list.push(text);
+    saveStamps(list);
+    const opt = document.createElement('option');
+    opt.value = text; opt.textContent = text;
+    selectEl.insertBefore(opt, selectEl.querySelector('option[value="__add__"]:not([data-cd-label-current])'));
+  }
 
   let objects = []; // Array of drawn objects
   let undoStack = [];
   let redoStack = [];
 
   let selectedObject = null;
+  // 🤖[AI 生成 (Claude)] 最後に操作した対象の id (作成・変更・選択)。未選択時の Label 付与先。空白クリック (選択解除)・削除・全消去で null
+  let lastOperatedId = null;
   let copiedDoodleObject = null;
   let isDraggingSelected = false;
+  let isDraggingLabel = false;    // 🤖[AI 生成 (Claude)] ラベル (Label) のドラッグ中 = ラベルだけを移動
+  let labelDragMoved = false;     // 🤖 ドラッグ開始のしきい値 (3px) を超えたか
+  let labelDragStartRect = null;  // 🤖 ドラッグ開始時のラベル矩形
   let isResizingSelected = false;
   let activeResizeHandle = null;
   let framingMode = false; // AI: Ctrl(Cmd)押下中 true。画像選択中は隠れ部分を半透明表示
@@ -572,6 +587,10 @@
   function pushAction(action) {
     undoStack.push(action);
     redoStack = []; // Clear redo stack on new action
+    // 🤖[AI 生成 (Claude)] 最後に操作した対象を記録 (削除・全消去は対象なし)
+    if (action.type === 'ADD') lastOperatedId = action.object?.id ?? null;
+    else if (action.type === 'MODIFY') lastOperatedId = action.objectId ?? null;
+    else lastOperatedId = null;
     updateUndoRedoButtons();
     render();
   }
@@ -597,6 +616,8 @@
     } else if (action.type === 'CLEAR') {
       objects = action.prevObjects.map(o => cloneDoodleObject(o));
     }
+    // 🤖[AI 生成 (Claude)] 最後に操作した対象 = 元に戻した対象 (残っている場合のみ)
+    lastOperatedId = action.type === 'REMOVE' ? action.object.id : action.type === 'MODIFY' ? action.objectId : null;
 
     updateUndoRedoButtons();
     render();
@@ -625,6 +646,8 @@
       objects = [];
       selectedObject = null;
     }
+    // 🤖[AI 生成 (Claude)] 最後に操作した対象 = やり直した対象 (残っている場合のみ)
+    lastOperatedId = action.type === 'ADD' ? action.object.id : action.type === 'MODIFY' ? action.objectId : null;
 
     updateUndoRedoButtons();
     render();
@@ -673,6 +696,7 @@
     // 3. Render selection outline if an object is selected
     if (selectedObject && currentTool === 'select') {
       drawSelectionBox(ctx, selectedObject);
+      drawLabelSelectionBox(ctx, selectedObject); // 🤖[AI 生成 (Claude)] ラベル (Label) の枠
     }
 
     // 4. Render crop overlay (mask & border) if crop mode is active
@@ -686,6 +710,7 @@
     }
 
     updateCropOverlay();
+    syncStampSelect(); // 🤖[AI 生成 (Claude)] 選択状態に合わせてスタンプ / Label を切替
   }
 
   function drawObject(targetCtx, obj) {
@@ -715,7 +740,171 @@
         break;
     }
 
+    // 🤖[AI 生成 (Claude)] アイテムに付与したラベル (Label)
+    if (obj.label) drawObjectLabel(targetCtx, obj);
+
     targetCtx.restore();
+  }
+
+  // 🤖[AI 生成 (Claude)] ラベル位置の基準点: 直線・矢印は始点、その他は外接矩形の左上
+  function getObjectLabelAnchor(obj) {
+    if (!obj) return null;
+    if (obj.type === 'line' || obj.type === 'arrow') return { x: obj.x1, y: obj.y1 };
+    const box = getObjectBoundingBox(obj);
+    if (!box) return null;
+    return { x: Math.min(box.x, box.x + box.w), y: Math.min(box.y, box.y + box.h) };
+  }
+
+  // 🤖[AI 生成 (Claude)] ラベルの配置矩形。ラベルなしは null
+  // 既定 (自動配置): 直線・矢印は始点の、終点と反対側 / その他は外接矩形の左上の上側 (上に収まらない場合は左下の下側)
+  // ドラッグで移動済み (labelDx / labelDy が数値): 基準点からのオフセット位置
+  function getObjectLabelRect(obj) {
+    if (!obj || !obj.label || !ctx) return null;
+    const fontSize = obj.labelFontSize || 24;
+    const lines = String(obj.label).split('\n'); // インライン編集の Shift+Enter による複数行に対応
+    ctx.save();
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    let w = 0;
+    for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+    ctx.restore();
+    const h = Math.round(fontSize * 1.15) * lines.length;
+
+    if (typeof obj.labelDx === 'number' && typeof obj.labelDy === 'number') {
+      const anchor = getObjectLabelAnchor(obj);
+      if (anchor) return { x: anchor.x + obj.labelDx, y: anchor.y + obj.labelDy, w, h };
+    }
+
+    if (obj.type === 'line' || obj.type === 'arrow') {
+      const dx = obj.x2 - obj.x1;
+      const dy = obj.y2 - obj.y1;
+      const pad = Math.max((obj.width || 4) / 2 + 4, 10);
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        return { x: dx >= 0 ? obj.x1 - pad - w : obj.x1 + pad, y: obj.y1 - h / 2, w, h };
+      }
+      return { x: obj.x1 - w / 2, y: dy >= 0 ? obj.y1 - pad - h : obj.y1 + pad, w, h };
+    }
+
+    const box = getObjectBoundingBox(obj);
+    if (!box) return null;
+    const left = Math.min(box.x, box.x + box.w);
+    const top = Math.min(box.y, box.y + box.h);
+    const bottom = Math.max(box.y, box.y + box.h);
+    const pad = ((obj.type === 'rect' || obj.type === 'ellipse') ? (obj.width || 0) / 2 : 0) + 6;
+    let y = top - pad - h;
+    if (y < 0) y = bottom + pad;
+    return { x: left, y, w, h };
+  }
+
+  // 🤖[AI 生成 (Claude)] 座標がラベル部分の上か (選択ツールでのクリック・ドラッグ判定用)
+  function isPointInObjectLabel(obj, x, y) {
+    const r = getObjectLabelRect(obj);
+    if (!r) return false;
+    const pad = 3;
+    return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+  }
+
+  // 🤖[AI 生成 (Claude)] 選択中アイテムのラベル枠 (画面表示専用・エクスポート非含有)
+  function drawLabelSelectionBox(c, obj) {
+    const r = getObjectLabelRect(obj);
+    if (!r) return;
+    c.save();
+    c.strokeStyle = 'rgba(99, 102, 241, 0.55)';
+    c.lineWidth = 1.2;
+    c.setLineDash([4, 4]);
+    c.strokeRect(r.x - 3, r.y - 1, r.w + 6, r.h + 2);
+    c.restore();
+  }
+
+  // 🤖[AI 生成 (Claude)] 線分 (x1,y1)-(x2,y2) 上で点 (px,py) に最も近い点
+  function nearestPointOnSegment(px, py, x1, y1, x2, y2) {
+    const l2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
+    if (l2 === 0) return { x: x1, y: y1 };
+    const t = Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2));
+    return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) };
+  }
+
+  // 🤖[AI 生成 (Claude)] アイテムの輪郭上で点 (x,y) に最も近い点。点が枠 (矩形・楕円・画像・テキスト) の内側なら null
+  function getNearestPointOnObject(obj, x, y) {
+    if (obj.type === 'line' || obj.type === 'arrow') {
+      return nearestPointOnSegment(x, y, obj.x1, obj.y1, obj.x2, obj.y2);
+    }
+    if (obj.type === 'stroke') {
+      const pts = obj.points || [];
+      if (pts.length === 0) return null;
+      let best = { x: pts[0].x, y: pts[0].y };
+      let bestD = Math.hypot(x - best.x, y - best.y);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = nearestPointOnSegment(x, y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+        const d = Math.hypot(x - p.x, y - p.y);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      return best;
+    }
+    if (obj.type === 'ellipse') {
+      const rx = Math.abs(obj.rx);
+      const ry = Math.abs(obj.ry);
+      if (rx < 0.5 || ry < 0.5) return { x: obj.cx, y: obj.cy };
+      const dx = x - obj.cx;
+      const dy = y - obj.cy;
+      const k = Math.hypot(dx / rx, dy / ry);
+      if (k <= 1) return null;
+      return { x: obj.cx + dx / k, y: obj.cy + dy / k }; // 中心から点へ向かう方向の輪郭上の点
+    }
+    const box = getObjectBoundingBox(obj);
+    if (!box) return null;
+    const x1 = Math.min(box.x, box.x + box.w);
+    const y1 = Math.min(box.y, box.y + box.h);
+    const x2 = Math.max(box.x, box.x + box.w);
+    const y2 = Math.max(box.y, box.y + box.h);
+    if (x > x1 && x < x2 && y > y1 && y < y2) return null;
+    return { x: Math.max(x1, Math.min(x2, x)), y: Math.max(y1, Math.min(y2, y)) };
+  }
+
+  // 🤖[AI 生成 (Claude)] ラベル (矩形 r) とアイテムを結ぶ接続線の両端。隣接・重なり (線の長さ 12px 未満)・枠の内側は null
+  function getObjectLabelConnector(obj, r) {
+    const m = 2; // ラベル文字との余白
+    const clampToLabel = p => ({
+      x: Math.max(r.x - m, Math.min(r.x + r.w + m, p.x)),
+      y: Math.max(r.y - m, Math.min(r.y + r.h + m, p.y))
+    });
+    let q = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+    let p = null;
+    // ラベル側・アイテム側の最近点を交互に求める
+    for (let i = 0; i < 2; i++) {
+      p = getNearestPointOnObject(obj, q.x, q.y);
+      if (!p) return null;
+      q = clampToLabel(p);
+    }
+    if (Math.hypot(p.x - q.x, p.y - q.y) < 12) return null;
+    return { x1: q.x, y1: q.y, x2: p.x, y2: p.y };
+  }
+
+  // 🤖[AI 生成 (Claude)] ラベル描画。色はアイテムの色 (画像は付与時の色)、書体はテキストと同じ
+  // ラベルがアイテムから離れている場合は、細い線 (1.5px) でアイテムと接続する
+  function drawObjectLabel(c, obj) {
+    const r = getObjectLabelRect(obj);
+    if (!r) return;
+    const color = obj.strokeColor || obj.color || obj.labelColor || '#ef4444';
+    const cn = getObjectLabelConnector(obj, r);
+    if (cn) {
+      c.beginPath();
+      c.moveTo(cn.x1, cn.y1);
+      c.lineTo(cn.x2, cn.y2);
+      c.strokeStyle = color;
+      c.lineWidth = 1.5;
+      c.lineCap = 'round';
+      c.setLineDash([]);
+      c.stroke();
+    }
+    c.font = `bold ${obj.labelFontSize || 24}px sans-serif`;
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    c.fillStyle = color;
+    const lines = String(obj.label).split('\n');
+    const lineH = r.h / lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      c.fillText(lines[i], r.x, r.y + lineH * (i + 0.5));
+    }
   }
 
   function drawStroke(c, obj) {
@@ -1196,8 +1385,17 @@
         c.font = 'bold 11px monospace';
         const tw = c.measureText(text).width;
         const bx = Math.max(4, Math.min(window.innerWidth - tw - 16, Math.min(obj.x, obj.x + obj.w)));
-        let by = Math.min(obj.y, obj.y + obj.h) - 16;
-        if (by < 14) by = Math.max(obj.y, obj.y + obj.h) + 22;
+        // 🤖[AI 更新 (Claude)] ラベル (Label) と重なる場合は、情報ラベルをラベルの外側へ置く
+        const imgTop = Math.min(obj.y, obj.y + obj.h);
+        const imgBottom = Math.max(obj.y, obj.y + obj.h);
+        const lr = getObjectLabelRect(obj);
+        const hitsLabel = (y) => !!lr && bx < lr.x + lr.w && bx + tw + 12 > lr.x && y - 11 < lr.y + lr.h && y + 5 > lr.y;
+        let by = imgTop - 16;
+        if (hitsLabel(by)) by = lr.y - 16;
+        if (by < 14) {
+          by = imgBottom + 22;
+          if (hitsLabel(by)) by = lr.y + lr.h + 22;
+        }
         c.fillStyle = 'rgba(15, 23, 42, 0.88)';
         c.beginPath();
         if (c.roundRect) {
@@ -1410,10 +1608,12 @@
     return false;
   }
 
-  function hitTest(x, y) {
+  // 🤖[AI 更新 (Claude)] includeLabel: ラベル (Label) 部分もアイテムとして判定 (選択ツールのクリック・ホバー用)
+  function hitTest(x, y, includeLabel = false) {
     // Test in reverse order (top-most first)
     for (let i = objects.length - 1; i >= 0; i--) {
       const obj = objects[i];
+      if (includeLabel && isPointInObjectLabel(obj, x, y)) return obj;
       const box = getObjectBoundingBox(obj);
       if (!box) continue;
 
@@ -1656,14 +1856,27 @@
         }
       }
 
-      const hit = hitTest(pos.x, pos.y);
+      const hit = hitTest(pos.x, pos.y, true); // 🤖[AI 更新 (Claude)] ラベル部分のクリックでも選択
       selectedObject = hit;
+      lastOperatedId = hit ? hit.id : null; // 🤖[AI 生成 (Claude)] 選択 = 操作対象。空白クリック (選択解除) で対象なし
       if (hit) {
         const resizeH = getObjectResizeHandle(hit, pos.x, pos.y);
         if (resizeH) {
           isResizingSelected = true;
           activeResizeHandle = resizeH.id;
           isFraming = (e.ctrlKey || e.metaKey) && hit.type === 'image';
+          dragStartPos = pos;
+          selectedObjectInitialState = cloneDoodleObject(hit);
+          render();
+          return;
+        }
+        // 🤖[AI 生成 (Claude)] ラベル部分のドラッグ: ラベルだけを移動 (3px 未満はクリック = 選択のみ)
+        if (isPointInObjectLabel(hit, pos.x, pos.y)) {
+          // Undo は Object.assign で復元するため、キーを必ず持たせる (null = 自動配置)
+          if (typeof hit.labelDx !== 'number' || typeof hit.labelDy !== 'number') { hit.labelDx = null; hit.labelDy = null; }
+          isDraggingLabel = true;
+          labelDragMoved = false;
+          labelDragStartRect = getObjectLabelRect(hit);
           dragStartPos = pos;
           selectedObjectInitialState = cloneDoodleObject(hit);
           render();
@@ -1698,7 +1911,12 @@
 
     if (currentTool === 'text') {
       // Check if clicking on an existing text object -> Edit it directly!
-      const hit = hitTest(pos.x, pos.y);
+      const hit = hitTest(pos.x, pos.y, true);
+      // 🤖[AI 生成 (Claude)] ラベル部分のクリック: ラベルのテキストを編集
+      if (hit && isPointInObjectLabel(hit, pos.x, pos.y)) {
+        openLabelEditor(hit);
+        return;
+      }
       if (hit && hit.type === 'text') {
         openTextEditorForObject(hit);
         return;
@@ -2034,6 +2252,21 @@
         }
       }
 
+      // 🤖[AI 生成 (Claude)] 1.5 ラベル (Label) のドラッグ: 基準点からのオフセットを更新
+      if (isDraggingLabel && selectedObject) {
+        const dx = pos.x - dragStartPos.x;
+        const dy = pos.y - dragStartPos.y;
+        if (!labelDragMoved && Math.hypot(dx, dy) < 3) return;
+        labelDragMoved = true;
+        const anchor = getObjectLabelAnchor(selectedObject);
+        if (anchor && labelDragStartRect) {
+          selectedObject.labelDx = Math.round(labelDragStartRect.x + dx - anchor.x);
+          selectedObject.labelDy = Math.round(labelDragStartRect.y + dy - anchor.y);
+          render();
+        }
+        return;
+      }
+
       // 2. Moving selected object
       if (isDraggingSelected && selectedObject) {
         const dx = pos.x - dragStartPos.x;
@@ -2057,7 +2290,7 @@
             return;
           }
         }
-        const hoverHit = hitTest(pos.x, pos.y);
+        const hoverHit = hitTest(pos.x, pos.y, true); // 🤖[AI 更新 (Claude)] ラベル部分も対象
         if (hoverHit) {
           canvas.style.cursor = 'move';
         } else {
@@ -2098,6 +2331,23 @@
 
   function onMouseUp(e) {
     if (!isActive) return;
+
+    // 🤖[AI 生成 (Claude)] ラベル (Label) のドラッグ終了: 移動した場合のみ履歴へ (ドラッグ中にツールが変わってもフラグを残さない)
+    if (isDraggingLabel) {
+      const moved = labelDragMoved;
+      isDraggingLabel = false;
+      labelDragMoved = false;
+      labelDragStartRect = null;
+      if (moved && selectedObject && currentTool === 'select') {
+        pushAction({
+          type: 'MODIFY',
+          objectId: selectedObject.id,
+          before: selectedObjectInitialState,
+          after: cloneDoodleObject(selectedObject)
+        });
+      }
+      return;
+    }
 
     if (currentTool === 'select') {
       if (framingRect) {
@@ -2180,7 +2430,12 @@
   function onDoubleClick(e) {
     if (!isActive) return;
     const pos = getMousePos(e);
-    const hit = hitTest(pos.x, pos.y);
+    const hit = hitTest(pos.x, pos.y, true);
+    // 🤖[AI 生成 (Claude)] ラベル部分のダブルクリック: ラベルのテキストを編集
+    if (hit && isPointInObjectLabel(hit, pos.x, pos.y)) {
+      openLabelEditor(hit);
+      return;
+    }
     if (hit && hit.type === 'text') {
       openTextEditorForObject(hit);
     }
@@ -2221,6 +2476,7 @@
 
   // --- Text Tool & In-place Text Editing ---
   let editingTextObject = null;
+  let editingLabelObject = null; // 🤖[AI 生成 (Claude)] ラベル (Label) を編集中のアイテム
 
   function openTextEditorAt(x, y) {
     editingTextObject = null;
@@ -2254,9 +2510,42 @@
     }, 10);
   }
 
+  // 🤖[AI 生成 (Claude)] ラベル (Label) のテキストをその場で編集 (テキスト編集用の入力欄を共用)
+  function openLabelEditor(obj) {
+    const r = getObjectLabelRect(obj);
+    if (!r) return;
+    editingTextObject = null;
+    editingLabelObject = obj;
+    textEditorEl.value = obj.label || '';
+    textEditorEl.style.left = `${Math.max(0, Math.min(r.x, window.innerWidth - 260))}px`;
+    textEditorEl.style.top = `${Math.max(0, Math.min(r.y, window.innerHeight - 100))}px`;
+    textEditorEl.style.fontSize = `${obj.labelFontSize || currentFontSize}px`;
+    textEditorEl.style.color = obj.strokeColor || obj.color || obj.labelColor || currentColor;
+    textEditorEl.style.display = 'block';
+    render();
+
+    setTimeout(() => {
+      textEditorEl.focus();
+      textEditorEl.select();
+    }, 10);
+  }
+
   function commitTextEditor() {
     if (textEditorEl.style.display !== 'block') return;
     const text = textEditorEl.value.trim();
+
+    // 🤖[AI 生成 (Claude)] ラベルの編集を確定 (空欄は解除)。文字・色・サイズのうち文字だけ変更
+    if (editingLabelObject) {
+      const target = objects.find(o => o.id === editingLabelObject.id);
+      closeTextEditor();
+      if (target && text !== (target.label || '')) {
+        const stSel = shadow?.getElementById('cd-stamp-select');
+        if (text && stSel) addStampToList(stSel, text); // 入力した文字列はスタンプ一覧へも保存
+        setObjectLabel(target, text);
+      }
+      render();
+      return;
+    }
 
     if (editingTextObject) {
       // Modifying existing text
@@ -2313,6 +2602,7 @@
     textEditorEl.style.display = 'none';
     textEditorEl.value = '';
     editingTextObject = null;
+    editingLabelObject = null;
   }
 
   // --- Crop Tool Implementation ---
@@ -3768,6 +4058,11 @@
           measureTextObject(selectedObject);
           render();
         }
+        // 🤖[AI 生成 (Claude)] ラベル付きアイテム選択中はラベルの文字サイズも変更
+        if (selectedObject && selectedObject.label) {
+          selectedObject.labelFontSize = currentFontSize;
+          render();
+        }
       });
     }
 
@@ -3776,18 +4071,28 @@
     if (stampSelect) {
       stampSelect.addEventListener('change', (e) => {
         let v = e.target.value;
+        // 🤖[AI 生成 (Claude)] Label: 選択中のアイテム (選択していない場合は最後に操作した対象) へラベル (任意の文字列) を付与。先頭の項目で解除
+        const labelTarget = getLabelTarget();
+        if (labelTarget) {
+          if (v === '__add__') {
+            const input = prompt('ラベル文字列 (空欄で解除):', labelTarget.label || '');
+            v = input === null ? null : input.trim(); // キャンセル時は変更しない
+            if (v) addStampToList(stampSelect, v); // 入力した文字列はスタンプ一覧へも保存
+          }
+          if (v !== null) {
+            // ラベルの編集中 (入力欄を開いたまま) に選んだ場合は、入力中の内容を破棄してプルダウンの選択を優先
+            if (editingLabelObject) closeTextEditor();
+            setObjectLabel(labelTarget, v);
+          }
+          syncStampSelect();
+          stampSelect.blur(); // フォーカスを残さない (矢印キー・文字キーでラベルが変わるのを防ぐ)
+          return;
+        }
         if (v === '__add__') {
           const custom = prompt('追加するスタンプ文字列:');
           if (!custom || !custom.trim()) { stampSelect.value = currentTool === 'stamp' ? currentStamp : ''; return; }
           v = custom.trim();
-          const list = loadStamps();
-          if (!list.includes(v)) {
-            list.push(v);
-            saveStamps(list);
-            const opt = document.createElement('option');
-            opt.value = v; opt.textContent = v;
-            stampSelect.insertBefore(opt, stampSelect.querySelector('option[value="__add__"]'));
-          }
+          addStampToList(stampSelect, v); // 🤖[AI 更新 (Claude)] Label と共用のため関数化 (処理内容は従来どおり)
           stampSelect.value = v;
         }
         if (!v) { setTool('select'); return; }
@@ -3940,6 +4245,94 @@
     if (picker) picker.value = currentColor;
   }
 
+  // 🤖[AI 生成 (Claude)] --- Label: 付与先がある間はスタンプ用プルダウンを Label として使う ---
+  // 付与先: 選択中のアイテム。選択していない場合は最後に操作した対象 (スタンプツール中を除く)。無ければ null = スタンプ表示
+  function getLabelTarget() {
+    if (currentTool === 'select' && selectedObject) return selectedObject;
+    if (currentTool === 'stamp' || lastOperatedId === null) return null;
+    return objects.find(o => o.id === lastOperatedId) || null;
+  }
+
+  // 付与先の有無に合わせてプルダウンの表示 (スタンプ… / Label…) と値を切り替える。render() から毎回呼ばれるため、差分がある項目だけ書き換える
+  function syncStampSelect() {
+    const sel = shadow?.getElementById('cd-stamp-select');
+    if (!sel) return;
+    const target = getLabelTarget();
+    const labelMode = !!target;
+    const placeholder = sel.querySelector('option[value=""]');
+    const addOpt = sel.querySelector('option[value="__add__"]:not([data-cd-label-current])');
+    let cur = sel.querySelector('option[data-cd-label-current]');
+    const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+
+    if (labelMode) {
+      const label = target.label || '';
+      if (!sel.dataset.cdLabelMode) {
+        // 表示文字列の変更でプルダウン幅が変わらないよう、スタンプ表示時の幅に固定
+        const w = getComputedStyle(sel).width;
+        if (parseFloat(w) > 0) sel.style.width = w;
+        sel.dataset.cdLabelMode = '1';
+        sel.title = 'Label: 選択中 (未選択時は最後に操作した) アイテムへラベルを付与 (先頭の項目で解除)。選択ツールで空白をクリックするとスタンプへ戻る';
+      }
+      setText(placeholder, label ? 'Label 解除' : 'Label…');
+      setText(addOpt, '任意の文字列…');
+      // 一覧に無いラベルは、表示用の一時項目として出す
+      const inList = !!label && Array.from(sel.options).some(o => o !== cur && o !== addOpt && o.value === label);
+      if (label && !inList) {
+        if (!cur) {
+          cur = document.createElement('option');
+          cur.setAttribute('data-cd-label-current', '');
+          sel.insertBefore(cur, addOpt);
+        }
+        if (cur.value !== label) { cur.value = label; cur.textContent = label; }
+        if (!cur.selected) cur.selected = true;
+      } else {
+        if (cur) cur.remove();
+        if (sel.value !== label) sel.value = label;
+      }
+      if (!!sel.style.borderColor !== !!label) sel.style.borderColor = label ? '#6366f1' : '';
+    } else if (sel.dataset.cdLabelMode) {
+      // Label → スタンプ表示へ戻す (スタンプ表示中の値は既存処理が管理)
+      delete sel.dataset.cdLabelMode;
+      sel.style.width = '';
+      sel.title = '文字スタンプ (選択後クリックで連続配置)';
+      if (cur) cur.remove();
+      setText(placeholder, 'スタンプ…');
+      setText(addOpt, '+ 追加…');
+      const stamping = currentTool === 'stamp' && !!currentStamp;
+      sel.value = stamping ? currentStamp : '';
+      sel.style.borderColor = stamping ? '#6366f1' : '';
+    }
+  }
+
+  // 選択対象へラベルを付与 (空文字で解除)。Undo/Redo 対象
+  function setObjectLabel(obj, text) {
+    if (!obj) return;
+    const next = String(text || '').trim();
+    const prev = obj.label || '';
+    if (prev === next) return;
+    // Undo は Object.assign で復元するため、キーは消さず空文字 / null で「ラベルなし」「自動配置」を表す
+    obj.label = prev;
+    if (typeof obj.labelDx !== 'number' || typeof obj.labelDy !== 'number') { obj.labelDx = null; obj.labelDy = null; }
+    const before = cloneDoodleObject(obj);
+    obj.label = next;
+    if (next && !prev) {
+      // 新規付与時の文字サイズ・(画像のみ) 色は現在の設定
+      obj.labelFontSize = currentFontSize;
+      if (obj.type === 'image') obj.labelColor = currentColor;
+    }
+    if (!next) {
+      // 解除時はドラッグで移動した位置も破棄 (次回の付与は自動配置)
+      obj.labelDx = null;
+      obj.labelDy = null;
+    }
+    pushAction({
+      type: 'MODIFY',
+      objectId: obj.id,
+      before,
+      after: cloneDoodleObject(obj)
+    });
+  }
+
   function updateSelectedObjectStyle() {
     if (!selectedObject) return;
     const beforeState = JSON.parse(JSON.stringify(selectedObject));
@@ -3955,6 +4348,8 @@
       selectedObject.color = currentColor;
       selectedObject.fontSize = currentFontSize;
       measureTextObject(selectedObject);
+    } else if (selectedObject.type === 'image' && selectedObject.label) {
+      selectedObject.labelColor = currentColor; // 🤖[AI 生成 (Claude)] 画像は自身の色を持たないためラベルの色を変更
     }
 
     pushAction({

@@ -208,7 +208,9 @@ function usageChart() {
       const dots = c.isWeek ? '' : pts.map(pt => '<circle cx="' + x(pt.ts).toFixed(1) + '" cy="' + yPct(pt.v).toFixed(1) + '" r="2.5" fill="' + s.col + '"><title>' + s.label + ' ' + new Date(pt.iso).toLocaleString('ja-JP') + ' 残量 ' + (100 - pt.v) + '% (使用率 ' + pt.v + '%)</title></circle>').join('');
       const lp = pts[pts.length - 1];
       const px = lp && now > lp.ts && (!s.rp?.reset || now < s.rp.reset) ? now : lp && lp.ts;
-      const pulse = lp && now - lp.ts <= 600000 && px >= t0 && px <= t1 ? '<circle cx="' + x(px).toFixed(1) + '" cy="' + yPct(lp.v).toFixed(1) + '" r="4" fill="none" stroke="' + s.col + '" stroke-width="2"><animate attributeName="r" values="3;8;3" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>' : '';
+      // 🤖 AI変更: 点滅マーク。最新サンプルから15分以内は大サイズ、15〜30分は従来サイズ、30分超は非表示
+      const big = lp && now - lp.ts <= 900000;
+      const pulse = lp && now - lp.ts <= 1800000 && px >= t0 && px <= t1 ? '<circle cx="' + x(px).toFixed(1) + '" cy="' + yPct(lp.v).toFixed(1) + '" r="' + (big ? 6 : 4) + '" fill="none" stroke="' + s.col + '" stroke-width="' + (big ? 3 : 2) + '"><animate attributeName="r" values="' + (big ? '5;13;5' : '3;8;3') + '" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>' : '';
       return pl + pendingLine + dots + pulse;
     }).join('');
 

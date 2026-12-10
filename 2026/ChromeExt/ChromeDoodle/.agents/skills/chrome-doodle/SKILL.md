@@ -1,7 +1,7 @@
 ---
 name: chrome-doodle
 description: >-
-  Chrome 拡張 ChromeDoodle: Webページ上への直接描画・テキスト直接編集・スポイト・暗転クロップ・
+  Chrome 拡張 ChromeDoodle: Webページ上への直接描画・テキスト直接編集・スポイト・文字スタンプ/Label・暗転クロップ・
   ページ全範囲スクロール撮影・Desktop/Window採取を行う MV3 拡張機能の構成、実装規約、落とし穴、検証手順。
   ChromeDoodle の修正・機能追加・デバッグ時に使用する。
 ---
@@ -21,7 +21,7 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
   - `CHROME_DOODLE_CLIPBOARD_WRITE_IMAGE` / `CHROME_DOODLE_CLIPBOARD_GET_DATA` / `CHROME_DOODLE_CLIPBOARD_RESULT`（画像のクリップボード書き込み用ポップアップ `clipboard_helper.html` 連携。ウィンドウを閉じると `cancelled`）
   - `CHROME_DOODLE_STATE_CHANGED`（バッジ `ON` 表示の同期）
 - [page_lock.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/page_lock.js): 🤖 `document_start` で `window` キャプチャ段階へ先行リスナーを登録し、表示中のイベントを `content.js` のロック処理へ渡す（§1.5）
-- [content.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/content.js): Shadow DOM UI・Canvas 描画エンジン・図形ハンドル・スポイト・編集モード・クロップ・スクロール撮影・Undo/Redo・ズーム非連動 UI 制御
+- [content.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/content.js): Shadow DOM UI・Canvas 描画エンジン・図形ハンドル・スポイト・編集モード・文字スタンプ/Label・クロップ・スクロール撮影・Undo/Redo・ズーム非連動 UI 制御
 - [desktop_capture.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.html) / [desktop_capture.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/desktop_capture.js): HTTP ページや `Permissions-Policy` で `getDisplayMedia` が拒否された場合に拡張機能オリジン上で画面採取を行うポップアップ
 - [clipboard_helper.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/clipboard_helper.html) / [clipboard_helper.js](~/projs/samples/2026/ChromeExt/ChromeDoodle/clipboard_helper.js): 拡張機能オリジンのポップアップで画像（PNG）を `navigator.clipboard.write` する。自動書き込みが拒否された場合はワンクリックコピーのボタンを出す
 - [demo.html](~/projs/samples/2026/ChromeExt/ChromeDoodle/demo.html): 拡張未導入環境向けの単体テストページ
@@ -32,7 +32,7 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
 ### 1. Shadow DOM 隔離と 4行固定ダイアログ型ツールバー・UI統一規約
 - `#chrome-doodle-host` に `attachShadow({ mode: 'open' })` で UI・スタイルを完全隔離する。
 - **Top Layer 最前面化**: ページ側が `<dialog>.showModal()` や `[popover]` を開いていても常に最前面に表示・操作できるよう、Shadow DOM 内の全 UI を `<dialog class="cd-top-layer">` でラップする。通常モードは `.showModal()`、HTML 編集モード（`edit`）はページ側を `inert` にしないため `popover="manual"`＋`.showPopover()`（ページ側 `dialog:modal` 開帳中はその内部へ一時マウント）で Top Layer に載せ、`toggle` / `fullscreenchange` / `MutationObserver` で後発モーダル・Popover を検知して自動再昇格する。`::backdrop` は非表示、`visibility: inherit !important` で撮影時のUI非表示を維持する。
-- ツールバー（`.cd-toolbar`）は 4行（1: ツール9種（スポイトは2行目のみ、編集は `</>` アイコン、選択ショートカットは `M`）、2: スポイト+9色+カスタム色、3: 太さ4種+塗り3種+フォントサイズ、4: 全消去/貼付/Undo/Redo/コピー/全範囲/Desk-Win/保存/閉じる）の固定カード形状（`flex-direction: column`、`flex-wrap: nowrap`）で表示し、ウィンドウ幅による崩れを防ぎつつレイアウトを勝手に作り変えない。
+- ツールバー（`.cd-toolbar`）は 4行（1: ツール9種（スポイトは2行目のみ、編集は `</>` アイコン、選択ショートカットは `M`）、2: スポイト+9色+カスタム色、3: 太さ4種+塗り3種+フォントサイズ+スタンプ/Label プルダウン（§3.5）、4: 全消去/貼付/Undo/Redo/コピー/全範囲/Desk-Win/保存/閉じる）の固定カード形状（`flex-direction: column`、`flex-wrap: nowrap`）で表示し、ウィンドウ幅による崩れを防ぎつつレイアウトを勝手に作り変えない。
 - 上部のドラッグハンドル要素は廃止し、ダイアログ全体のどこからでもドラッグ移動できる（`select` / `input[type="color"]` を除く。移動距離 4px 以上でドラッグ確定＋直後の `click` をキャプチャフェーズで抑止）。
 - ダイアログ左側に上から下まで続く縦長の `.cd-toolbar-min`（グリップ SVG ハンドル。旧 `_` ボタンは廃止）を置く。`.cd-toolbar` は横並び（ハンドル + `.cd-toolbar-body` に 4 行を縦積み）。ハンドルをクリックすると最小化＝`.cd-toolbar-body` を隠してハンドルだけ残し、画面左端（`left:0`、`.minimized` は右側のみ角丸）へ移動。最小化中のハンドルは上下方向のみドラッグ移動可（`left:0` 固定、`clampToolbarToViewport` も同様）。再クリックで展開（左右は最小化前の位置、上下は最小化中に動かした高さを維持し、`clampToolbarToViewport` で画面内に収める）。ドラッグ移動は全面ドラッグと共通。
 - **スタイル・配色を勝手に変えない**:
@@ -75,6 +75,40 @@ Webページ上に Shadow DOM で隔離された Canvas / ツールバーを重�
 - **矢印キー移動**: 選択ツールで選択中に `←↑→↓` で 1px、`Shift` 併用で 10px 移動（`moveObject` 流用、キー毎に `MODIFY` 履歴）。
 - **オブジェクト削除**: 選択ツールで選択中に `Delete` / `Backspace`（`REMOVE` 履歴、Undo 可）。`Ctrl+X` は `Ctrl+C` と同じ内部クリップボード（`copiedDoodleObject` + JSON テキスト）へ保存してから削除（カット、`Ctrl+V` で貼付）。
 - **スポイト（`eyedropper`）**: 起動時に `hostEl` を隠して `captureVisibleTab` の背景＋既存描画をオフスクリーン合成し、カーソルに十字クロスヘア＋拡大ルーペ＋Hex バッジを描画する（`Shift+クリック` で OS ネイティブ `EyeDropper` API）（🤖 2026-12-09 確認: `ctx.getImageData` フォールバックは廃止され、`hitTest(x, y)` の `hit.color` へ直接フォールバック）。
+
+### 3.5 文字スタンプと Label
+<!-- 🤖[AI 更新 (Claude) 2026-12-11: ユーザー指示「アイテム選択中、スタンプの代わりに "Label" とする」「Label では選択対象にラベル(任意の文字列)を付与できる」。同日の追加指示: 任意の文字列もスタンプ一覧へ保存 / ラベルをドラッグで移動可 (既定位置は変更なし) / ラベル部分のクリックでもアイテム選択 / 「Objectとラベルを細い線で接続せよ」 / 「Labelテキスト編集可能に」 / 「選択していなくても最後に操作した対象にたいしてラベルを付与するとする」] -->
+- 3行目右端のプルダウン `#cd-stamp-select` は、状態によりスタンプ用と Label 用を兼ねる。切替は `render()` 末尾の `syncStampSelect()`（差分がある項目だけ書き換え）。
+- **Label の付与先（`getLabelTarget()`）**: 選択ツールで選択中のアイテム。選択していない場合は最後に操作した対象（`lastOperatedId`）。付与先あり = Label 表示、なし（`null`）= スタンプ表示。スタンプツール中（`currentTool === 'stamp'`）は常に `null`。
+  - `lastOperatedId` の更新箇所: `pushAction`（`ADD` = 追加したアイテム、`MODIFY` = 変更したアイテム、`REMOVE` / `CLEAR` = `null`）、`undo`（`REMOVE` の取り消し = 復元したアイテム、`MODIFY` = 対象、他は `null`）、`redo`（`ADD` / `MODIFY` = 対象、他は `null`）、選択ツールの mousedown（ヒットしたアイテム。空白クリックは `null`）。
+  - スタンプ表示へ戻す操作: 選択ツールで空白をクリック（プルダウンの `title` にも記載）。対象の削除・全消去・追加の Undo でも戻る。
+- **文字スタンプ（付与先なし、表示「スタンプ…」）**: 文字列を選ぶと `currentStamp` に設定して `setTool('stamp')`。クリック位置へ `type: 'text'` を現在の色・フォントサイズで連続配置。「+ 追加…」は `prompt` の入力を `addStampToList` で一覧へ追加し `localStorage['cd.stamps']` へ保存（`loadStamps` / `saveStamps`、`DEFAULT_STAMPS` は常に含む）。
+- **Label（付与先あり、表示「Label…」）**: 選んだ文字列を `setObjectLabel` で付与先の `label` に設定する（`MODIFY` 履歴、選択・ツールは維持。描画ツールのまま、描いた直後のアイテムへ付与できる）。
+  - 末尾の項目は「任意の文字列…」: `prompt` で入力（既定値は現在のラベル、空欄で解除、キャンセルは変更なし）。入力文字列は `addStampToList` でスタンプ一覧へも保存する。一覧に無いラベルを持つアイテムが付与先の間は、表示用の一時項目 `option[data-cd-label-current]` で出す。
+  - 付与済みアイテムの先頭項目は「Label 解除」（空文字を設定）。
+  - 描画: `drawObject` 末尾の `drawObjectLabel`（画面・コピー・保存・全範囲撮影で共通）。書体は `drawText` と同じ `bold {size}px sans-serif`。複数行（`\n` 区切り）は 1 行の高さ `round(labelFontSize * 1.15)` で行ごとに描く。
+  - 接続線: ラベルがアイテムから離れている場合、`drawObjectLabel` がラベルとアイテムを 1.5px の実線（色はラベルと同じ）で結ぶ。両端は `getObjectLabelConnector`（ラベル矩形の 2px 外側とアイテムの最近点を、交互に 2 回求める）。アイテム側の最近点は `getNearestPointOnObject`（`line` / `arrow` = 線分上、`stroke` = 折れ線上、`ellipse` = 中心から見た方向の輪郭上、その他 = 外接矩形の辺上）。線の長さが 12px 未満（既定位置などの隣接時）と、ラベルが枠（`rect` / `ellipse` / `image` / `text`）の内側にある場合は描かない。
+  - 位置（`getObjectLabelRect`）: 既定は自動配置で、`line` / `arrow` は始点の、終点と反対側。その他は外接矩形の左上の上側（上端からはみ出す場合は左下の下側）。
+  - 位置変更: ラベルをドラッグするとラベルだけ移動し、`labelDx` / `labelDy`（基準点 `getObjectLabelAnchor` = `line` / `arrow` は始点、その他は外接矩形の左上、からのオフセット）へ保存。以後はアイテムの移動に追従。`null` は自動配置。Label 解除で破棄。
+  - 色: アイテムの `strokeColor` / `color`。`image` は `labelColor`（付与時の `currentColor`、選択中の色変更で更新）。
+  - 文字サイズ: `labelFontSize`（新規付与時の `currentFontSize`。ラベル付きアイテム選択中のフォントサイズ変更で更新）。
+- **ラベルのクリック・ドラッグ（選択ツール）**:
+  - `hitTest(x, y, includeLabel)`: 選択ツールの mousedown・ホバー、テキストツールの mousedown、ダブルクリックは `includeLabel = true` で呼び、ラベル部分（`isPointInObjectLabel`、周囲 3px 含む）もアイテムとして判定する。スポイトのフォールバックは従来どおり本体のみ。
+  - ラベル上の mousedown はアイテムを選択して `isDraggingLabel` を立てる。3px 以上動かすとラベルの移動、未満はクリック（選択のみ）。mouseup で移動していれば `MODIFY` 履歴。選択中アイテムのリサイズハンドルの判定が先。
+  - 選択中アイテムのラベルには破線枠を描く（`drawLabelSelectionBox`、画面表示専用）。
+- **ラベルのテキスト編集**:
+  - 開始: ラベル部分のダブルクリック（`onDoubleClick`）、またはテキストツールでラベル部分をクリック → `openLabelEditor`。テキスト用の入力欄 `textEditorEl` を共用し、`editingLabelObject` で区別する（位置はラベル矩形、文字サイズは `labelFontSize`、色はラベルの色、全選択状態で開く）。
+  - 確定: Enter / Esc / キャンバス上の mousedown（テキスト入力と同じ `commitTextEditor`。先頭の `editingLabelObject` の分岐で `setObjectLabel`）。空欄は解除。Shift+Enter で改行。変更後の文字列は `addStampToList` でスタンプ一覧へも保存。
+  - 編集中にプルダウンから選んだ場合は、入力中の内容を破棄してプルダウンの選択を適用する（`change` ハンドラで `closeTextEditor`。「任意の文字列…」のキャンセル時は入力欄を閉じない）。
+- **落とし穴**:
+  - Undo / Redo は `restoreDoodleObject` の `Object.assign` で復元するため、キーを消さない。`label` は空文字で「ラベルなし」、`labelDx` / `labelDy` は `null` で「自動配置」を表す（JSON スナップショットでもキーが残る値。`setObjectLabel` とラベルのドラッグ開始時に、変更前スナップショットへ必ず入れる）。
+  - Label 表示中はプルダウンの `style.width` を切替前の幅に固定し、スタンプ表示へ戻すとき解除する（表示文字列が変わってもツールバー幅を変えない）。
+  - ラベル設定後は `blur()` でプルダウンからフォーカスを外す（`select` 上の修飾キーなしキーは `lockAtWindow` が `preventDefault` しないため）。
+  - `setTool` は `stamp` 以外でプルダウンの値を空に戻すが、Label 表示は直後の `render()` → `syncStampSelect()` が復元する。
+  - `image` 選択時の情報ラベル（pixel サイズ・倍率）は、Label と重なる場合だけ Label の外側へ置く（`drawSelectionBox`）。
+  - `isDraggingLabel` の解除は `onMouseUp` の先頭で行う（ドラッグ中にツールが変わってもフラグを残さない）。
+  - 入力欄（`textEditorEl`）を閉じた直後は、非表示になった入力欄にフォーカスが残り、その間のショートカットは `isTypingInput` により無視される（テキスト入力・ラベル編集で共通）。Edge headless での実測: 閉じてから 2〜3ms 後のキーは無視、フォーカスが外れるのは 19〜22ms 後（次の `requestAnimationFrame` は 16〜20ms 後）。自動テストでは確定キーの後に待機を入れる（検証では 60ms）。
+- 検証（2026-12-11、Edge headless + Playwright、`file://` の `demo.html` へ `page_lock.js` を先行注入）: Label 表示切替、一覧 / 任意文字列での付与とスタンプ一覧への保存、解除、Undo / Redo、移動・複製への追従、文字サイズ・色、矢印・画像・画面上端の配置、ラベルのクリック選択・ホバーカーソル、ラベルのドラッグ移動とアイテム移動への追従、接続線（離すと表示・既定位置と枠の内側は非表示）、ラベルのテキスト編集（ダブルクリック・テキストツール・複数行・空欄で解除・編集中のプルダウン選択）、未選択時の付与（描画直後・ツール切替後）と空白クリック / 削除 / 全消去 / 追加の Undo でのスタンプ表示復帰、PNG 保存への反映（ラベル・接続線）、スタンプの従来動作（配置・「+ 追加…」）、ツールバー幅不変の 64 項目と、種類別の接続線（楕円・直線・手書き・テキスト）5 項目が通過。拡張機能として Chrome に読み込んだ状態は未検証。
 
 ### 4. キャプチャ系（領域・全範囲スクロール・Desk/Win）
 - **UI の一時非表示**: `captureVisibleTab` / `getDisplayMedia` のフレーム取得直前に `hostEl.style.visibility = 'hidden'` にし、取得後・`catch`/`finally` で必ず `'visible'` に戻す。

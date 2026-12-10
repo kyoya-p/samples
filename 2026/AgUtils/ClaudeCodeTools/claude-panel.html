@@ -154,10 +154,12 @@ function usageChart() {
     const stepPts = sg => sg.flatMap((q, i) => i ? [q.split(',')[0] + ',' + sg[i - 1].split(',')[1], q] : [q]);
     const pulse = (key, col, p) => {
       const n = S.length - 1;
-      if (n < 0 || now - sampleTs[n] > 600000) return '';
+      // 🤖 AI変更: 点滅マーク。最新サンプルから15分以内は大サイズ、15〜30分は従来サイズ、30分超は非表示
+      if (n < 0 || now - sampleTs[n] > 1800000) return '';
+      const big = now - sampleTs[n] <= 900000;
       const pt = (now > sampleTs[n] && (!p?.reset || now < p.reset)) ? now : sampleTs[n];
       if (pt < t0 || pt > t1) return '';
-      return '<circle cx="' + x(pt).toFixed(1) + '" cy="' + yPct(S[n][key]).toFixed(1) + '" r="4" fill="none" stroke="' + col + '" stroke-width="2"><animate attributeName="r" values="3;8;3" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>';
+      return '<circle cx="' + x(pt).toFixed(1) + '" cy="' + yPct(S[n][key]).toFixed(1) + '" r="' + (big ? 6 : 4) + '" fill="none" stroke="' + col + '" stroke-width="' + (big ? 3 : 2) + '"><animate attributeName="r" values="' + (big ? '5;13;5' : '3;8;3') + '" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>';
     };
 
     const pendingLine = (key, col, p) => {

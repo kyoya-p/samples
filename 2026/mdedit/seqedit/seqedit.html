@@ -71,7 +71,7 @@ main{flex:1;min-height:0;display:flex}
 #menu .row{display:flex;flex-wrap:wrap;gap:3px;padding:4px 8px}
 #menu .row span{width:100%;color:var(--muted);font-size:11px}
 #menu .row button{padding:2px 7px;font-family:var(--mono);font-size:12px}
-#menu button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#menu button.on:not(.sw){background:var(--accent);color:var(--accent-ink);border-color:var(--accent)} /* 🤖 AI: 色見本 (.sw) は除外 (自色 + 枠で選択を示す) */
 #menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 #menu .sw{width:19px;height:19px;padding:0;border-radius:4px;border:1px solid var(--line-2);position:relative;overflow:hidden;flex-shrink:0}
 #menu .sw.on{outline:2px solid var(--accent);outline-offset:1px}
@@ -80,6 +80,20 @@ main{flex:1;min-height:0;display:flex}
 #menu .row.arr span{grid-column:1/-1}
 #menu .row.arr button{display:flex;align-items:center;justify-content:center;padding:3px 4px;line-height:0}
 #menu .row.arr svg{display:block;fill:none;stroke:currentColor;overflow:visible}
+/* 🤖 AI: ピン留め (メニュー右上)。オンの間は項目を選んでもメニューを閉じない */
+#menu>button.pin{position:absolute;top:3px;right:3px;z-index:1;display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--muted)}
+#menu>button.pin svg{display:block;transform:rotate(45deg);transition:transform .12s ease}
+#menu>button.pin[aria-pressed=true]{color:var(--accent)}
+#menu>button.pin[aria-pressed=true] svg{transform:none}
+#menu>button.pin[aria-pressed=true] .pb{fill:currentColor}
+#menu.haspin>button:first-child{padding-right:32px}
+/* 🤖 AI: 向きのスイッチ (左ラベル ― つまみ ― 右ラベル)。つまみの位置 = 現在の向き */
+#menu .row.dirsw{align-items:center;gap:6px}
+#menu .row.dirsw .swl{border:0;background:transparent;padding:2px 3px;font:inherit;font-size:12.5px;color:var(--muted)}
+#menu .row.dirsw .swl.cur{color:var(--ink);font-weight:600}
+#menu .row.dirsw .swt{position:relative;width:40px;height:20px;padding:0;border-radius:999px;border:1px solid var(--line-2);background:var(--panel-2);flex-shrink:0}
+#menu .row.dirsw .swt i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--accent);transition:left .12s ease;pointer-events:none}
+#menu .row.dirsw .swt[aria-checked=true] i{left:22px}
 .sw-bg{background-image:conic-gradient(#d8dce4 25%,#fff 25% 50%,#d8dce4 50% 75%,#fff 75%);background-size:8px 8px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sw-bg{background-image:conic-gradient(#343b48 25%,#232832 25% 50%,#343b48 50% 75%,#232832 75%)}}
 :root[data-theme="dark"] .sw-bg{background-image:conic-gradient(#343b48 25%,#232832 25% 50%,#343b48 50% 75%,#232832 75%)}
@@ -341,17 +355,36 @@ let model=null, sel=null, pendingSel=null, pendingEdit=null, geo=null, zoom=1, t
 
 /* ---------- parser (Mermaid & PlantUML) ---------- */
 const MSG=/^(.+?)\s*(<<-->>|<<->>|<<--|<<-|-->>|->>|--x|-x|--\)|-\)|<--|<-|\(--|\(-|-->|->)\s*([+-]?)\s*([^\s:]+?)\s*(?::\s*(.*))?$/;
+/* 🤖 AI: MSG と同じ構文で、区切りの空白も捕捉する版 (矢印の並びは MSG と同一に保つ)。msgP / msgS が「元の行に空白があればそのまま維持」するために使う。
+   2: 送信元と矢印の間 / 4: 矢印の後 / 6: 活性化記号の後 / 8: コロンの前 / 9: コロンの後 */
+const MSG_SP=/^(.+?)(\s*)(<<-->>|<<->>|<<--|<<-|-->>|->>|--x|-x|--\)|-\)|<--|<-|\(--|\(-|-->|->)(\s*)([+-]?)(\s*)([^\s:]+?)(\s*)(?::(\s*)(.*))?$/;
 const PUML_MSG=/^("[^"]+"|\S+?)\s*(<-->|<->|<<--|<<-|-->>|->>|-->x|->x|<--|<-|-->|->)\s*(?:(\+\+|--)\s*)?("[^"]+"|[^\s:]+?)(?:\s+(\+\+|--))?\s*(?::\s*(.*))?$/;
 const ARROWS=['->>','-->>','->','-->','-x','--x','-)','--)','<<->>','<<-->>','<-','<--','<<-','<<--','(-','(--'];
 const REV_PAIR={'->>':'<<-','-->>':'<<--','->':'<-','-->':'<--','-)':'(-','--)':'(--','<<-':'->>','<<--':'-->>','<-':'->','<--':'-->','(-':'-)','(--':'--)'};
 const PUML_TO_MMD_ARR={'->':'->>','-->':'-->>','->>':'-)','-->>':'--)','->x':'-x','-->x':'--x','<->':'<<->>','<-->':'<<-->>','<-':'<<-','<--':'<<--','<<-':'(-','<<--':'(--'};
 const MMD_TO_PUML_ARR={'->>':'->','-->>':'-->','->':'->','-->':'-->','-x':'->x','--x':'-->x','-)':'->>','--)':'-->>','<<->>':'<->','<<-->>':'<-->','<-':'<-','<--':'<--','<<-':'<-','<<--':'<--','(-':'<<-','(--':'<<--'};
+/* 🤖 AI: 参加者ボックス内の種別アイコン。actor (人型) に加え、PlantUML の boundary / control / entity / database / collections / queue を描き分ける */
+function partIcon(kind,ix,iy,ink){
+  const g=b=>`<g class="pico" data-kind-ico="${kind}" stroke="${ink}" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${b}</g>`;
+  switch(kind){
+    case 'actor':return g(`<circle cx="${ix}" cy="${iy-4}" r="4.5"/><path d="M${ix-6.5} ${iy+7}c0-5.2 13-5.2 13 0"/>`);
+    case 'database':return g(`<ellipse cx="${ix}" cy="${iy-5}" rx="6" ry="2.6"/><path d="M${ix-6} ${iy-5}v10c0 3.4 12 3.4 12 0v-10"/>`); /* 円柱 */
+    case 'queue':return g(`<ellipse cx="${ix+5}" cy="${iy}" rx="2.6" ry="6"/><path d="M${ix+5} ${iy-6}h-10c-3.4 0-3.4 12 0 12h10"/>`); /* 横向きの円柱 */
+    case 'boundary':return g(`<circle cx="${ix+2}" cy="${iy}" r="5"/><path d="M${ix-7} ${iy-5.5}v11M${ix-7} ${iy}h4"/>`); /* 縦棒につながる円 */
+    case 'control':return g(`<circle cx="${ix}" cy="${iy+1}" r="5.5"/><path d="M${ix+3} ${iy-7}l-3.5 2.5l3.5 2.5"/>`); /* 上に矢じりの付いた円 */
+    case 'entity':return g(`<circle cx="${ix}" cy="${iy-1.5}" r="5.5"/><path d="M${ix-6.5} ${iy+6.5}h13"/>`); /* 下線の付いた円 */
+    case 'collections':return g(`<rect x="${ix-7}" y="${iy-3}" width="11" height="9"/><path d="M${ix-4} ${iy-3}v-3h11v9h-3"/>`); /* 重なった四角 */
+  }
+  return '';
+}
+/* 🤖 AI: 参加者の種別。PlantUML は宣言キーワード (p.kw)、Mermaid は participant / actor */
+const partKind=(m,p)=>(m&&m.lang==='plantuml'&&p.kw)||(p.type==='actor'?'actor':'participant');
 /* 🤖 AI: 矢印種別 → 描画スタイル。図の描画 (drawMsg) と右クリックメニューのアイコン (arrowIcon) で共有し、表示の食い違いを防ぐ */
 function arrowStyle(a){
   const bi=a.startsWith('<<')&&a.endsWith('>>'),rev=!bi&&/^[<(]/.test(a),dash=a.includes('--');
   let head;
   if(bi)head='F';
-  else if(rev)head=a.startsWith('(')?'O':'F';
+  else if(rev)head=a.startsWith('(')?'O':a.startsWith('<<')?'F':''; /* 🤖 AI: <- / <-- は -> / --> の逆向き = 矢じり無し (REV_PAIR・PlantUML 変換の扱いと同じ) */
   else{const k=a.replace(/^--?/,'');head=k==='>>'?'F':k==='x'?'X':k===')'?'O':''}
   return {bi,rev,dash,head};
 }
@@ -461,7 +494,7 @@ function parsePuml(text){
       let id,lbl;
       if(m[3]!=null){lbl=br(m[3].replace(/\\"/g,'"'));id=unq(m[4])}
       else{id=unq(m[5]);lbl=m[6]!=null?br(unq(m[6])):null}
-      const p=part(id,lbl,kw,n);
+      const p=part(id,lbl,kw,n);p.kw=m[2].toLowerCase(); /* 🤖 AI: 宣言キーワード (database など)。メニューの「種別」の選択表示に使う */
       if(isCr){p.created=true;items.push({k:'create',p,line:n})}
       else{
         if(p.topLine==null)p.topLine=n;
@@ -671,7 +704,7 @@ function layout(m){
   const hasBlock=m.items.some(it=>it.k==='bstart'||it.k==='bsep'||it.k==='bend');
   if(!n&&!hasBlock&&!m.title)return null;
   const BH=n?Math.max(38,...P.map(p=>lines(p.label).length*LHT+22)):0;
-  const bw=P.map(p=>Math.max(84,tw(p.label)+(p.type==='actor'?46:28)));
+  const bw=P.map(p=>Math.max(84,tw(p.label)+(partKind(m,p)!=='participant'?46:28))); /* 🤖 AI: 種別アイコンがある参加者は幅を広げる */
   const gap=[];
   for(let i=0;i<n-1;i++){
     const diffBox=P[i].box!==P[i+1].box;
@@ -909,7 +942,7 @@ function layout(m){
       const twb=b.title?tw(b.title)+24:0;
       if(twb>x1-x0){const pad=(twb-(x1-x0))/2;x0-=pad;x1+=pad}
       minL=Math.min(minL,x0);maxR=Math.max(maxR,x1);boxGeo.push({idx:b.idx,x0,x1});
-      edgeS.push(...['L','R'].map(sd=>`<rect class="bedge" data-side="${sd}" data-bi="${b.idx}" x="${(sd==='L'?x0:x1)-5}" y="${boxY0}" width="10" height="${boxY1-boxY0}" fill="transparent" style="cursor:ew-resize"><title>ドラッグでグループの範囲を変更</title></rect>`)); /* 🤖 AI: box 端ドラッグ / 参加者のグループ移動用 */
+      edgeS.push(...['L','R'].map(sd=>`<rect class="bedge" data-side="${sd}" data-bi="${b.idx}" x="${(sd==='L'?x0:x1)-5}" y="${boxY0}" width="10" height="${boxY1-boxY0}" fill="transparent" style="cursor:ew-resize"><title>ドラッグで Group の範囲を変更</title></rect>`)); /* 🤖 AI: box 端ドラッグ / 参加者のグループ移動用 */
       const col=b.color?b.color.replace(/[^\w(),.%\s/-]/g,''):'';
       const op=col?(/^(?:rgba|hsla)\s*\(/i.test(col)||/\//.test(col)||/^(?:rgb|hsl)\s*\([^,]+,[^,]+,[^,]+,/i.test(col)?'1':/^transparent$/i.test(col)?'0':'.22'):'.45';
       const fill=col?`fill:${col};fill-opacity:${op}`:`fill:${C.box};fill-opacity:.45`;
@@ -935,8 +968,8 @@ function layout(m){
     const drawY=destroyY[i]!=null?[topY]:[topY,by];
     for(const yy of drawY){
       const ln=p.line!=null?` data-line="${p.line}"`:'';
-      const isAct=p.type==='actor',tx=isAct?x[i]+8:x[i],ix=x[i]-bw[i]/2+16,iy=yy+BH/2;
-      const ico=isAct?`<g stroke="${C.ink}" fill="none" stroke-width="1.5" stroke-linecap="round"><circle cx="${ix}" cy="${iy-4}" r="4.5"/><path d="M${ix-6.5} ${iy+7}c0-5.2 13-5.2 13 0"/></g>`:'';
+      const kd=partKind(m,p),isAct=kd!=='participant',tx=isAct?x[i]+8:x[i],ix=x[i]-bw[i]/2+16,iy=yy+BH/2;
+      const ico=isAct?partIcon(kd,ix,iy,C.ink):'';
       const partG=`<g class="el" data-kind="part" data-pi="${i}"${ln}${m.lang==='plantuml'&&p.created?' data-vonly="1"':''}><rect class="box" x="${x[i]-bw[i]/2}" y="${yy}" width="${bw[i]}" height="${BH}" rx="5"/>${ico}`+
         lines(p.label).map((l,k,a)=>`<text class="t" ${al(p.label,tx)} y="${yy+BH/2+5+(k-(a.length-1)/2)*LHT}" font-weight="600">${esc(l)}</text>`).join('')+`</g>`;
       boxes.push(partG);
@@ -1106,7 +1139,7 @@ function setText(n,v){
   else if(info.k==='part'){
     const pp=model.parts.find(p=>p.line===n);
     if(pm&&pp){
-      const ind=indentOf(raw),cr=/^\s*create\b/i.test(raw)?'create ':'',kw=pp.type==='actor'?'actor':'participant';
+      const ind=indentOf(raw),cr=/^\s*create\b/i.test(raw)?'create ':'',kw=pp.kw||(pp.type==='actor'?'actor':'participant'); /* 🤖 AI: database などの種別を保つ */
       out=`${ind}${cr}${kw} "${v.replace(/"/g,'\\"')}" as ${pp.id}`;
     }else out=raw.replace(/^(\s*(?:create\s+)?(?:participant|actor)\s+\S+?)(?:\s+as\s+.*)?$/i,(a,p)=>p+' as '+v);
   }
@@ -1132,7 +1165,7 @@ function setPart(n,id,label){
     else if(k==='destroy')L[i]=l.replace(/^(\s*destroy\s+)(\S+)\s*$/i,(a,pre,x)=>pre+sw(x));
   });
   if(pm){
-    const ind=indentOf(L[n]),cr=/^\s*create\b/i.test(L[n])?'create ':'',kw=p.type==='actor'?'actor':'participant';
+    const ind=indentOf(L[n]),cr=/^\s*create\b/i.test(L[n])?'create ':'',kw=p.kw||(p.type==='actor'?'actor':'participant'); /* 🤖 AI: database などの種別を保つ */
     L[n]=label&&label!==id?`${ind}${cr}${kw} "${label.replace(/"/g,'\\"')}" as ${id}`:`${ind}${cr}${kw} ${id}`;
   }else{
     L[n]=L[n].replace(/^(\s*(?:create\s+)?(?:participant|actor))\s+.*$/i,(a,pre)=>pre+' '+id+(label&&label!==id?' as '+label:''));
@@ -1205,7 +1238,10 @@ function msgP(l){
       return {ind:indentOf(l),f:pm[1].replace(/^"(.*)"$/,'$1'),a:PUML_TO_MMD_ARR[pm[2]]||'->>',act:rawAct==='++'?'+':rawAct==='--'?'-':'',t:pm[4].replace(/^"(.*)"$/,'$1'),x:pm[6]};
     }
   }
-  const m=t.match(MSG);return m&&{ind:indentOf(l),f:m[1].trim(),a:m[2],act:m[3],t:m[4],x:m[5]};
+  /* 🤖 AI: Mermaid の書き出しは空白なしが既定。ただし元の行にあった空白は sp に記録して msgS で維持する
+     (b: 送信元と矢印の間 / sa: 矢印と活性化記号の間 / st: 宛先の前 / bc: コロンの前 / ac: コロンの後) */
+  const m=t.match(MSG_SP);
+  return m&&{ind:indentOf(l),f:m[1].trim(),a:m[3],act:m[5],t:m[7],x:m[10],sp:{b:m[2],sa:m[5]?m[4]:'',st:m[5]?m[6]:m[4]+m[6],bc:m[8],ac:m[9]}};
 }
 const msgS=o=>{
   if(isPuml()){
@@ -1213,7 +1249,8 @@ const msgS=o=>{
     const actS=o.act==='+'?' ++':o.act==='-'?' --':'';
     return `${o.ind}${o.f} ${pa} ${o.t}${actS}${o.x!=null?' : '+o.x:''}`;
   }
-  return `${o.ind}${o.f}${o.a}${o.act}${o.t}${o.x!=null?': '+o.x:''}`;
+  const s=o.sp||{b:'',sa:'',st:'',bc:'',ac:' '};
+  return `${o.ind}${o.f}${s.b}${o.a}${o.act?s.sa:''}${o.act}${s.st}${o.t}${o.x!=null?s.bc+':'+(s.ac!=null?s.ac:' ')+o.x:''}`;
 };
 function noteP(l){
   const m=l.trim().match(NOTE);if(!m)return null;
@@ -1450,10 +1487,18 @@ function wrap(a,b,type){
 }
 function rangeOf(n){const L=getL();return BSTART.test((L[n]||'').trim())?[n,blockEnd(L,n)]:[n,n]}
 function renamePart(i,what){const p=model.parts[i];what=what||'label';if(p.line!=null)return startEdit(p.line,what);const r=reorderParts(getL(),i,i);if(r){editWhat=what;rewrite(r.L,r.at,r.at)}}
+/* 🤖 AI: 参加者の宣言キーワード (PlantUML は participant / actor 以外の種別も宣言できる) */
+const PART_KINDS=['participant','actor','boundary','control','entity','database','collections','queue'];
+const PART_KW_RE=new RegExp('^(\\s*(?:create\\s+)?)('+PART_KINDS.join('|')+')\\b','i');
 function setPartType(i,type){
   const p=model.parts[i];
-  if(p.created&&p.line!=null){const L=getL();L[p.line]=L[p.line].replace(/^(\s*create\s+)(participant|actor)\b/i,'$1'+type);rewrite(L,p.line);return}
-  const r=reorderParts(getL(),i,i);if(r){r.L[r.at]=r.L[r.at].replace(/^(\s*)(participant|actor)\b/i,'$1'+type);rewrite(r.L,r.at)}
+  if(p.created){
+    /* 🤖 AI: 途中生成の参加者は create 行と、(横位置の指定で追加された) 先頭宣言の行の両方を書き換える */
+    const L=getL(),cr=model.items.find(it=>it.k==='create'&&it.p===p);
+    const ns=[...new Set([p.line,cr?cr.line:null].filter(n=>n!=null&&PART_KW_RE.test(L[n])))];
+    if(ns.length){ns.forEach(n=>{L[n]=L[n].replace(PART_KW_RE,'$1'+type)});rewrite(L,p.line!=null?p.line:ns[0]);return}
+  }
+  const r=reorderParts(getL(),i,i);if(r&&!r.needConfirm){r.L[r.at]=r.L[r.at].replace(PART_KW_RE,'$1'+type);rewrite(r.L,r.at)}
 }
 function deletePart(i){
   const id=model.parts[i].id,L=getL(),kill=new Set();
@@ -2116,7 +2161,33 @@ function openColorPicker(n,x,y){
 
 /* ---------- context menu ---------- */
 const menu=document.createElement('div');menu.id='menu';document.body.appendChild(menu);
-function hideMenu(){menu.style.display='none'}
+/* 🤖 AI: menuCtx = 図の右クリックメニューを開いたときの対象 (位置・要素種別)。menuKeep = ピン留め (項目を選んでも閉じない、localStorage に保存) */
+let menuCtx=null,menuKeep=false,menuBusy=false,menuHold=0;
+try{menuKeep=localStorage.getItem('seqedit.menuPin')==='1'}catch(_){}
+function hideMenu(){menu.style.display='none';menuCtx=null}
+/* 🤖 AI: メニュー項目の実行。ピン留め中の図の右クリックメニューは閉じず、実行後の選択要素のメニューへ作り直す (状態表示を更新)。
+   インライン編集・カラーピッカー・確認ダイアログが開いた場合、対象が無くなった場合、非同期処理 (記法変換など) は従来どおり閉じる */
+function menuRun(f){
+  const ctx=menuCtx;
+  if(!ctx||!menuKeep){hideMenu();f&&f();return}
+  let res;menuBusy=true;
+  try{res=f&&f()}catch(err){menuBusy=false;hideMenu();throw err}
+  menuBusy=false;
+  if(res&&typeof res.then==='function'){hideMenu();return}
+  reopenMenu(ctx);
+}
+function reopenMenu(ctx){
+  if(editEl||colPopState||pumlPop.style.display==='grid'){hideMenu();return}
+  menuHold=performance.now()+200; /* 再描画で図が短くなりスクロール位置が動いても、その直後のスクロールイベントでは閉じない */
+  let g=null;
+  if(sel!=null){const c=[...view.querySelectorAll(`.el[data-line="${sel}"]`)].filter(e=>!e.dataset.lbl);g=c.find(e=>e.dataset.kind===ctx.kind)||c[0]||null}
+  else if(ctx.kind==='part'){const i=model.parts.findIndex(q=>q.id===ctx.pid);if(i>=0)g=view.querySelector(`.el[data-kind=part][data-pi="${i}"]`)}
+  else if(ctx.blank){showMenu(ctx.x,ctx.y,menuFor(null,ctx.p,ctx.pt),ctx);return}
+  if(!g){hideMenu();return}
+  const kind=g.dataset.kind;
+  showMenu(ctx.x,ctx.y,menuFor(g,ctx.p,ctx.pt),{...ctx,blank:false,kind,pid:kind==='part'?model.parts[+g.dataset.pi]?.id:null});
+}
+const PIN_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pb" d="M9 4h6v6l3 4H6l3-4z"/><path d="M8 4h8M12 14v6"/></svg>';
 function mbtn(b){
   const e=document.createElement('button');
   if(b.sw!=null){
@@ -2128,14 +2199,28 @@ function mbtn(b){
   else e.textContent=b.t;
   if(b.tip){e.title=b.tip;e.setAttribute('aria-label',b.tip)}
   if(b.on)e.classList.add('on');if(b.dis)e.disabled=true;
-  e.onclick=()=>{hideMenu();b.f&&b.f()};return e;
+  e.onclick=()=>menuRun(b.f);return e;
 }
-function showMenu(x,y,items){
-  menu.innerHTML='';
+function showMenu(x,y,items,ctx){
+  menu.innerHTML='';menuCtx=ctx||null;menu.classList.toggle('haspin',!!ctx);
   for(const it of items){
     if(it==='-'){menu.appendChild(document.createElement('hr'));continue}
+    if(it.sw2){ /* 🤖 AI: 向きのスイッチ行。ラベルのクリックはその向きへ、つまみ部分のクリックは切替 */
+      const w=it.sw2,d=document.createElement('div');d.className='row dirsw';
+      const s=document.createElement('span');s.textContent=it.h;d.appendChild(s);
+      const lab=(txt,isR)=>{const b=document.createElement('button');b.className='swl'+(isR===w.right?' cur':'');b.textContent=txt;b.disabled=!!w.dis;b.onclick=()=>{if(isR!==w.right)menuRun(w.f);else if(!(menuCtx&&menuKeep))hideMenu()};return b};
+      const t=document.createElement('button');t.className='swt';t.setAttribute('role','switch');t.setAttribute('aria-checked',String(!!w.right));
+      t.setAttribute('aria-label',`${it.h}: ${w.right?w.r:w.l}`);t.title=w.dis?'この矢印は切替できません':'クリックで切替';t.disabled=!!w.dis;t.appendChild(document.createElement('i'));
+      t.onclick=()=>menuRun(w.f);
+      d.append(lab(w.l,false),t,lab(w.r,true));menu.appendChild(d);continue}
     if(it.row){const d=document.createElement('div');d.className='row'+(it.cls?' '+it.cls:'');const s=document.createElement('span');s.textContent=it.h;d.appendChild(s);it.row.forEach(b=>d.appendChild(mbtn(b)));menu.appendChild(d);continue}
     menu.appendChild(mbtn(it));
+  }
+  if(ctx){ /* 🤖 AI: 図の右クリックメニューのみ、右上にピン留めボタン */
+    const pin=document.createElement('button');pin.className='pin';pin.innerHTML=PIN_SVG;
+    const upd=()=>{pin.setAttribute('aria-pressed',String(menuKeep));pin.title=menuKeep?'ピン留め中: 項目を選んでもメニューを閉じない (クリックで解除)':'ピン留め: 項目を選んでもメニューを閉じない';pin.setAttribute('aria-label',pin.title)};
+    pin.onclick=()=>{menuKeep=!menuKeep;try{localStorage.setItem('seqedit.menuPin',menuKeep?'1':'0')}catch(_){}upd()};
+    upd();menu.appendChild(pin);
   }
   menu.style.display='block';const r=menu.getBoundingClientRect();
   menu.style.left=Math.max(4,Math.min(x,innerWidth-r.width-4))+'px';menu.style.top=Math.max(4,Math.min(y,innerHeight-r.height-4))+'px';
@@ -2146,7 +2231,7 @@ document.addEventListener('pointerdown',e=>{
   if(colPopState&&!colPop.contains(e.target)){justClosedColPop=true;closeColPop(true);setTimeout(()=>{justClosedColPop=false},400)}
 },true);
 addEventListener('keydown',e=>{if(e.key==='Escape'){hideMenu();closeColPop(false)}});
-stage.addEventListener('scroll',()=>{hideMenu();syncSticky()});
+stage.addEventListener('scroll',()=>{if(performance.now()>menuHold)hideMenu();syncSticky()});
 function menuFor(g,p,pt){
   const L=getL(),n=g&&g.dataset.line!=null?+g.dataset.line:null,info=n!=null?model.byLine[n]:null;
   const kind=g?g.dataset.kind:null,k=info?info.k:null,pm=isPuml();
@@ -2162,9 +2247,9 @@ function menuFor(g,p,pt){
   const tail=n!=null?['-',{t:'複製',f:()=>{const [a,b]=rangeOf(n);const L2=getL();L2.splice(b+1,0,...L2.slice(a,b+1));rewrite(L2,b+1)}},{t:'削除',f:()=>{const [a,b]=rangeOf(n);const L2=getL();L2.splice(a,b-a+1);sel=null;rewrite(L2,null)}}]:[];
   if(kind==='pbox'){
     const cur=splitBoxLine(L[n]).color;
-    return [{t:'グループ名・色を編集',f:()=>startEdit(n)},
+    return [{t:'Group 名・色を編集',f:()=>startEdit(n)},
       {t:'🎨 カラーピッカーで色変更...',f:()=>openColorPicker(n,pt?pt.x:120,pt?pt.y:120)},
-      quickSw('pbox',cur),'-',{t:'Box を解除',f:()=>unwrapBox(n)}];
+      quickSw('pbox',cur),'-',{t:'Group を解除',f:()=>unwrapBox(n)}];
   }
   if(kind==='destroy'){
     return [{t:'削除',f:()=>deleteLine(n)}];
@@ -2172,10 +2257,14 @@ function menuFor(g,p,pt){
   if(kind==='part'){
     const i=+g.dataset.pi,P=model.parts[i];
     return [{t:'表示名を変更',f:()=>renamePart(i,'label')},{t:'ID を変更 ('+model.parts[i].id+')',f:()=>renamePart(i,'id')},
-      {h:'種別',row:[{t:'participant',on:P.type!=='actor',f:()=>setPartType(i,'participant')},{t:'actor',on:P.type==='actor',f:()=>setPartType(i,'actor')}]},
+      /* 🤖 AI: PlantUML は database / queue なども宣言できるため全種別を並べ、宣言キーワードを選択表示 (図は actor 以外すべて箱で描画) */
+      {h:'種別',row:(pm?PART_KINDS:['participant','actor']).map(kd=>({t:kd,on:(pm&&P.kw?P.kw:(P.type==='actor'?'actor':'participant'))===kd,f:()=>setPartType(i,kd)}))},
       {h:'並び',row:[{t:'← 左へ',dis:P.created||i===0,f:()=>{const r=reorderParts(getL(),i,i-1);if(r)rewrite(r.L,r.at)}},{t:'右へ →',dis:P.created||i===model.parts.length-1,f:()=>{const r=reorderParts(getL(),i,i+1);if(r)rewrite(r.L,r.at)}}]},
-      {t:'参加者を追加',f:addParticipant},
-      ...(P.box==null&&!P.created?[{t:'グループ (box) を作成',f:()=>createBoxFor(i)}]:[]),
+      /* 🤖 AI: 利用者向けの呼び名は「Group」(記法上は box)。参加者を Group にまとめる項目は常に表示し、作れない場合は理由付きで無効表示。
+         途中生成 (create) の参加者は box に入れられない (Mermaid の box は participant / actor の宣言のみ)。「参加者を追加」は空き領域のメニューから */
+      P.created?{t:'Group を作成（途中生成は不可）',dis:true,tip:'途中生成 (create) の参加者は Group に入れられません'}
+        :P.box!=null?{t:'Group を作成（所属済み）',dis:true,tip:'すでに Group に所属しています (Group の左右端のドラッグで範囲変更、Group 名の右クリックで編集・解除)'}
+        :{t:'Group を作成',f:()=>createBoxFor(i)},
       {t:'末尾で破棄 (destroy) を追加',dis:P.destroyed,f:()=>insertEnd('destroy '+P.id,false)},
       '-',{t:'削除（関連する矢印も削除、Note の対象から除外）',f:()=>deletePart(i)}];
   }
@@ -2191,7 +2280,11 @@ function menuFor(g,p,pt){
     return [{t:'文言を編集',f:()=>startEdit(n)},
       {h:'矢印',cls:'arr',row:arrs.map(a=>({html:arrowIcon(a,self,dir),tip:arrowTip(a,self,pm),on:o.a===a,f:so(o=>o.a=a)}))},
       {h:'活性化',row:[{t:'なし',on:!o.act,f:so(o=>o.act='')},{t:(pm?'++':'+')+' 宛先ON',on:o.act==='+',f:so(o=>o.act='+')},{t:(pm?'--':'-')+' 送信元OFF',on:o.act==='-',f:so(o=>o.act='-')}]},
-      {t:o.f===o.t?'⇄ 折返し左右を反転':'⇄ 方向を反転',f:so(o=>{if(o.f===o.t&&REV_PAIR[o.a])o.a=REV_PAIR[o.a];else{const t=o.f;o.f=o.t;o.t=t}})},
+      /* 🤖 AI: 向きはスイッチで表示・切替 (つまみが右 = 矢印が右向き「順方向」/ 右折返し、左 = 左向き「逆方向」/ 左折返し)。
+         切替の動作は従来の「方向を反転」(送信元と宛先の入替) / 「折返し左右を反転」(REV_PAIR) と同じ */
+      (()=>{const st=arrowStyle(o.a),right=self?!st.rev:(st.rev?-1:1)*dir>0;
+        return {h:self?'折返し':'方向',sw2:{l:self?'左折返し':'← 逆方向',r:self?'右折返し':'順方向 →',right,dis:self&&!REV_PAIR[o.a],
+          f:so(o=>{if(o.f===o.t&&REV_PAIR[o.a])o.a=REV_PAIR[o.a];else{const t=o.f;o.f=o.t;o.t=t}})}}})(),
       wrapRow(n),
       {t:'下に Note を追加',f:()=>insertAfter(n,noteCmd,true)},
       {t:'下にメッセージを追加',f:()=>insertAfter(n,msgCmd,true)},
@@ -2215,7 +2308,13 @@ function menuFor(g,p,pt){
     ]:[{t:'条件を編集',f:()=>startEdit(n)}];
     return [...head,
       {h:'種別',row:BLOCKS.map(b=>({t:b,on:type===b,f:set(L2=>{
-        if(!['alt','par','critical'].includes(b)){
+        if(['alt','par','critical'].includes(b)){
+          /* 🤖 AI: 区切りの語を変更先の種別に合わせる (Mermaid: alt=else / par=and / critical=option。PlantUML はすべて else) */
+          const kw=pm?'else':b==='par'?'and':b==='critical'?'option':'else',e2=blockEnd(L2,n);let d=0;
+          for(let i=n+1;i<e2;i++){
+            const t=L2[i].trim();if(BSTART.test(t))d++;else if(/^end$/i.test(t))d--;else if(d===0&&/^(else|and|option)\b/i.test(t))L2[i]=L2[i].replace(/^(\s*)(else|and|option)\b/i,'$1'+kw);
+          }
+        }else{
           const e2=blockEnd(L2,n);let d=0;const seps=[];
           for(let i=n+1;i<e2;i++){
             const t=L2[i].trim();if(BSTART.test(t))d++;else if(/^end$/i.test(t))d--;else if(d===0&&/^(else|and|option)\b/i.test(t))seps.push(i);
@@ -2255,9 +2354,10 @@ view.addEventListener('contextmenu',e=>{
   e.preventDefault();if(!model||!geo)return;
   const g=e.target.closest('.el');
   if(g&&g.dataset.line!=null)select(+g.dataset.line,false);else{sel=null;applySel()}
-  showMenu(e.clientX,e.clientY,menuFor(g,svgPt(e),{x:e.clientX,y:e.clientY}));
+  const p=svgPt(e),pt={x:e.clientX,y:e.clientY},kind=g?g.dataset.kind:null;
+  showMenu(e.clientX,e.clientY,menuFor(g,p,pt),{x:e.clientX,y:e.clientY,p,pt,blank:!g,kind,pid:kind==='part'?model.parts[+g.dataset.pi]?.id:null});
 });
-stage.addEventListener('contextmenu',e=>{if(!VIEW_MODE&&(e.target===stage||e.target===view)){e.preventDefault();if(model)showMenu(e.clientX,e.clientY,menuFor(null,null,{x:e.clientX,y:e.clientY}))}});
+stage.addEventListener('contextmenu',e=>{if(!VIEW_MODE&&(e.target===stage||e.target===view)){e.preventDefault();if(model){const pt={x:e.clientX,y:e.clientY};showMenu(e.clientX,e.clientY,menuFor(null,null,pt),{x:e.clientX,y:e.clientY,p:null,pt,blank:true,kind:null,pid:null})}}});
 
 /* ---------- source interaction ---------- */
 const MD_BLK_RE=/^([ \t]*)(`{3,}|~{3,})[ \t]*(mermaid|plantuml|puml)\b[^\n]*\n([\s\S]*?)^\1\2[ \t]*\r?$/gm;
@@ -2463,6 +2563,7 @@ function refreshBlocks(){fillBlocks(doc.md?splitDoc(ta.value,doc.idx):null)}
 function switchBlock(k){
   if(!doc.md)return;stopEdit(true);
   doc.idx=k;sel=null;update();refreshBlocks();
+  {const s0=docSnaps.find(x=>x.val===ta.value);if(s0)s0.doc.idx=k} /* 🤖 AI: この文面へ取り消しで戻ったとき、選んでいたブロックのままにする */
   if(curBlk){ta.scrollTop=Math.max(0,PAD+curBlk.start*LH-20);syncHl();syncErrs()}
 }
 $('#sBlk').onchange=e=>{switchBlock(+e.target.value);e.target.blur()};
@@ -3108,6 +3209,7 @@ function save(){
   },300);
 }
 function update(){
+  if(menuCtx&&!menuBusy)hideMenu(); /* 🤖 AI: メニュー以外の操作で図が変わったら、古い内容の右クリックメニューを閉じる */
   const blk=computeBlk();
   model=parse(blk?blk.L.join('\n'):doc.md?'':ta.value,blk?blk.lang:doc.md?doc.lang:null); /* 🤖 AI: 図ブロックの無い Markdown は空の図 */
   if(pendingSel!==null){sel=pendingSel;pendingSel=null}
