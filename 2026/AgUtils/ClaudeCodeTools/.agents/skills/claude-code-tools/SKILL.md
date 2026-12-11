@@ -113,3 +113,9 @@ node AgUtils/ClaudeCodeTools/usage_hook.js
 - **mise の実行場所**: `start-claude-usage` は `ClaudeCodeTools/mise.toml` にある（開くのは `~/.claude/usage/claude-panel.html`）。配置したフォルダごとに `mise trust` が必要。`AgyTools` 側のタスク（`start-agy-usage`）と混同しない。`mise -C <dir>` の相対パスは実行中のフォルダ基準で解決されるため、絶対パスを推奨。
 - **Stop フック設定**: `usage_sample.js` を直接 Stop フックに登録しないこと（`claude -p` が Stop を再帰呼出しするため、必ず `usage_hook.js` を経由する）。
 
+
+## 🤖 7d グラフのモデル別週次枠（2026-12-10）
+- `/usage` の `Current week (Fable)` は `usage_samples.jsonl` に `weekAltPct` / `weekAltLabel` / `weekAltResets` として記録済み。`claude-panel.html` の 7d グラフに紫の線（`--s7`）で重ねて表示する。
+- 表示切替: 7d グラフ下の凡例のチップをクリック（使用量グラフの凡例と同じ `cl-toggle`。`localStorage` の `usageShowAlt`、既定は表示）。リセットボタンで既定に戻る。
+- 採取できず前の値を引き継いだ記録（`weekAltResets` が記録時刻より前）は描かない。例: 12/08〜12/10 の記録は `76|Fable|Nov 23, 7am` のまま引き継がれていた。
+- 公式ヘルプの記述: Max は "a weekly usage limit that applies across all models, and a separate weekly limit for Fable"（support.claude.com/en/articles/11049741）。Fable は "draw from your plan's regular weekly usage limits"（同 15424964）。引用は WebFetch 経由で原文との完全一致は未検証。

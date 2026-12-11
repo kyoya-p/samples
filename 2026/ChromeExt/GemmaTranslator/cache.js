@@ -8,8 +8,8 @@
   const SETTINGS_KEY = "gt.settings";
   // api: 翻訳サーバー(llama.cpp の OpenAI 互換 API)/ model: 要求に載せるモデル名(空ならサーバー既定)/ timeoutSec: 1 回の要求の待ち時間
   // maxItems・maxChars: ページ翻訳で 1 回にまとめて訳す件数・文字数 / cacheMax: キャッシュ保存上限(件)/ cacheMaxLen: 保存する原文の最大文字数
-  // jaScale: 訳文の日本語の字の大きさ(%、100 で無調整。和文は同じ文字サイズの英大文字より約 1.1〜1.3 倍高いため既定 88)/ jaFont: そのときの日本語フォント(既定 Meiryo。空なら 游ゴシック → メイリオ → Noto Sans JP)
-  const DEFAULTS = { api: "http://b5401004l.win.sharp.co.jp:8080", model: "", timeoutSec: 180, maxItems: 20, maxChars: 1000, cacheMax: 60000, cacheMaxLen: 20000, debug: false, cacheOnly: false, jaScale: 88, jaFont: "Meiryo" };
+  // jaScale: 訳文の日本語の字の大きさ(%、100 で無調整。和文は同じ文字サイズの英大文字より約 1.1〜1.3 倍高いため縮小も可)/ jaFont: そのときの日本語フォント(既定 Meiryo。空なら 游ゴシック → メイリオ → Noto Sans JP)/ jaLineHeight: 日本語訳の行の高さ(倍率、0 で無調整)
+  const DEFAULTS = { api: "http://b5401004l.win.sharp.co.jp:8080", model: "", timeoutSec: 180, maxItems: 20, maxChars: 1000, cacheMax: 60000, cacheMaxLen: 20000, debug: false, cacheOnly: false, jaScale: 100, jaFont: "Meiryo", jaLineHeight: 0 };
   const MINIMUMS = { timeoutSec: 5, maxItems: 1, maxChars: 100, cacheMax: 10, cacheMaxLen: 1, jaScale: 50 };
 
   function normApi(v) {
@@ -29,6 +29,8 @@
     }
     r.jaScale = Math.min(100, r.jaScale);
     r.jaFont = typeof o.jaFont === "string" ? o.jaFont.trim() : DEFAULTS.jaFont; // 未設定なら既定(Meiryo)、空文字は自動選択
+    const lh = Number(o.jaLineHeight);
+    r.jaLineHeight = Number.isFinite(lh) && lh >= 0 ? Math.min(4, Math.round(lh * 100) / 100) : DEFAULTS.jaLineHeight;
     return r;
   }
   async function set(patch) {

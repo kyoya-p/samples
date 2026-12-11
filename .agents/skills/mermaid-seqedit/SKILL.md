@@ -13,8 +13,8 @@ update: 2026-12-10
 
 - エディタ本体: `seqedit/seqedit.html`（`2026/mdedit/` からの相対パス）
 - 9レンダラ比較表: `seqedit/seq_renderers_comparison.html`（`2026/mdedit/` からの相対パス）
-- 🤖 説明書: `seqedit/Readme.md`（見出し「概要」「基本デザイン」「詳細仕様」はユーザー作成、本文は 2026-12-11 に AI が記載。仕様を変えたら合わせて更新する）
-- 🤖 スタイル案: `seqedit/seqedit_a.html`（A: Aurora）、`seqedit/seqedit_b.html`（B: Kraft）。項目 27 を参照
+- 🤖 仕様メモ: `seqedit/Readme.md`（ユーザーが書く文書。見出し「概要」「基本デザイン」「詳細仕様」。2026-12-11 時点の基本デザインは「背景色は白」「マウスカーソルは操作可能な場合はかならず内容に応じて変更」の 2 項目。実装とスタイル案はこの内容に合わせる。AI が本文を書き込んだ直後にユーザー側の内容で置き換わった経緯があるため、指示なしに上書き・追記しない）
+- 🤖 スタイル案: `seqedit/seqedit_a.html`（A: Aurora）、`seqedit/seqedit_b.html`（B: Ink）。項目 27 を参照
 - 🤖 アプリ起動・タスク定義: `seqedit/launch-app.mjs`, `seqedit/mise.toml`
 - 🤖 スナップショット: `seqedit.261210.html`（`2026-12-10` 時点の `seqedit.html` スナップショット。現行との差分は上辺ドラッグ往復時の空行残存修正 (`moveRange`)・プレビューのブロック枠アニメ抑止 (`dragPreview`、後に移動基準変更へ一般化)・`#bView` 追加・中身が空になる上辺ドラッグの拒否・矢印メニューのアイコン化・カーソルをドラッグの向きに合わせる変更 (上下 / 左右)・プレビューの移動基準変更 (動かしていない辺を固定)・向きスイッチ・右クリックメニューのピン留め・Mermaid メッセージ行の空白維持・メニュー上の呼び名 Group と参加者メニューの整理・選択系 GUI の不具合 5 件の修正・`<-` / `<--` の矢じり無し化・PlantUML の種別ごとの絵の 14 点、単体 HTML 保存・アクター 0 件ブロック描画・ブロック上辺/内部ドラッグ・削除メニュー分割・view モード対応込み）、`seqedit.261202.html`（CRLF。7621587 (2026-12-09) 直前の版。現行とは footer 廃止・描画順・title 複数行化の差分あり、2026-12-09 確認）、`seqedit.261127.html`（PlantUML 対応前の旧版）
 
@@ -195,11 +195,14 @@ update: 2026-12-10
 27. **スタイル案 (`seqedit_a.html` / `seqedit_b.html`)** <!-- 🤖 2026-12-11 作成・検証。ユーザー指示「いかしたGUIスタイルで２案作成。seqedit_a.html, seqedit_b.html」「Web動作検証し問題点はあらかじめ指摘」 -->
     - 作り: `seqedit.html` の写しの `</head>` 直前に `<style id="skin" data-skin="A|B">` を足しただけ (2 行目に生成元の注記、`<title>` に案の名前)。スクリプトと機能は本体と同一。生成スクリプトは `scratchpad/skins/build.cjs` (`node build.cjs <seqedit.html> <出力先>`)。本体を変更したら再生成が必要。
     - 案 A「Aurora」: 寒色 (藍〜水色) のグラデーション、丸いボタン、浮いたガラス板風のメニュー、参加者の箱は角丸 + 影、ライフラインは点線。
-    - 案 B「Kraft」: 暖色の紙とインク、角の立った直線的な部品、段差の影、メニューはインクの枠、Note は付箋風。
+    - 案 B「Ink」: 白地に墨色の罫線と朱色のアクセント、角の立った直線的な部品、段差の影、メニューは墨色の枠、Note は付箋風。当初は生成り色の地 (名前は Kraft) だったが、Readme の「背景色は白」に合わせてライトの地色 (`--panel`) を白に変更。
+    - Readme の「背景色は白」との関係: ライトでは本体・A・B とも図の欄・ソース欄・ヘッダーが白。OS がダーク設定のときは `prefers-color-scheme` により本体・A・B とも暗い配色になる (2026-12-11 時点、ユーザーへ確認中)。
     - 図の色は CSS のトークン (`--ink` `--panel` `--line-2` `--muted` `--accent` `--note` `--box` `--bar` `--tab`) を `cv()` で読んで決まるため、スタイル案はトークンの上書きで図の配色も変わる。図の文字のフォントは定数 `FONT` (幅の計測と共有) のため変えていない。
     - 図の文字の縁取りは `--panel` の色で描くため、図の欄の背景は `--panel` の単色 (不透明) のままにする。
     - SVG 内の `<style>` は本文側にあり後勝ちになる。図の部品を上書きするセレクタは `#view` / `#dragPv` / `#stickyBody` を前置する。選択時の強調 (`.sel …` の stroke / stroke-width / fill) と競合する性質は上書きしない (上書きしているのは `rx` / `filter` / `stroke-dasharray` のみ)。
     - 作成時に見つけて対処した点: (1) 等幅フォントに Cascadia Code を使うとソース欄の `->` `-->` `->>` が合字で矢印の字形になる → Cascadia Mono を使い、さらに `font-variant-ligatures:none` を指定。(2) 選択表示をグラデーションにすると水色側で白文字のコントラストが不足 → 濃い色のグラデーションに変更 (全色で 4.5 以上)。(3) `color-mix()` の計算値は `color(srgb r g b / a)` 形式になるため、検査スクリプトの色の解析を対応。(4) ヘッダーが 2 段に折り返す → 図の選択欄 `#sBlk` に `max-width:250px` (一覧を開けば全文が見える)。
+    - Readme の「マウスカーソルは操作可能な場合はかならず内容に応じて変更」の検査 (`scratchpad/skins/cursoraudit.cjs`): 編集画面・各メニュー・カラーピッカー・インライン編集・確認ダイアログ・view モードで操作できる部品 360 個のカーソルを確認。本体に既定カーソルのままの箇所が 2 点あり修正 (autonumber のチェックボックス本体 → `input[type=checkbox]{cursor:pointer}`、カラーピッカーの数値ラベル → `#colPop .cp-num{cursor:pointer}`)。修正後は本体・A・B とも 0 件。
+    - 検証時の注意: Playwright (Edge headless) を 3〜4 本同時に走らせると、操作回数の多い全域走査 (`t6`) が「Target crashed」で中断することがある。単独では A・B とも全 PASS。同時実行は 2 本までにする。
     - 検証 (`scratchpad/skins/skincheck.cjs`、本体 / A / B × ライト / ダーク): 文字と背景のコントラスト、メニューの幅と収まり、ヘッダーの横あふれ、カラーピッカーと確認ダイアログの収まり、view モードのボタン、再描画の所要時間、単体 HTML 保存にスタイルが含まれること。A・B は全項目 OK。本体は参加者の枠線 (`--line-2`) と背景のコントラストが 3 未満 (ライト 2.54 / ダーク 2.88、文字以外の部品の目安 3)。
 
 ## シーケンス図レンダラ比較 (`seq_renderers_comparison.html`)
@@ -224,7 +227,7 @@ update: 2026-12-10
 - `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。
 
 ## 動作検証 <!-- 🤖 AI 追記: 2026-12-10 -->
-- Edge headless + Playwright (playwright-core 1.64.1、`file://` 直接、`TEMP`/`TMP` を Temp 外へ変更) で 182 項目 PASS・pageerror なし (ほかに選択系 GUI の一括検査 65 項目 OK)。
+- Edge headless + Playwright (playwright-core 1.64.1、`file://` 直接、`TEMP`/`TMP` を Temp 外へ変更) で 196 項目 PASS・pageerror なし (ほかに選択系 GUI の一括検査 65 項目 OK)。2026-12-11 の最終版では、本体・スタイル案 A・B のそれぞれで同じ 196 項目 + 65 項目を実行し全 OK (実行は `scratchpad/skins/runreg.sh <base|a|b> <quick|drag|audit>`)。
 - 検証済み: view / edit モード、`#sBlk` 切替、`#zv` 循環、上部アクター固定、Delete / Ctrl+X / Ctrl+Z、Mermaid→PlantUML 同意モーダル、Demo、ブロック上辺・内部ドラッグ、削除メニュー分割、アクター 0 件描画、単体 HTML 保存 (`dl()` 経路) と出力 HTML の再表示・再エクスポート、メッセージ移動・Ctrl+ドラッグ複製・`#dragPv`、box 作成・端ドラッグ、ダーク / ライト配色と実行中切替、上辺ドラッグ中プレビューの下辺固定、`#bView` / `#bEdit` 往復、矢印メニューのアイコンと実描画の一致 (通常 2 方向・自己呼び出し・PlantUML、全矢印種)、カーソルとドラッグ動作の一致 (全域走査・ドラッグ中・view モード)、box 左右端ドラッグ時に反対側の辺が不自然に動かないこと、向きスイッチ (通常 / 逆向き記法 / 自己呼び出し / PlantUML)、右クリックメニューのピン留め (各種メニュー・閉じる条件・設定の保存)、Mermaid メッセージ行の空白 (既存行は維持・新規行は空白なし)、Group 表記と参加者メニュー (通常 / 所属済み / 途中生成 / PlantUML)、`.md` / 図なし `.md` / `.puml` のドロップ読込。
 - 未検証: `showSaveFilePicker` 経由の保存、`EyeDropper`。
 - テスト作成時の注意: 線の端を狙うときは `boundingBox()` (stroke 幅ぶん左右にも広がる) でなく `x1`/`x2` を `getScreenCTM()` で画面座標へ変換して使う。

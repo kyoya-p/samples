@@ -245,7 +245,7 @@ for (let i = prevLines.length - 1; i >= 0; i--) {
 let out = '';
 let agyErr = '';
 try {
-  out = execSync('agy -p "/usage"', { encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, AGY_USAGE_SAMPLING: '1' } });
+  out = execSync('agy -p "/usage"', { encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, AGY_USAGE_SAMPLING: '1' } });
 } catch (e) {
   agyErr = e.message + (e.stderr ? ' | ' + String(e.stderr).trim() : '');
   console.error('agy /usage error:', agyErr);

@@ -9,6 +9,7 @@ class WebmCutter {
     this.head = null; this.headParts = []; this.videoTrack = 1; this.ctc = 0;
     this.items = [];       // 書き出し先が無い間のブロック { bytes, video, key, t, ctc }
     this.keepMs = Infinity; // 書き出し先が無い間に残す長さ (待機中の先読み)。Infinity = すべて残す
+    this.overlapMs = 0;   // 分割時に前ファイルの末尾から新ファイルの先頭へ重複させる長さ (0 = 重複なし)
     this.sink = null;      // 書き出し先 (Uint8Array を受け取る関数)
     this.next = null;      // 次の映像キーフレームから切り替える書き出し先 { sink, resolve }
     this.offset = 0; this.emittedCtc = null;
@@ -85,9 +86,21 @@ class WebmCutter {
   onBlock(it) {
     if (this.next && it.video && it.key) { // 分割・書き出し開始: このキーフレームから新しい書き出し先へ
       const n = this.next; this.next = null;
-      const old = this.sink; this.sink = n.sink; this.begin(it.ctc); n.resolve(old);
+      const old = this.sink; this.sink = n.sink;
+      const k = old && this.overlapMs > 0 ? this.items.findIndex((x) => x.video && x.key) : -1;
+      if (k >= 0) { // オーバーラップ: 直近 overlapMs 分 (先頭の映像キーフレームから) を新ファイルの先頭へ複製
+        this.begin(this.items[k].ctc);
+        for (let i = k; i < this.items.length; i++) this.sink(this.emit(this.items[i]));
+      } else {
+        this.begin(it.ctc);
+      }
+      n.resolve(old);
     }
-    if (this.sink) { this.sink(this.emit(it)); return; }
+    if (this.sink) {
+      this.sink(this.emit(it));
+      if (this.overlapMs > 0) { this.items.push(it); this.trim(this.overlapMs); }
+      return;
+    }
     this.items.push(it);
     if (this.keepMs !== Infinity) this.trim(this.keepMs);
   }
@@ -116,7 +129,9 @@ class WebmCutter {
   open(sink) {
     const k = this.items.findIndex((x) => x.video && x.key);
     if (k < 0 || !this.head) { this.items = []; return this.cut(sink); }
-    const items = this.items.slice(k); this.items = [];
+    const items = this.items.slice(k);
+    if (this.overlapMs > 0) { this.items = items; this.trim(this.overlapMs); }
+    else this.items = [];
     this.sink = sink; this.begin(items[0].ctc);
     for (const it of items) sink(this.emit(it));
     return Promise.resolve(null);

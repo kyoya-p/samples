@@ -91,6 +91,14 @@ let D = {}; // データは埋め込まない。usage_data.js を読み込んで
 const k = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 const pad = n => String(n).padStart(2, '0');
 const fmtT = ms => { const d = new Date(ms); return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const fmtRem = (t, now) => {
+  const mins = Math.max(0, Math.round((t - now) / 60000));
+  if (mins < 60) return mins + 'm';
+  const hrs = Math.floor(mins / 60), m = mins % 60;
+  if (hrs < 24) return hrs + 'h' + m + 'm';
+  const d = Math.floor(hrs / 24), h = hrs % 24;
+  return d + 'd' + h + 'h';
+};
 
 const localTicks = (t0, t1, stepMin) => {
   const out = [];
@@ -129,6 +137,9 @@ const localTicks = (t0, t1, stepMin) => {
 
 let showProj = false;
 try { showProj = localStorage.getItem('usageShowProj') === '1'; } catch (e) {}
+// 🤖 AI追加: モデル別の週次枠 (例: Fable) を 7d グラフに重ねて表示するか。既定は表示、凡例のチェックで切替
+let showAlt = true;
+try { showAlt = localStorage.getItem('usageShowAlt') !== '0'; } catch (e) {}
 
 function usageChart() {
   const S = D.samples || [], DAYS = D.byDay || [];
@@ -138,7 +149,7 @@ function usageChart() {
   const lastDay = DAYS.length ? Date.parse(DAYS[DAYS.length - 1].key + 'T00:00:00Z') + dayMs : Date.now();
   const sampleTs = S.map(s => new Date(s.ts).getTime());
   const PROJ = D.proj || {};
-  const resets = [PROJ.session?.reset, PROJ.week?.reset].filter(Boolean);
+  const resets = [PROJ.session?.reset, PROJ.week?.reset, PROJ.weekAlt?.reset].filter(Boolean);
   const full = { t0: Math.min(firstDay, ...sampleTs), t1: Math.max(lastDay, ...sampleTs, Date.now(), ...resets) };
 
   const draw = c => {
@@ -152,15 +163,13 @@ function usageChart() {
     };
 
     const stepPts = sg => sg.flatMap((q, i) => i ? [q.split(',')[0] + ',' + sg[i - 1].split(',')[1], q] : [q]);
-    const pulse = (key, col, p) => {
-      const n = S.length - 1;
-      // 🤖 AI変更: 点滅マーク。最新サンプルから15分以内は大サイズ、15〜30分は従来サイズ、30分超は非表示
-      if (n < 0 || now - sampleTs[n] > 1800000) return '';
-      const big = now - sampleTs[n] <= 900000;
-      const pt = (now > sampleTs[n] && (!p?.reset || now < p.reset)) ? now : sampleTs[n];
+    const pulseAt = (t, v, col, p) => {
+      if (typeof v !== 'number' || now - t > 1800000) return '';
+      const pt = (now > t && (!p?.reset || now < p.reset)) ? now : t;
       if (pt < t0 || pt > t1) return '';
-      return '<circle cx="' + x(pt).toFixed(1) + '" cy="' + yPct(S[n][key]).toFixed(1) + '" r="' + (big ? 6 : 4) + '" fill="none" stroke="' + col + '" stroke-width="' + (big ? 3 : 2) + '"><animate attributeName="r" values="' + (big ? '5;13;5' : '3;8;3') + '" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>';
+      return '<circle cx="' + x(pt).toFixed(1) + '" cy="' + yPct(v).toFixed(1) + '" r="6" fill="none" stroke="' + col + '" stroke-width="3"><animate attributeName="r" values="5;13;5" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>';
     };
+    const pulse = (key, col, p) => S.length ? pulseAt(sampleTs[S.length - 1], S[S.length - 1][key], col, p) : '';
 
     const pendingLine = (key, col, p) => {
       if (!S.length) return '';
@@ -179,6 +188,15 @@ function usageChart() {
     const line = (key, col, p) => segs(key, p).map(pts => '<polyline fill="none" stroke="' + col + '" stroke-width="2" points="' + stepPts(pts).join(' ') + '"/>').join('') +
       pendingLine(key, col, p) +
       (key === 'weekPct' ? '' : S.map((s, i) => '<circle cx="' + x(sampleTs[i]).toFixed(1) + '" cy="' + yPct(s[key]).toFixed(1) + '" r="1.5" fill="' + col + '"><title>' + new Date(s.ts).toLocaleString('ja-JP') + ' 残量 ' + (100 - s[key]) + '%</title></circle>').join('')) + pulse(key, col, p);
+
+    // 🤖 AI追加: モデル別の週次枠 (weekAltPct)。現在のラベルと同じ記録だけを階段状の線で描く
+    const altLine = () => {
+      if (c.nm !== '1w' || !showAlt || !ALT.length) return '';
+      const sg = ALT.reduce((a, q, i) => { if (!i || q.v < ALT[i - 1].v || (q.r && ALT[i - 1].r && Math.abs(q.r - ALT[i - 1].r) > 15 * 60000)) a.push([]); a[a.length - 1].push(x(q.t).toFixed(1) + ',' + yPct(q.v).toFixed(1)); return a; }, []);
+      const lq = ALT[ALT.length - 1], ar = PROJ.weekAlt?.reset;
+      const pend = now > lq.t && (!ar || now < ar) ? '<line x1="' + x(lq.t).toFixed(1) + '" y1="' + yPct(lq.v).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y2="' + yPct(lq.v).toFixed(1) + '" stroke="' + ALT_COL + '" stroke-opacity="0.3" stroke-width="2"><title>未測定区間（最新値保持）</title></line>' : '';
+      return sg.map(pts => '<polyline fill="none" stroke="' + ALT_COL + '" stroke-width="2" points="' + stepPts(pts).join(' ') + '"><title>' + ALT_LABEL + ' 週次枠</title></polyline>').join('') + pend + pulseAt(lq.t, lq.v, ALT_COL, PROJ.weekAlt);
+    };
 
     const grid = [0, 25, 50, 75, 100].map(v => '<line x1="' + PL + '" x2="' + (W - PR) + '" y1="' + yPct(v) + '" y2="' + yPct(v) + '" stroke="var(--line)"/><text x="' + (PL - 5) + '" y="' + (yPct(v) + 5) + '" font-size="15" text-anchor="end" fill="var(--mut)">' + (100 - v) + '%</text>').join('');
 
@@ -200,11 +218,13 @@ function usageChart() {
     // 週次グラフは表示期間が3d(72h)以下なら1時間前基準、それより長ければ1日前基準
     const shortView = c.nm === '1w' && (t1 - t0) <= 72 * 3600000;
     const recentBaseLabel = c.nm === '1w' && !shortView ? '1日前基準' : '1時間前基準';
+    const baseSuffix = c.nm === '1w' ? '/7d' : '/5h';
+    const recentSuffix = c.nm === '1w' && !shortView ? '/1d' : '/1h';
     // 🤖 週次・表示期間3d以下: 現在時刻の1時間前(now-1h)の値（前後サンプルの線形補間、枠開始=0%）を起点に、最新値までのペースで外挿する
     const at1h = (p, key) => {
       const tb = now - 3600000;
       if (!p || !(p.ts > tb)) return null;
-      const pts = S.map((sm, i) => ({ t: sampleTs[i], v: sm[key] })).filter(q => q.v !== null && q.v !== undefined && q.t >= p.start && q.t <= p.ts);
+      const pts = S.map((sm, i) => ({ t: sampleTs[i], v: sm[key], l: sm.weekAltLabel })).filter(q => q.v !== null && q.v !== undefined && (key !== 'weekAltPct' || q.l === ALT_LABEL) && q.t >= p.start && q.t <= p.ts);
       let a = { t: p.start, v: 0 }, b = null;
       for (const q of pts) { if (q.t <= tb) a = q; else { b = q; break; } }
       if (!b) return null;
@@ -212,30 +232,94 @@ function usageChart() {
       const rr = (p.pct - v0) / (p.ts - tb);
       return { ts0: tb, pct0: Math.round(v0 * 10) / 10, t100: rr > 0 ? Math.round(p.ts + (100 - p.pct) / rr) : null };
     };
-    const recentOf = p => p && (shortView ? at1h(p, c.key) : p.h1);
-    const projLine = (p, col) => !showProj || !p || !p.t100 ? '' : '<line x1="' + x(p.start).toFixed(1) + '" y1="' + yPct(0).toFixed(1) + '" x2="' + x(p.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="5 4"><title>残量0%到達予測・枠開始基準（推定） ' + fmtT(p.t100) + (p.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
-    const projLine1h = (p, col) => !showProj || !p || !recentOf(p) || !recentOf(p).t100 ? '' : '<line x1="' + x(recentOf(p).ts0).toFixed(1) + '" y1="' + yPct(recentOf(p).pct0).toFixed(1) + '" x2="' + x(recentOf(p).t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(recentOf(p).t100) + '（基準 ' + fmtT(recentOf(p).ts0) + ' ' + recentOf(p).pct0 + '%）' + (recentOf(p).t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
+    const recentOf = (p, key = c.key) => p && (shortView ? at1h(p, key) : p.h1);
+    const projLine = (p, col, nm = '') => !showProj || !p || !p.t100 ? '' : '<line x1="' + x(p.start).toFixed(1) + '" y1="' + yPct(0).toFixed(1) + '" x2="' + x(p.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="5 4"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測・枠開始基準（推定） ' + fmtT(p.t100) + (p.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
+    const projLine1h = (p, col, key = c.key, nm = '') => {
+      const r = recentOf(p, key);
+      return !showProj || !p || !r || !r.t100 ? '' : '<line x1="' + x(r.ts0).toFixed(1) + '" y1="' + yPct(r.pct0).toFixed(1) + '" x2="' + x(r.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(r.t100) + '（基準 ' + fmtT(r.ts0) + ' ' + r.pct0 + '%）' + (r.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
+    };
     const resetLine = (p, col, label) => (p && p.reset && p.reset <= t1) ? '<line x1="' + x(p.reset).toFixed(1) + '" x2="' + x(p.reset).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + col + '" stroke-width="1"><title>' + label + ' ' + fmtT(p.reset) + '</title></line><text x="' + (x(p.reset) + (x(p.reset) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT + 12) + '" font-size="15" text-anchor="' + (x(p.reset) > W / 2 ? 'end' : 'start') + '" fill="' + col + '">' + label + ' ' + fmtT(p.reset) + '</text>' : '';
     // 🤖 AI変更: 現在ラベルをグラフ最上部(PT直上)へ移動
     const nowLine = '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (x(now) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT - 1) + '" font-size="15" text-anchor="' + (x(now) > W / 2 ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
     const clip = '<clipPath id="plotArea"><rect x="' + PL + '" y="0" width="' + (W - PL - PR) + '" height="' + H + '"/></clipPath>';
 
-    const hit100 = (p, col) => !showProj || !p ? '' : [[p.t100, '枠開始基準', 0], [recentOf(p) && recentOf(p).t100, recentBaseLabel, 1]].map(([t, nm, i]) => {
-      if (!t || t > t1) return '';
-      const cx = x(t), cy = yPct(100), r = 5;
-      // 🤖 AI変更: ラベルを×直上のプロット上部へ移動し点線で結ぶ（AgyTools と同期）
-      const ty = yPct(0) + 28 + i * 20;
-      const guide = '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + (ty + 3).toFixed(1) + '" y2="' + (cy - r - 2).toFixed(1) + '" stroke="' + col + '" stroke-width="1" stroke-opacity="0.5" stroke-dasharray="2 3"/>';
-      return guide + '<path d="M' + (cx - r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx + r).toFixed(1) + ' ' + (cy + r).toFixed(1) + 'M' + (cx + r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx - r).toFixed(1) + ' ' + (cy + r).toFixed(1) + '" stroke="' + col + '" stroke-width="2.5" fill="none"><title>残量0%到達予測・' + nm + '（推定） ' + fmtT(t) + '</title></path>' +
-        '<text x="' + (cx + (cx > W / 2 ? -7 : 7)).toFixed(1) + '" y="' + ty.toFixed(1) + '" font-size="15" font-weight="600" text-anchor="' + (cx > W / 2 ? 'end' : 'start') + '" fill="' + col + '">' + fmtT(t) + '</text>';
-    }).join('');
+    // 🤖 AI変更: 全予測ラベルをまとめて動的配置し、文字同士が重ならない空きレーン (ty) と左右向きを選択する
+    const hit100All = seriesList => {
+      if (!showProj) return '';
+      const raw = [];
+      for (const [p, col, key, nmPrefix] of seriesList) {
+        if (!p) continue;
+        const rec = recentOf(p, key);
+        if (p.t100 && p.t100 <= t1) raw.push({ t: p.t100, col, nm: '枠開始基準', nmPrefix, label: fmtRem(p.t100, now) + baseSuffix });
+        if (rec && rec.t100 && rec.t100 <= t1) raw.push({ t: rec.t100, col, nm: recentBaseLabel, nmPrefix, label: fmtRem(rec.t100, now) + recentSuffix });
+      }
+      raw.sort((a, b) => a.t - b.t);
+      const placed = [];
+      if (c.p && c.p.reset && c.p.reset <= t1) {
+        const rx = x(c.p.reset), rw = (c.label + ' ' + fmtT(c.p.reset)).length * 8.2 + 6;
+        placed.push({ x0: rx > W / 2 ? rx - 4 - rw : rx + 4, x1: rx > W / 2 ? rx - 4 : rx + 4 + rw, ty: PT + 12 });
+      }
+      const cy = yPct(100), r = 5;
+      const boxFor = (cx, w, dir) => {
+        const tx = dir > 0 ? Math.max(PL + 4, cx + 7) : Math.min(W - PR - 4, cx - 7);
+        return { tx, anchor: dir > 0 ? 'start' : 'end', x0: dir > 0 ? tx : tx - w, x1: dir > 0 ? tx + w : tx };
+      };
+      const overlaps = (b, ty) => placed.some(q => !(b.x1 + 4 < q.x0 || b.x0 - 4 > q.x1) && Math.abs(ty - q.ty) < 16);
+      return raw.map(it => {
+        const cx = x(it.t), w = it.label.length * 8.4 + 6;
+        const pref = cx > W / 2 ? -1 : 1;
+        const dirs = [pref, -pref].filter(d => { const b = boxFor(cx, w, d); return b.x0 >= PL && b.x1 <= W - PR; });
+        if (!dirs.length) dirs.push(pref);
+        let best = null;
+        for (let lane = 0; lane < 5 && !best; lane++) {
+          const ty = yPct(0) + 28 + lane * 18;
+          for (const d of dirs) {
+            const b = boxFor(cx, w, d);
+            if (!overlaps(b, ty)) { best = { ...b, ty }; break; }
+          }
+        }
+        if (!best) best = { ...boxFor(cx, w, dirs[0]), ty: yPct(0) + 28 };
+        placed.push(best);
+        const titleTxt = (it.nmPrefix ? it.nmPrefix + ' ' : '') + '残量0%到達予測・' + it.nm + '（推定） ' + fmtT(it.t);
+        const guide = best.ty + 3 < cy - r - 2 ? '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + (best.ty + 3).toFixed(1) + '" y2="' + (cy - r - 2).toFixed(1) + '" stroke="' + it.col + '" stroke-width="1" stroke-opacity="0.5" stroke-dasharray="2 3"/>' : '';
+        return guide + '<path d="M' + (cx - r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx + r).toFixed(1) + ' ' + (cy + r).toFixed(1) + 'M' + (cx + r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx - r).toFixed(1) + ' ' + (cy + r).toFixed(1) + '" stroke="' + it.col + '" stroke-width="2.5" fill="none"><title>' + titleTxt + '</title></path>' +
+          '<text x="' + best.tx.toFixed(1) + '" y="' + best.ty.toFixed(1) + '" font-size="15" font-weight="600" text-anchor="' + best.anchor + '" fill="' + it.col + '">' + it.label + '<title>' + titleTxt + '</title></text>';
+      }).join('');
+    };
 
     const p = c.p && !(c.p.reset && c.p.reset < Date.now()) ? c.p : null, col = c.col;
+    const pAlt = c.nm === '1w' && showAlt && ALT.length && PROJ.weekAlt && !(PROJ.weekAlt.reset && PROJ.weekAlt.reset < Date.now()) ? PROJ.weekAlt : null;
     const past = (D.windows?.[c.wk] || []).filter(w => !(p && p.pct > 0 && Math.abs(w.reset - p.reset) < 15 * 60000));
     const tri = (st, rs, title, outline, en = rs) => '<polygon points="' + x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB) + '" fill="' + col + '" fill-opacity="0.08"' + (outline ? ' stroke="' + col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
     const band = '<g clip-path="url(#plotArea)">' + past.map(w => tri(w.start, w.reset, '過去の枠', true, w.end)).join('') + (p && p.pct > 0 && p.start && p.reset ? tri(p.start, p.reset, '現在の枠', false) : '') + '</g>';
-    const plot = '<g clip-path="url(#plotArea)">' + line(c.key, col, c.p) + projLine(p, col) + projLine1h(p, col) + resetLine(c.p, col, c.label) + nowLine + hit100(p, col) + '</g>';
+    const plot = '<g clip-path="url(#plotArea)">' + altLine() + line(c.key, col, c.p) + projLine(p, col) + projLine1h(p, col) + projLine(pAlt, ALT_COL, ALT_LABEL) + projLine1h(pAlt, ALT_COL, 'weekAltPct', ALT_LABEL) + resetLine(c.p, col, c.label) + nowLine + hit100All([[p, col, c.key, ''], [pAlt, ALT_COL, 'weekAltPct', ALT_LABEL]]) + '</g>';
     document.getElementById(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="残量推移/' + c.nm + '">' + clip + band + grid + plot + xLabels + '</svg>';
+  };
+
+  // 🤖 AI追加: モデル別の週次枠の記録 (最新サンプルのラベルと一致するもの) と、7d グラフ下の凡例 (表示切替つき)
+  const ALT_COL = 'var(--s7)';
+  const ALT_LABEL = (S.length && S[S.length - 1].weekAltLabel) || '';
+  // リセット表記 "Dec 16, 11pm (Asia/Tokyo)" → ms (JST=UTC+9、usage_panel.js の parseReset と同じ)。年は記録時刻の年、過去になる場合は翌年
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const altReset = (str, ts) => { const m = (str || '').match(/(\w{3}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm)/); if (!m) return null; const y = new Date(ts).getUTCFullYear(), f = yy => Date.UTC(yy, MON.indexOf(m[1]), +m[2], (+m[3] % 12) + (m[5] === 'pm' ? 12 : 0) - 9, +(m[4] || 0)); return f(y) < ts - 180 * 86400000 ? f(y + 1) : f(y); };
+  // 記録時刻より前にリセット済みの枠の値 (採取できず前の値を引き継いだ記録) は描かない
+  const ALT = ALT_LABEL ? S.map((sm, i) => ({ t: sampleTs[i], v: sm.weekAltPct, l: sm.weekAltLabel, r: altReset(sm.weekAltResets, sampleTs[i]) })).filter(q => typeof q.v === 'number' && q.l === ALT_LABEL && (q.r === null || q.r > q.t)) : [];
+  const altLegend = c => {
+    const lg = document.getElementById('legend-1w');
+    if (!lg) return;
+    lg.style.display = ALT.length ? '' : 'none';
+    if (!ALT.length) return;
+    const lastAll = S[S.length - 1].weekPct, altRem = (100 - ALT[ALT.length - 1].v) + '%';
+    // 使用量グラフの凡例と同じチップ (cl-toggle)。全モデルは常時表示、モデル別の枠はクリックで表示切替
+    lg.innerHTML = '<button type="button" class="cl-toggle expanded" style="cursor:default" title="全モデルの週次枠の残量"><i class="sw" style="background:var(--wk)"></i><span>全モデル</span><span class="v">' + (typeof lastAll === 'number' ? (100 - lastAll) + '%' : '-') + '</span></button>' +
+      (showAlt
+        ? '<button type="button" class="cl-toggle expanded" id="chk-alt" aria-pressed="true" title="' + ALT_LABEL + ' の週次枠の残量 — クリックして非表示"><i class="sw" style="background:' + ALT_COL + '"></i><span>' + ALT_LABEL + '</span><span class="v">' + altRem + '</span></button>'
+        : '<button type="button" class="cl-toggle collapsed" id="chk-alt" aria-pressed="false" title="クリックして ' + ALT_LABEL + ' の週次枠を表示"><i class="sw" style="background:' + ALT_COL + ';opacity:0.35"></i><span style="color:var(--mut)">' + ALT_LABEL + '</span></button>');
+    document.getElementById('chk-alt').addEventListener('click', () => {
+      showAlt = !showAlt;
+      try { localStorage.setItem('usageShowAlt', showAlt ? '1' : '0'); } catch (err) {}
+      draw(c); altLegend(c);
+    });
   };
 
   const ranges = [['1h', 1], ['5h', 5], ['12h', 12], ['24h', 24], ['3d', 72], ['7d', 168], ['15d', 360], ['30d', 720]];
@@ -331,6 +415,7 @@ function usageChart() {
     applyRange(menu.value);
     if (PAN[c.id]) { const v = PAN[c.id], sp = v.t1 - v.t0, t0 = Math.min(Math.max(v.t0, full.t0), full.t1 - sp); c.view = { t0, t1: t0 + sp }; }
     draw(c);
+    if (c.nm === '1w') altLegend(c);
   });
 }
 
@@ -657,6 +742,7 @@ document.getElementById('btn-reset-charts')?.addEventListener('click', () => {
     }
   } catch (e) {}
   showProj = false;
+  showAlt = true;
   if (chkProj) chkProj.checked = false;
   render();
 });

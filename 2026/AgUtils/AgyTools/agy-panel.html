@@ -92,6 +92,14 @@ let D = {}; // データは埋め込まない。usage_data.js を読み込んで
 const k = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 const pad = n => String(n).padStart(2, '0');
 const fmtT = ms => { const d = new Date(ms); return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const fmtRem = (t, now) => {
+  const mins = Math.max(0, Math.round((t - now) / 60000));
+  if (mins < 60) return mins + 'm';
+  const hrs = Math.floor(mins / 60), m = mins % 60;
+  if (hrs < 24) return hrs + 'h' + m + 'm';
+  const d = Math.floor(hrs / 24), h = hrs % 24;
+  return d + 'd' + h + 'h';
+};
 
 const localTicks = (t0, t1, stepMin) => {
   const out = [];
@@ -209,14 +217,15 @@ function usageChart() {
       const lp = pts[pts.length - 1];
       const px = lp && now > lp.ts && (!s.rp?.reset || now < s.rp.reset) ? now : lp && lp.ts;
       // 🤖 AI変更: 点滅マーク。最新サンプルから15分以内は大サイズ、15〜30分は従来サイズ、30分超は非表示
-      const big = lp && now - lp.ts <= 900000;
-      const pulse = lp && now - lp.ts <= 1800000 && px >= t0 && px <= t1 ? '<circle cx="' + x(px).toFixed(1) + '" cy="' + yPct(lp.v).toFixed(1) + '" r="' + (big ? 6 : 4) + '" fill="none" stroke="' + s.col + '" stroke-width="' + (big ? 3 : 2) + '"><animate attributeName="r" values="' + (big ? '5;13;5' : '3;8;3') + '" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>' : '';
+      const pulse = lp && now - lp.ts <= 1800000 && px >= t0 && px <= t1 ? '<circle cx="' + x(px).toFixed(1) + '" cy="' + yPct(lp.v).toFixed(1) + '" r="6" fill="none" stroke="' + s.col + '" stroke-width="3"><animate attributeName="r" values="5;13;5" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>' : '';
       return pl + pendingLine + dots + pulse;
     }).join('');
 
     // 週次グラフは表示期間が3d(72h)以下なら1時間前基準、それより長ければ1日前基準
     const shortView = c.isWeek && (t1 - t0) <= 72 * 3600000;
     const recentBaseLabel = c.isWeek && !shortView ? '1日前基準' : '1時間前基準';
+    const baseSuffix = c.isWeek ? '/7d' : '/5h';
+    const recentSuffix = c.isWeek && !shortView ? '/1d' : '/1h';
     // 🤖 週次・表示期間3d以下: 現在時刻の1時間前(now-1h)の値（前後サンプルの線形補間、枠開始=0%）を起点に、最新値までのペースで外挿する
     const at1h = (p, key) => {
       const tb = now - 3600000;
@@ -242,21 +251,53 @@ function usageChart() {
       return out;
     }).join('');
 
-    const hitMarkers = !showProj ? '' : visibleSeries.map(s => {
-      const p = s.p, col = s.col;
-      if (!p) return '';
-      return [[p.t100, '枠開始基準', 0], [recentOf(p, s.key) && recentOf(p, s.key).t100, recentBaseLabel, 1]].map(([t, nm, i]) => {
-        if (!t || t > t1) return '';
-        const cx = x(t), cy = yPct(100), r = 5;
-        const isRight = cx > W / 2;
-        const tx = isRight ? Math.min(W - PR - 4, cx - 7) : Math.max(PL + 4, cx + 7);
-        // 🤖 AI変更: ラベルを×マーカー直上のプロット上部へ移動し、点線で×と結ぶ（現在ラベル・折れ線との重なり回避）
-        const ty = yPct(0) + 28 + i * 20;
-        const guide = '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + (ty + 3).toFixed(1) + '" y2="' + (cy - r - 2).toFixed(1) + '" stroke="' + col + '" stroke-width="1" stroke-opacity="0.5" stroke-dasharray="2 3"/>';
-        return guide + '<path d="M' + (cx - r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx + r).toFixed(1) + ' ' + (cy + r).toFixed(1) + 'M' + (cx + r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx - r).toFixed(1) + ' ' + (cy + r).toFixed(1) + '" stroke="' + col + '" stroke-width="2.5" fill="none"><title>' + s.shortLabel + ' 残量0%到達予測・' + nm + '（推定） ' + fmtT(t) + '</title></path>' +
-          '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" font-size="15" font-weight="600" text-anchor="' + (isRight ? 'end' : 'start') + '" fill="' + col + '">' + s.shortLabel + ' ' + fmtT(t) + '</text>';
+    // 🤖 AI変更: 全シリーズの予測ラベルをまとめて動的配置し、文字同士が重ならない空きレーン (ty) と左右向きを選択する
+    const hitMarkers = (() => {
+      if (!showProj) return '';
+      const raw = [];
+      for (const s of visibleSeries) {
+        const p = s.p, col = s.col;
+        if (!p) continue;
+        const rec = recentOf(p, s.key);
+        if (p.t100 && p.t100 <= t1) raw.push({ t: p.t100, col, nm: '枠開始基準', shortLabel: s.shortLabel, label: s.shortLabel + ' ' + fmtRem(p.t100, now) + baseSuffix });
+        if (rec && rec.t100 && rec.t100 <= t1) raw.push({ t: rec.t100, col, nm: recentBaseLabel, shortLabel: s.shortLabel, label: s.shortLabel + ' ' + fmtRem(rec.t100, now) + recentSuffix });
+      }
+      raw.sort((a, b) => a.t - b.t);
+      const placed = [];
+      visibleSeries.forEach((s, idx) => {
+        const p = s.rp;
+        if (!p || !p.reset || p.reset > t1) return;
+        const rx = x(p.reset), rw = (s.shortLabel + '更新 ' + fmtT(p.reset)).length * 8.2 + 6;
+        const yText = PT + 12 + idx * 16 - (c.isWeek ? 16 : 0);
+        placed.push({ x0: rx > W / 2 ? rx - 4 - rw : rx + 4, x1: rx > W / 2 ? rx - 4 : rx + 4 + rw, ty: yText });
+      });
+      const cy = yPct(100), r = 5;
+      const boxFor = (cx, w, dir) => {
+        const tx = dir > 0 ? Math.max(PL + 4, cx + 7) : Math.min(W - PR - 4, cx - 7);
+        return { tx, anchor: dir > 0 ? 'start' : 'end', x0: dir > 0 ? tx : tx - w, x1: dir > 0 ? tx + w : tx };
+      };
+      const overlaps = (b, ty) => placed.some(q => !(b.x1 + 4 < q.x0 || b.x0 - 4 > q.x1) && Math.abs(ty - q.ty) < 16);
+      return raw.map(it => {
+        const cx = x(it.t), w = it.label.length * 8.4 + 6;
+        const pref = cx > W / 2 ? -1 : 1;
+        const dirs = [pref, -pref].filter(d => { const b = boxFor(cx, w, d); return b.x0 >= PL && b.x1 <= W - PR; });
+        if (!dirs.length) dirs.push(pref);
+        let best = null;
+        for (let lane = 0; lane < 5 && !best; lane++) {
+          const ty = yPct(0) + 28 + lane * 18;
+          for (const d of dirs) {
+            const b = boxFor(cx, w, d);
+            if (!overlaps(b, ty)) { best = { ...b, ty }; break; }
+          }
+        }
+        if (!best) best = { ...boxFor(cx, w, dirs[0]), ty: yPct(0) + 28 };
+        placed.push(best);
+        const titleTxt = it.shortLabel + ' 残量0%到達予測・' + it.nm + '（推定） ' + fmtT(it.t);
+        const guide = best.ty + 3 < cy - r - 2 ? '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + (best.ty + 3).toFixed(1) + '" y2="' + (cy - r - 2).toFixed(1) + '" stroke="' + it.col + '" stroke-width="1" stroke-opacity="0.5" stroke-dasharray="2 3"/>' : '';
+        return guide + '<path d="M' + (cx - r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx + r).toFixed(1) + ' ' + (cy + r).toFixed(1) + 'M' + (cx + r).toFixed(1) + ' ' + (cy - r).toFixed(1) + 'L' + (cx - r).toFixed(1) + ' ' + (cy + r).toFixed(1) + '" stroke="' + it.col + '" stroke-width="2.5" fill="none"><title>' + titleTxt + '</title></path>' +
+          '<text x="' + best.tx.toFixed(1) + '" y="' + best.ty.toFixed(1) + '" font-size="15" font-weight="600" text-anchor="' + best.anchor + '" fill="' + it.col + '">' + it.label + '<title>' + titleTxt + '</title></text>';
       }).join('');
-    }).join('');
+    })();
 
     const resetLines = visibleSeries.map((s, idx) => {
       const p = s.rp;

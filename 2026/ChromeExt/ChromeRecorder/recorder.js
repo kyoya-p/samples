@@ -8,7 +8,7 @@
 //   横並びに描き、MediaStreamTrackGenerator の映像トラックにする (録画ページが裏のタブでも間引かれない。静止画面でもフレームが途切れない)。
 // - 音声: 音声トラックが 1 本ならそのまま、複数なら AudioContext で 1 本に混ぜる。
 // - 録画: 1 本の MediaRecorder (キーフレーム 2 秒ごと) を WebmCutter に通す。待機中は直前 10 秒をメモリに残し、録画開始時にファイル先頭へ。
-//   分割はキーフレーム位置で書き出し先を切り替える (MediaRecorder を作り直さないので、つなぎ目で音声が欠けない)。
+//   分割はキーフレーム位置で書き出し先を切り替え、前ファイルの末尾 10 秒分を新ファイルの先頭へ重複 (オーバーラップ) させる (MediaRecorder を作り直さないので、つなぎ目で音声が欠けない)。
 // - 保存: 記憶済みのフォルダ (File System Access) に逐次書き込む。書き込み許可がない間はメモリにため、「📁 保存を許可」か停止のクリックで許可を得て書き出す。
 //   最後まで許可が得られない場合はブラウザのダウンロードで保存する (録画データを失わない)。
 // - 自動録画: tick (Worker 50ms) で音量・画面の変化量を見て、どちらかがしきい値以上の状態が合わせて 1 秒続くと待機 (armed) から開始。
@@ -23,6 +23,7 @@ const pref = {
 };
 const KEY_MS = 2000;   // 録画のキーフレーム間隔 = 先読みの切り捨て・分割の単位 (2026-11-27 ユーザー指示 2 秒)
 const PRE_MS = 10000;  // 自動開始の待機中に残す長さ
+const OVERLAP_MS = 10000; // 分割時に前ファイルと重複させる長さ (手動分割・自動分割とも)
 const fps = () => Math.min(60, Math.max(1, Number($("fps").value) || 10));
 const rotateMs = () => Math.max(0, Number($("rotate").value) || 0) * 60 * 1000; // 自動分割 (分、0 = なし)
 
@@ -158,7 +159,8 @@ function removeSource(s, why = "削除") {
 // 一覧が変わったときの処理 (状態ごと)
 function sourcesChanged() {
   render();
-  if (state === "idle") run("画面の合成", rebuildMixer);
+  // 🤖 AI: 2026-12-09 自動開始 ON のまま画面なしで待っている場合 (拡張アイコンから開いた等) は、画面が追加されたら待機へ
+  if (state === "idle") run("画面の合成", async () => { await rebuildMixer(); if ($("autoStart").checked && state === "idle" && liveSources().length) await arm(); });
   else if (state === "armed") run("待機のやり直し", async () => { disarmRec(); await rebuildMixer(); if (liveSources().length) await arm(); else { $("autoStart").checked = false; setState("idle"); log("自動録画: 解除 (画面なし)"); } });
   else if (state === "recording" && !liveSources().length) { log("録画中の画面がなくなったため停止"); run("停止", () => stopRecording(false)); }
   // 録画中に一部を削除した場合は、その場所を黒で録画し続ける
@@ -275,8 +277,8 @@ async function ensureMixer() {
 
 // ---------- 録画 (1 本の MediaRecorder + WebmCutter) ----------
 class Recording {
-  constructor(stream, keepMs) {
-    this.cut = new WebmCutter(); this.cut.keepMs = keepMs;
+  constructor(stream, keepMs, overlapMs = OVERLAP_MS) {
+    this.cut = new WebmCutter(); this.cut.keepMs = keepMs; this.cut.overlapMs = overlapMs;
     const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x));
     this.mr = new MediaRecorder(stream, { mimeType: mime, videoKeyFrameIntervalDuration: KEY_MS }); // 🤖 AI: videoKeyFrameIntervalDuration は W3C MediaStream Recording 仕様のオプション (Firefox / WebKit は未実装)
     this.chain = Promise.resolve(); this.file = null;
@@ -609,7 +611,26 @@ function recordTab(tabId) {
     await beginRecording(false);
   });
 }
-chrome.runtime.onMessage.addListener((m) => { if (m?.cmd === "record") recordTab(m.tabId); });
+// ---------- 拡張アイコン ----------
+// 🤖 AI: 2026-12-09 ユーザー指示「アイコンから開いた場合は自動開始を有効にし、可能なら開いていたタブを録画対象とする」。
+// 開いていたタブ (tabId) を一覧に加え (取得できなければ加えずに続行)、自動開始を ON にして待機する。録画中・保存中は何もしない
+function armTab(tabId) {
+  if (state !== "idle" && state !== "armed") { log("拡張アイコン: 録画中のため自動開始の設定は変更しません"); return; }
+  run("拡張アイコンからの自動録画", async () => {
+    if (tabId && !sources.some((s) => s.tabId === tabId && live(s))) {
+      try {
+        const { stream, playCtx, title } = await captureTab(tabId);
+        const s = addSource(stream, tabId, title); s.playCtx = playCtx;
+      } catch (e) { log(`拡張アイコン: 開いていたタブを録画対象にできません: ${errText(e)}`); }
+    }
+    if (state !== "idle" && state !== "armed") return; // 取得中に録画が始まった
+    if (state === "armed") { disarmRec(); armTime = null; setState("idle"); } // 画面が増えたので待機をやり直す
+    if (!$("autoStart").checked) { $("autoStart").checked = true; log("自動録画: ON (拡張アイコンから開いたため)"); }
+    if (liveSources().length) await arm();
+    else log("自動録画: 画面を追加すると待機を始めます");
+  });
+}
+chrome.runtime.onMessage.addListener((m) => { if (m?.cmd === "record") recordTab(m.tabId); else if (m?.cmd === "arm") armTab(m.tabId); });
 
 // ---------- 初期化 ----------
 for (const id of ["rotate", "fps"]) {
@@ -620,6 +641,6 @@ $("fps").addEventListener("change", () => { if (state === "idle" || state === "a
 document.addEventListener("pointerdown", () => { mctx?.resume().catch(() => {}); for (const s of sources) s.playCtx?.resume().catch(() => {}); });
 showDir(); setupThresholds(); render();
 {
-  const m = location.hash.match(/^#record=?(\d*)$/);
-  if (m) { window.history.replaceState(null, "", location.pathname); recordTab(Number(m[1]) || null); }
+  const m = location.hash.match(/^#(record|arm)=?(\d*)$/);
+  if (m) { window.history.replaceState(null, "", location.pathname); (m[1] === "arm" ? armTab : recordTab)(Number(m[2]) || null); }
 }

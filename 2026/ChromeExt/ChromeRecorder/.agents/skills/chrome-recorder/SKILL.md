@@ -6,17 +6,17 @@ description: >-
   検証結果と落とし穴。ChromeRecorder の修正・検証時、ブラウザでの画面・システム音録画の話題で使用する。
 ---
 
-> 🤖[AI 生成 (Claude)。2026-11-09〜12-09 の各セッションで確認した事実を日付付きで記載]
+> 🤖 AI 生成 (Claude)。2026-11-09〜12-09 の各セッションで確認した事実を日付付きで記載
 
 # ChromeRecorder 開発・検証スキル
 
 ## 構成 (2026-12-01 全面書き直し版)
 🤖 ユーザー指示「最初から作り直して」(選択 b: 全機能を新規に書き直す)。理由: 実 Chrome で「録画・停止とも押せない」「保存されない」「画面削除 × が効かない」が続き、原因 (どの await で止まったか) を特定できなかったため。旧版の内部構成 (bindWriter / startPre / tempSrc / composite など) は廃止。旧版の経緯は下の「旧版 (〜2026-12-01)」
-- [manifest.json](~/projs/samples/2026/ChromeExt/ChromeRecorder/manifest.json): MV3。権限 `contextMenus` `activeTab` `tabCapture`。アイコン `icons/rec{16,32,48,128}.png`
-- [background.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/background.js) (書き直しの対象外、2026-11-27 版): アイコンで録画ページを開く。右クリック「Record」→ `recordTab(tab)`: 録画ページが無ければ `recorder.html#record=<tabId>` を対象タブの隣に非アクティブで作成、あれば `tabs.sendMessage({cmd:"record", tabId})` (拡張ページの `runtime.onMessage` で受信できることを Edge で確認)
-- [ticker.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/ticker.js): Worker の setInterval。ページ側のタイマーは裏のタブで 1 秒単位に間引かれるため、合成描画 (1000/fps ms) とレベル計測 (50ms) に使う。拡張ページの CSP で blob: Worker は使えないのでファイルにする
-- [webmcut.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/webmcut.js) `WebmCutter`: MediaRecorder の webm を要素単位で読み、ブロック `{bytes, video, key, t, ctc}` に分ける。書き出し先 `sink` が無い間は `items` にため `keepMs` (待機中 10000、録画中 Infinity) で古い分をキーフレーム位置で捨てる。`open(sink)` = ためた分 (先頭の映像キーフレームから) + 以後を sink へ、`cut(sink)` = 次の映像キーフレームから書き出し先を切り替え前の sink で解決 (分割)。各ファイル = ヘッダー (EBML + Segment(長さ不定) + Info + Tracks) + Cluster(長さ不定、Timecode = ctc − 開始キーフレームの ctc)
-- [recorder.js](~/projs/samples/2026/ChromeExt/ChromeRecorder/recorder.js):
+- [manifest.json](../../../manifest.json): MV3。権限 `contextMenus` `activeTab` `tabCapture`。アイコン `icons/rec{16,32,48,128}.png`
+- [background.js](../../../background.js) (書き直しの対象外、2026-11-27 版): アイコンで録画ページを開く。右クリック「Record」→ `recordTab(tab)`: 録画ページが無ければ `recorder.html#record=<tabId>` を対象タブの隣に非アクティブで作成、あれば `tabs.sendMessage({cmd:"record", tabId})` (拡張ページの `runtime.onMessage` で受信できることを Edge で確認)
+- [ticker.js](../../../ticker.js): Worker の setInterval。ページ側のタイマーは裏のタブで 1 秒単位に間引かれるため、合成描画 (1000/fps ms) とレベル計測 (50ms) に使う。拡張ページの CSP で blob: Worker は使えないのでファイルにする
+- [webmcut.js](../../../webmcut.js) `WebmCutter`: MediaRecorder の webm を要素単位で読み、ブロック `{bytes, video, key, t, ctc}` に分ける。書き出し先 `sink` が無い間は `items` にため `keepMs` (待機中 10000、録画中 Infinity) で古い分をキーフレーム位置で捨てる。`open(sink)` = ためた分 (先頭の映像キーフレームから) + 以後を sink へ、`cut(sink)` = 次の映像キーフレームから書き出し先を切り替え前の sink で解決 (分割)。各ファイル = ヘッダー (EBML + Segment(長さ不定) + Info + Tracks) + Cluster(長さ不定、Timecode = ctc − 開始キーフレームの ctc)
+- [recorder.js](../../../recorder.js):
   - 状態 `state`: idle / starting / armed / recording / stopping。`render()` が state と `sess` (録画中の情報: pending=保存フォルダ許可待ち、splitting) だけからボタンの有効・表示を決める (README「ボタン」の表)。すべての操作は `run(label, fn)` で実行: 例外はログ、starting 中の失敗は idle へ戻す (stopping 中の失敗は `stopRecording` の finally で MediaRecorder を止めて idle へ、2026-12-04)、10 秒で「警告: 「label」が 10 秒以上終わりません」
   - 画面 `sources`: `addSource(stream, tabId, title)` で映像トラックの clone を `MediaStreamTrackProcessor` で読み続け最新の `VideoFrame` を `s.frame` に保持 (前のフレームは close)。× (`removeSource`) は常に有効。`sourcesChanged()`: idle → 合成を作り直す / armed → 待機をやり直す / recording → 残りがなければ停止 (残りがあればその場所は黒)
   - 合成 `Mixer`: 全画面の最初のフレームを最大 3 秒待って枠サイズを決め、`OffscreenCanvas` に横並びで描画 (枠に合わせて縮小)、`new VideoFrame(canvas)` を `MediaStreamTrackGenerator` へ書く。1 画面でも同じ経路 (静止画面でもフレームが一定間隔で出る → キーフレームが 2 秒ごとに必ず来る)。音声: 1 本はそのまま、複数は AudioContext で混ぜる (running にならなければ 1 本目だけにして警告)。プレビューは生成トラック
@@ -62,6 +62,7 @@ description: >-
 ## 旧版 (〜2026-12-01)
 - `manifest.json`: Manifest V3。権限 `contextMenus` のみ (2026-11-27 追加。未使用だった `downloads` は 2026-11-09 に削除)
 - `background.js`: アイコンのクリックで `recorder.html` をタブで開く (開いていればそのタブへ移動)
+  - 🤖 2026-12-09 ユーザー指示「アイコンから開いた場合は自動開始を有効にし、可能なら開いていたタブを録画対象とする」: `action.onClicked(tab)` → `openRecorder(tab)`。`capturable(tab)` (chrome:// 等の内部ページ・Web ストアを除外) なら tabId を渡す。新規は `recorder.html#arm=<tabId>` を元タブの隣にアクティブで作成、既存は前面化 + `sendMessage({cmd:"arm", tabId})`、録画ページ自身からのクリックは移動のみ。ページ側 `armTab(tabId)`: idle/armed のときだけ、`captureTab()` で一覧に追加 (失敗はログのみ) → `#autoStart` を ON → 画面があれば `arm()`、なければ ON のまま待ち、`sourcesChanged()` の idle 分岐で画面追加時に `arm()`。Playwright (Edge) で `#arm=` と SW からの `openRecorder` 呼び出しを確認 (activeTab の付与がないため tabCapture は失敗→ログのみで続行)。実アイコンクリックでのタブ取得は未確認
   - 🤖 右クリックメニュー「Record」(左に平面の赤丸 = 拡張アイコン)(2026-11-27、contexts `all`、権限 `contextMenus` `activeTab` `tabCapture`): ユーザー指示「メニュー選択時に開いていた Web ページを選択」で右クリックしたタブを録画。`recordTab(tab)` → 録画ページ新規は `recorder.html#record=<tabId>` を対象タブの隣に非アクティブで作成、既存は `sendMessage({cmd:"record", tabId})`。ページ側 `autoRecord(tabId)` → `#start` click → `captureTab()`: `chrome.tabCapture.getMediaStreamId({targetTabId})` → `getUserMedia({video:{mandatory:{chromeMediaSource:"tab", …, maxFrameRate, maxWidth/maxHeight = tabs.get の width/height × devicePixelRatio}}})`。タブ録画中は元タブが消音になるため AudioContext で再生。tabId なし (録画ページ自身) は従来の getDisplayMedia
     - 🤖 不具合修正 (2026-12-01 ユーザー報告「停止・録画ボタンとも無効」「録音できてない」、保存フォルダ Downloads\Rec に当日のファイルなし): (1) 停止後に一覧へ残った同じタブの共有があると `getMediaStreamId` が `Cannot capture a tab with an active stream.` (Edge で再現) → `captureTab` で `stream.tabId` を記録し、同じ tabId の source を `removeSource` + 300ms 待ってから再取得。(2) 右クリック起動はユーザー操作なしのため `requestPermission` を呼ばない: `dirIfGranted()` (queryPermission のみ) が null なら `startBuffered()` (MediaRecorder のチャンクを `r.buf` にため、`session.pending`)、`showPending()` でボタンを「📁 保存を許可」にして `chrome.tabs.update(active)`。`grantSave()` (⏺ または ■ のクリック内) で getDir → `bindWriter(r, w, dir, name, r.buf)`。pending 中は分割・自動分割なし。ボタンが両方無効のままになった実際の原因 (どの await で止まったか) はユーザーのログ未取得で未確定。実フォルダ試験 `scratchpad/pw/grant.cjs` (Edge 別プロファイル、フォルダ選択直後でも新しい録画タブでは queryPermission が granted でない → 保存を許可 → 13.32 秒・音声ありで保存)。検証 `scratchpad/pw/tab2.cjs` (2 回目 Record 成功)。再発 (画面を追加→録画で両ボタン無効、ログはソース追加 1 行・プレビュー「メディアを再生できません」、Edge 再現せず) → ⏺ の開始処理に段階名 `step` と 10 秒監視の警告ログ、`getDir` の許可確認前ログ、`buildComposite` の loadedmetadata 待ちを 3 秒上限 (未確定なら track の getSettings の width/height)。ユーザーの Chrome の録画ページは `orca computer get-app-state --app chrome` でツリーを読めばログを取得できる (クリック不要)。試験ページの発信音はスピーカーに出るため GainNode で 0.02 に下げる (2026-12-01 ユーザー指示「テスト音量下げて」)、`tab3.cjs` (未許可→許可: 7.74 秒・音声 mean -3.0 dB・ffmpeg エラーなし)
     - 落とし穴: maxWidth/maxHeight を固定値 (3840x2160) にすると録画がその大きさに拡大された → タブサイズに変更

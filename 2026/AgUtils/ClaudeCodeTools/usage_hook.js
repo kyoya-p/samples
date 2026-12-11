@@ -33,9 +33,9 @@ try {
   }
   const env = { ...process.env, USAGE_SAMPLING: '1', USAGE_GATE: '1' };
   const before = size();
-  execFileSync(process.execPath, [path.join(dir, 'usage_sample.js')], { env, stdio: 'ignore', timeout: 150000 });
+  execFileSync(process.execPath, [path.join(dir, 'usage_sample.js')], { env, stdio: 'ignore', timeout: 150000, windowsHide: true });
   // 追記されたときだけパネルを再生成
-  if (size() !== before) execFileSync(process.execPath, [path.join(dir, 'usage_panel.js')], { env, stdio: 'ignore', timeout: 150000 });
+  if (size() !== before) execFileSync(process.execPath, [path.join(dir, 'usage_panel.js')], { env, stdio: 'ignore', timeout: 150000, windowsHide: true });
 } catch (e) {
   fs.appendFileSync(path.join(dataDir, 'usage_hook.log'), `${new Date().toISOString()} ${e.message}\n`);
 } finally {

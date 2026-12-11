@@ -65,7 +65,7 @@
       <div class="note">llama.cpp など OpenAI 互換 API(/v1/chat/completions)。既定以外のサーバーは「接続を許可…」で拡張に権限を与える。</div>
       <h4>ページ翻訳</h4>
       <div class="row"><label>1 回にまとめる件数 <input type="number" id="maxItems" min="1"></label><label>文字数 <input type="number" id="maxChars" min="100"></label></div>
-      <div class="row"><label title="日本語へ訳した文の、かな・漢字・全角記号だけを縮めて英字の高さに揃える(英字・数字はページのまま)。100 で無調整">日本語の字の大きさ(%) <input type="number" id="jaScale" min="50" max="100"></label><label title="Windows のフォント名(例: Meiryo、Yu Gothic Medium、BIZ UDPGothic)">日本語フォント <input class="w" id="jaFont" placeholder="空なら 游ゴシック → メイリオ → Noto Sans JP"></label></div>
+      <div class="row"><label title="日本語へ訳した文の、かな・漢字・全角記号だけを縮めて英字の高さに揃える(英字・数字はページのまま)。100 で無調整">日本語の字の大きさ(%) <input type="number" id="jaScale" min="50" max="100"></label><label title="日本語へ訳した文の行の高さ(倍率、例: 1.6)。0 で無調整(ページのまま)">日本語の改行高さ <input type="number" id="jaLineHeight" min="0" max="4" step="0.1"></label><label title="Windows のフォント名(例: Meiryo、Yu Gothic Medium、BIZ UDPGothic)">日本語フォント <input class="w" id="jaFont" placeholder="空なら 游ゴシック → メイリオ → Noto Sans JP"></label></div>
       <div class="row"><label title="バッジに文単位の内訳(キャッシュ・翻訳・訳なし・失敗・残り)を表示し、キャッシュから訳した文を薄い青でハイライト"><input type="checkbox" id="debug"> デバッグ表示</label><label title="翻訳サーバーへ送らず、キャッシュにある訳だけを当てる(キャッシュに無い文は原文のまま)"><input type="checkbox" id="cacheOnly"> キャッシュのみ</label></div>
       <h4>翻訳キャッシュ</h4>
       <div class="row"><label>保存上限(件) <input type="number" id="cacheMax" min="10" step="100"></label><label>保存する原文の最大文字数 <input type="number" id="cacheMaxLen" min="1" step="100"></label></div>
@@ -73,7 +73,6 @@
       <div class="ft"><button id="def">既定値に戻す</button><button class="p" id="save">保存</button></div>
       </div>
       <div id="pane-cache" role="tabpanel" hidden>
-      <div class="note">訳した原文と訳文を端末内(chrome.storage.local)に保存し、同じ原文・訳先は再翻訳しない(ページ翻訳の開始時にページ全体の分をまとめて引いてすぐ表示)。訳文を直すと以後の翻訳に反映。</div>
       <div class="row"><input id="cq" placeholder="原文・訳文で絞り込み"><select id="cl"><option value="">全言語</option><option value="ja">JA</option><option value="en">EN</option></select><span id="cc"></span>
         <button id="cre" title="キャッシュの変更をこのページに反映">このページを訳し直す</button><button id="cclr">全件クリア</button></div>
       <table><tbody id="crows"></tbody></table><div class="note" id="cmore"></div>
@@ -125,7 +124,7 @@
   // ---- 収集: 未翻訳のテキストノードを同じ文ごとにまとめ、表示中→近い順に並べる ----
   function wanted(s) {
     if (!/\p{L}/u.test(s)) return false;
-    if (!/\s/.test(s) && /[\d_]/.test(s)) return false; // 識別子(RMM1.10, SSDI_RMM_All など)
+    if (!/\s/.test(s) && /[\d_]/.test(s) && !/[぀-ヿ一-鿿]/.test(s)) return false; // 識別子(RMM1.10, SSDI_RMM_All など)。和文は空白が無いので除く
     if (target === "ja") return !/[぀-ヿ]/.test(s) && /[^\p{Script=Han}\P{L}]/u.test(s); // かな入り・漢字だけは日本語とみなす
     return /[぀-ヿ一-鿿]/.test(s); // 英語へは日本語を含む文だけ
   }
@@ -199,18 +198,19 @@
   }
 
   // 訳文をその文のノードすべてに当てる(前後の空白は原文のまま)
-  // ---- 日本語の字の大きさ(⚙ 設定 jaScale / jaFont) ----
+  // ---- 日本語の字の大きさ・改行高さ(⚙ 設定 jaScale / jaLineHeight / jaFont) ----
   // 和文は同じ文字サイズの英大文字より約 1.1〜1.3 倍高い(実測)。かな・漢字・全角記号だけに効く FontFace(unicode-range・size-adjust)を
   // 登録し、訳文の親要素の font-family の先頭に足す。範囲外の英字・数字は元の font-family のまま。
   // FontFace API と el.style(CSSOM)を使うので <style> の追加は不要(ページの CSP の style-src を受けない)
   const JA_FAMILY = "GemmaTranslateJA";
   const JA_RANGE = "U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF";
-  let jaScale = 100, jaFaces = [];
-  const fontEls = new Map(); // 要素 -> [元のインライン font-family, 優先度]
+  let jaScale = 100, jaLineHeight = 0, jaFaces = [];
+  const fontEls = new Map(); // 要素 -> { ff?: [元のインライン font-family, 優先度], lh?: [元のインライン line-height, 優先度] }
   function setJaFont(S) {
     for (const f of jaFaces) document.fonts.delete(f);
     jaFaces = [];
     jaScale = S.jaScale;
+    jaLineHeight = S.jaLineHeight;
     if (jaScale < 100) {
       const q = (n) => `local("${n.replace(/"/g, "")}")`;
       const f = S.jaFont; // 指定フォントの太字は「<名前> Bold」「<名前>-Bold」(例: Meiryo Bold)、無ければ通常の字形
@@ -230,13 +230,24 @@
   }
   function fontFor(n) {
     const el = n.parentElement;
-    if (!el || !jaFaces.length || target !== "ja" || fontEls.has(el)) return;
-    const cur = getComputedStyle(el).fontFamily;
-    fontEls.set(el, [el.style.getPropertyValue("font-family"), el.style.getPropertyPriority("font-family")]);
-    el.style.setProperty("font-family", `"${JA_FAMILY}", ${cur}`, "important");
+    if (!el || target !== "ja" || (!jaFaces.length && !jaLineHeight) || fontEls.has(el)) return;
+    const saved = {};
+    if (jaFaces.length) {
+      const cur = getComputedStyle(el).fontFamily;
+      saved.ff = [el.style.getPropertyValue("font-family"), el.style.getPropertyPriority("font-family")];
+      el.style.setProperty("font-family", `"${JA_FAMILY}", ${cur}`, "important");
+    }
+    if (jaLineHeight > 0) {
+      saved.lh = [el.style.getPropertyValue("line-height"), el.style.getPropertyPriority("line-height")];
+      el.style.setProperty("line-height", String(jaLineHeight), "important");
+    }
+    fontEls.set(el, saved);
   }
   function restoreFonts() {
-    for (const [el, [v, p]] of fontEls) { if (v) el.style.setProperty("font-family", v, p); else el.style.removeProperty("font-family"); }
+    for (const [el, saved] of fontEls) {
+      if (saved.ff) { const [v, p] = saved.ff; if (v) el.style.setProperty("font-family", v, p); else el.style.removeProperty("font-family"); }
+      if (saved.lh) { const [v, p] = saved.lh; if (v) el.style.setProperty("line-height", v, p); else el.style.removeProperty("line-height"); }
+    }
     fontEls.clear();
   }
 
@@ -354,7 +365,7 @@
   });
 
   // ---- ⚙ 設定ダイアログ(接続先・まとめ件数・翻訳キャッシュ) ----
-  const dlg = $("dlg"), FIELDS = ["api", "model", "timeoutSec", "maxItems", "maxChars", "jaScale", "cacheMax", "cacheMaxLen"];
+  const dlg = $("dlg"), FIELDS = ["api", "model", "timeoutSec", "maxItems", "maxChars", "jaScale", "jaLineHeight", "cacheMax", "cacheMaxLen"];
   const CACHE_ROWS = 100;
   let centries = [];
   for (const ev of ["keydown", "keyup", "keypress"]) dlg.addEventListener(ev, (e) => { e.stopPropagation(); if (e.type === "keydown" && e.key === "Escape") closeDlg(); }); // ページのショートカットに渡さない
@@ -422,12 +433,15 @@
       const ta = document.createElement("textarea"); ta.value = e.t; td().append(ta);
       const ops = td("o"), sv = document.createElement("button"), del = document.createElement("button");
       sv.textContent = "保存"; sv.disabled = true; del.textContent = "削除"; ops.append(sv, " ", del);
-      ta.addEventListener("input", () => { sv.disabled = !ta.value.trim() || ta.value === e.t; });
+      ta.addEventListener("input", () => { sv.disabled = !ta.value.trim() || ta.value === e.t; fitTa(ta); });
       sv.addEventListener("click", async () => { e.t = ta.value.trim(); e.ts = Date.now(); await Cfg.cache.update(e.k, e.t); sv.disabled = true; });
       del.addEventListener("click", async () => { await Cfg.cache.remove(e.k); centries = centries.filter((x) => x !== e); renderCache(); });
       return tr;
     }));
+    for (const ta of $("crows").querySelectorAll("textarea")) fitTa(ta); // 訳文の全体が見える高さに
   }
+  // textarea の高さを中身に合わせる(表示中のときだけ測れる)
+  const fitTa = (ta) => { ta.style.height = "auto"; if (ta.scrollHeight) ta.style.height = ta.scrollHeight + 2 + "px"; };
   $("cfg").addEventListener("click", () => (dlg.hidden ? openDlg() : closeDlg()));
   $("dx").addEventListener("click", closeDlg);
   $("test").addEventListener("click", testConn);

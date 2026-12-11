@@ -76,7 +76,7 @@ for (let i = lines.length - 1; i >= 0; i--) {
 
 let out = '';
 try {
-  out = execSync('claude -p "/usage"', { encoding: 'utf8', timeout: 120000, env: { ...process.env, USAGE_SAMPLING: '1' } });
+  out = execSync('claude -p "/usage"', { encoding: 'utf8', timeout: 120000, windowsHide: true, env: { ...process.env, USAGE_SAMPLING: '1' } });
 } catch (e) {
   out = (e.stdout || '').toString();
   console.warn('claude -p "/usage" execution failed or timed out:', e.message);
