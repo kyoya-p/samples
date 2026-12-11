@@ -34,6 +34,8 @@ header .grp{display:flex;gap:4px;align-items:center;padding-right:8px;margin-rig
 button,select{font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
 button:hover,select:hover{border-color:var(--accent)}
 button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+/* 🤖 AI: 操作できる部品は必ずカーソルを変える (Readme 基本デザイン)。チェックボックス本体はブラウザ既定で矢印のままになるため指定 */
+input[type=checkbox]{cursor:pointer}
 button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 main{flex:1;min-height:0;display:flex}
 .src{width:38%;min-width:160px;position:relative;background:var(--panel);flex-shrink:0;overflow:hidden}
@@ -119,7 +121,7 @@ main{flex:1;min-height:0;display:flex}
 #cpEye{width:28px;height:34px;padding:0;border-radius:7px;display:grid;place-items:center;flex-shrink:0;color:var(--muted)}
 #cpEye:hover{color:var(--ink)}
 #colPop .cp-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px}
-#colPop .cp-num{display:flex;flex-direction:column;align-items:center;gap:2px}
+#colPop .cp-num{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer} /* 🤖 AI: ラベルのクリックで数値欄に入るため */
 #colPop .cp-num input{width:100%;text-align:center;font:11.5px var(--mono);padding:4px 2px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);outline:0;appearance:textfield;-moz-appearance:textfield}
 #colPop .cp-num input::-webkit-inner-spin-button,#colPop .cp-num input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #colPop .cp-num input:focus{border-color:var(--accent)}

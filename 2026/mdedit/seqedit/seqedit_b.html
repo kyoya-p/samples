@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- 🤖 AI 生成: seqedit.html にスタイル案 B「Kraft」を適用した版 (見た目のみ変更、機能とスクリプトは同一)。生成スクリプト: build.cjs -->
+<!-- 🤖 AI 生成: seqedit.html にスタイル案 B「Ink」を適用した版 (見た目のみ変更、機能とスクリプトは同一)。生成スクリプト: build.cjs -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>シーケンス図エディタ (スタイル案 B: Kraft)</title>
+<title>シーケンス図エディタ (スタイル案 B: Ink)</title>
 <style>
 :root{
   --bg:#e9ebef; --panel:#ffffff; --panel-2:#f4f5f8; --ink:#14171d; --muted:#5f6875;
@@ -35,6 +35,8 @@ header .grp{display:flex;gap:4px;align-items:center;padding-right:8px;margin-rig
 button,select{font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
 button:hover,select:hover{border-color:var(--accent)}
 button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+/* 🤖 AI: 操作できる部品は必ずカーソルを変える (Readme 基本デザイン)。チェックボックス本体はブラウザ既定で矢印のままになるため指定 */
+input[type=checkbox]{cursor:pointer}
 button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 main{flex:1;min-height:0;display:flex}
 .src{width:38%;min-width:160px;position:relative;background:var(--panel);flex-shrink:0;overflow:hidden}
@@ -120,7 +122,7 @@ main{flex:1;min-height:0;display:flex}
 #cpEye{width:28px;height:34px;padding:0;border-radius:7px;display:grid;place-items:center;flex-shrink:0;color:var(--muted)}
 #cpEye:hover{color:var(--ink)}
 #colPop .cp-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px}
-#colPop .cp-num{display:flex;flex-direction:column;align-items:center;gap:2px}
+#colPop .cp-num{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer} /* 🤖 AI: ラベルのクリックで数値欄に入るため */
 #colPop .cp-num input{width:100%;text-align:center;font:11.5px var(--mono);padding:4px 2px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);outline:0;appearance:textfield;-moz-appearance:textfield}
 #colPop .cp-num input::-webkit-inner-spin-button,#colPop .cp-num input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #colPop .cp-num input:focus{border-color:var(--accent)}
@@ -166,11 +168,11 @@ body.view-only #view svg *{cursor:default!important}
 @media (max-width:820px){main{flex-direction:column}.src{width:100%;height:40%;border-right:0;border-bottom:1px solid var(--line)}}
 </style>
 <style id="skin" data-skin="B">
-/* 🤖 AI 生成: スタイル案 B「Kraft」— 暖色の紙とインク・直線・影は段差のみ。機能とスクリプトは seqedit.html と同一 */
+/* 🤖 AI 生成: スタイル案 B「Ink」— 白地に墨色の罫線と朱色のアクセント・直線・影は段差のみ。機能とスクリプトは seqedit.html と同一 */
 :root{
-  --bg:#e9e1d3; --panel:#fbf8f2; --panel-2:#f1eadd; --ink:#2a2420; --muted:#6f6356;
-  --line:#d9cebb; --line-2:#8f8170; --accent:#b23c17; --accent-ink:#fff8f0; --accent-soft:rgba(178,60,23,.13);
-  --danger:#a3271f; --note:#fdf0b0; --box:#f3ead9; --bar:#e5d3b6; --tab:#e8dcc6;
+  --bg:#f2f0ec; --panel:#ffffff; --panel-2:#f6f3ee; --ink:#2a2420; --muted:#6f6356;
+  --line:#e2dccf; --line-2:#8f8170; --accent:#b23c17; --accent-ink:#ffffff; --accent-soft:rgba(178,60,23,.12);
+  --danger:#a3271f; --note:#fdf0b0; --box:#f7f1e6; --bar:#ecdcc2; --tab:#efe6d6;
   --step:rgba(42,36,32,.20);
   --ui:"BIZ UDPGothic","Yu Gothic UI","Hiragino Sans",Meiryo,system-ui,sans-serif;
   --mono:"Cascadia Mono",Consolas,"Courier New",ui-monospace,monospace;
@@ -221,7 +223,7 @@ header #sBlk{max-width:250px;text-overflow:ellipsis}
 #menu>button.pin{border-radius:2px}
 #menu .row.dirsw .swt{border-radius:3px;border-color:var(--ink);background:transparent}
 #menu .row.dirsw .swt i{border-radius:2px}
-.sw-bg{background-image:conic-gradient(#d9cfbd 25%,#f6f0e4 25% 50%,#d9cfbd 50% 75%,#f6f0e4 75%)}
+.sw-bg{background-image:conic-gradient(#ddd5c6 25%,#fff 25% 50%,#ddd5c6 50% 75%,#fff 75%)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sw-bg{background-image:conic-gradient(#40362d 25%,#2a231d 25% 50%,#40362d 50% 75%,#2a231d 75%)}}
 :root[data-theme="dark"] .sw-bg{background-image:conic-gradient(#40362d 25%,#2a231d 25% 50%,#40362d 50% 75%,#2a231d 75%)}
 /* 通知・ポップアップ・インライン編集 */
