@@ -93,6 +93,26 @@ const WEEK_MS = 7 * 86400000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // "Oct 19, 7am (Asia/Tokyo)" → UTC ms（JST=UTC+9）
 const parseReset = (s, year) => { const m = s.match(/(\w{3}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm)/); if (!m) return null; const h = (+m[3] % 12) + (m[5] === 'pm' ? 12 : 0); return Date.UTC(year, MONTHS.indexOf(m[1]), +m[2], h - 9, +(m[4] || 0)); };
+// 🤖 AI追加: リセット表記が欠けた記録 (2026-12-11〜12 の /usage 形式変更で取得漏れ) を、後の記録のリセット時刻で補う
+//   条件: 使用率 > 0、後の記録の使用率以下 (途中でリセットされていない)、記録時刻がその枠の期間内。ファイル (jsonl) は変更しない
+//   最後の記録より後の起点として、毎回更新される latest_usage.txt の値も使う
+let latestTxtMs = 0;
+try { latestTxtMs = fs.statSync(latestTxtPath).mtimeMs; } catch (_) {}
+for (const [pctKey, resetKey, lenMs, re] of [
+  ['sessionPct', 'sessionResets', 5 * 3600000, /Current session:\s*(\d+)% used(?:[^\n]*?·\s*resets\s*([^\n]+))?/i],
+  ['weekPct', 'weekResets', WEEK_MS, /Current week(?:\s*\(all models\))?:\s*(\d+)% used(?:[^\n]*?·\s*resets\s*([^\n]+))?/i],
+  ['weekAltPct', 'weekAltResets', WEEK_MS, /Current week\s*\((?!all models)[^)]+\):\s*(\d+)% used(?:[^\n]*?·\s*resets\s*([^\n]+))?/i],
+]) {
+  let next = null;
+  const lm = latestTxtMs && samples.length && latestTxtMs >= Date.parse(samples[samples.length - 1].ts) ? latestUsageText.match(re) : null;
+  if (lm && lm[2]) { const r = parseReset(lm[2].trim(), new Date(latestTxtMs).getUTCFullYear()); if (r) next = { str: lm[2].trim(), reset: r, pct: +lm[1] }; }
+  for (let i = samples.length - 1; i >= 0; i--) {
+    const s = samples[i], ts = Date.parse(s.ts), pct = s[pctKey];
+    if (s[resetKey]) { const r = parseReset(s[resetKey], new Date(ts).getUTCFullYear()); next = r ? { str: s[resetKey], reset: r, pct } : null; continue; }
+    if (!next || typeof pct !== 'number' || !(pct > 0) || pct > next.pct || ts <= next.reset - lenMs || ts >= next.reset) { next = null; continue; }
+    s[resetKey] = next.str; next.pct = pct;
+  }
+}
 let weekCap = null;
 const lastW = [...samples].reverse().find(s => s.weekPct > 0);
 if (lastW) {

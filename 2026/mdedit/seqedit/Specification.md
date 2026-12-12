@@ -784,8 +784,8 @@ destroy:
 | キー | 動作 |
 |---|---|
 | Ctrl/Cmd+S | 何もせず素通し (保存へ) |
-| Enter (IME 変換中除く) | textarea: Shift/Alt 無し時のみ確定。ID 欄: 常に確定 |
-| Shift+Enter / Alt+Enter (textarea) | 改行入力 |
+| Enter (IME 変換中除く) | textarea: Ctrl/⌘ 無し時に確定 (Shift/Alt 付きも確定)。ID 欄: 常に確定 |
+| Ctrl+Enter / ⌘+Enter (textarea) | 改行入力 <!-- 🤖 AI 更新: 2026-12-12 ユーザー指示「テキスト編集はすべて Ctrl-Enter で改行挿入」により Shift/Alt+Enter から変更。右クリックメニューの複数行入力欄も Ctrl/⌘+Enter で改行、Enter で閉じる --> |
 | Escape | 破棄 |
 | Tab | 特別処理なし (ブラウザ既定のフォーカス移動。欄間移動は確定しない) |
 

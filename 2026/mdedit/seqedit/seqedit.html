@@ -143,13 +143,17 @@ body.drop::after{content:"ここにドロップして開く (.md / .mmd / .puml)
 /* 表示モード */
 body.view-only{display:block}
 body.view-only main{height:100%}
-body.view-only .edit-only,body.view-only .src,body.view-only #split,body.view-only header .sp,body.view-only .dock .sep{display:none!important}
+body.view-only .edit-only,body.view-only .src,body.view-only #split,body.view-only header .sp{display:none!important}
 body.view-only .view-only-only{display:inline-flex!important}
-body.view-only header{display:flex;align-items:center;gap:6px;position:fixed;top:6px;right:20px;z-index:20;opacity:0;pointer-events:none;transition:opacity .15s}
+body.view-only header{display:flex;align-items:center;gap:2px;padding:4px;position:fixed;top:8px;right:20px;z-index:20;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .15s}
 body.view-only header.near,body.view-only header:focus-within{opacity:1;pointer-events:auto}
 body.view-only .bar,body.view-only .dock{display:contents}
-body.view-only header button,body.view-only header select{height:22px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font-weight:400;box-shadow:0 1px 4px rgba(15,23,42,.16)}
-body.view-only #bCompact[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+body.view-only header button,body.view-only header select{height:28px;border:0;border-radius:999px;background:transparent;color:var(--ink);box-shadow:none}
+body.view-only header select{padding:0 8px}
+body.view-only header button:hover,body.view-only header select:hover{background:var(--hover)}
+body.view-only .vsep{order:5;width:1px;height:16px;margin:0 4px;background:var(--line)}
+body.view-only .vsep:has(+#sBlk[hidden]){display:none!important}
+body.view-only #bCompact[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 body.view-only #sBlk{max-width:110px;order:5}
 body.view-only #bEdit{order:6}
 body.view-only footer{display:block!important;position:fixed;left:50%;bottom:22px;z-index:70;min-height:0;padding:0;border:0;overflow:visible;transform:translateX(-50%);pointer-events:none}
@@ -265,6 +269,7 @@ body.view-only #view *{cursor:default!important}
   </nav>
   <div class="bar">
     <span id="fn" class="edit-only"></span>
+    <i class="sep view-only-only vsep"></i>
     <select id="sBlk" hidden title="編集対象のシーケンス図ブロック" aria-label="シーケンス図ブロック"></select>
     <span class="sp"></span>
     <select id="sLang" class="edit-only" title="記法の表示 / 相互変換" aria-label="記法"><option value="mermaid">記法: Mermaid</option><option value="plantuml">記法: PlantUML</option></select>
@@ -708,9 +713,12 @@ function parsePuml(text){
     if(multiNote){
       if(/^end\s+note$/i.test(t)){
         const it=multiNote.it;
-        it.raw=multiNote.lines.join('<br/>');it.text=br(multiNote.lines.join('\n'));it.endLine=n;
+        // 共通の字下げだけ除く (行頭の空白はリストの階層として残す)
+        const ls=multiNote.lines,ci=Math.min(...ls.filter(x=>x.trim()).map(x=>/^[ \t]*/.exec(x)[0].length),Infinity);
+        const body=ls.map(x=>x.slice(Number.isFinite(ci)?ci:0));
+        it.raw=body.join('<br/>');it.text=br(body.join('\n'));it.endLine=n;
         byLine[it.line].raw=it.raw;multiNote=null;
-      }else multiNote.lines.push(t);
+      }else multiNote.lines.push(L[n].replace(/\s+$/,''));
       continue;
     }
     if(!t||t.startsWith("'")||t.startsWith('%%'))continue;
@@ -849,7 +857,9 @@ function layout(m){
   const P=m.parts,n=P.length,items=m.items,puml=m.lang==='plantuml';
   if(!n&&!m.title&&!items.some(it=>it.k==='bstart'||it.k==='bsep'||it.k==='bend'))return null;
   const C={ink:cv('--ink'),panel:cv('--panel'),line2:cv('--line-2'),frame:cv('--frame'),accent:cv('--accent'),note:cv('--note'),noteLine:cv('--note-line'),box:cv('--box'),bar:cv('--bar'),tab:cv('--tab')};
-  const lines=s=>String(s).split('\n');
+  // 簡易 Markdown: 行頭の空白は保持 (タブは 2)、"- " で始まる行は箇条書き "• "
+  const mdLine=l=>{const m=/^([ \t]*)(-[ \t]+)?(.*)$/.exec(l);return '\u00A0'.repeat(m[1].replace(/\t/g,'  ').length)+(m[2]?'• ':'')+m[3];};
+  const lines=s=>String(s).split('\n').map(mdLine);
   const mw=s=>ctx.measureText(s).width;
   const tw=s=>{let w=0;for(const l of lines(s)){const v=mw(l);if(v>w)w=v;}return w;};
   const LHT=16,TLH=18;
@@ -1185,7 +1195,7 @@ function layout(m){
     +`.mh{fill:${C.panel};stroke:${C.accent};stroke-width:1.5;display:none}.sel .mh{display:inline}`
     +`.sel .msg,.sel .destroy{stroke:${C.accent}}`
     +`.sel .box,.sel .note,.sel .blk,.sel .pbox,.sel .bar,.sel .sep,.sel .tab{stroke:${C.accent};stroke-width:2}`
-    +`.sel .blk,.sel .tab,.sel .msg{stroke-width:3;filter:drop-shadow(0 0 4px color-mix(in srgb,${C.accent} 55%,transparent))}`
+    +`.sel .blk,.sel .tab,.sel .msg,.sel .box,.sel .note{stroke-width:3;filter:drop-shadow(0 0 4px color-mix(in srgb,${C.accent} 55%,transparent))}`
     +''
     +`.sel[data-kind=title] .t,.sel[data-kind=msg] .t{fill:${C.accent}}`
     +`#ov{pointer-events:none}#ov .gd{stroke:${C.accent};stroke-width:1.5;stroke-dasharray:6 4;fill:none}#ov .gb{fill:${C.accent};fill-opacity:.1;stroke:${C.accent};stroke-width:1;stroke-dasharray:4 3}`
@@ -1678,9 +1688,8 @@ function startEdit(n,what){
     if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='s')return;
     ev.stopPropagation();
     if(ev.key==='Enter'&&!ev.isComposing&&ev.keyCode!==229){
-      if(ev.target===inp&&ev.shiftKey)return;
       ev.preventDefault();
-      if(ev.target===inp&&ev.altKey){
+      if(ev.target===inp&&(ev.ctrlKey||ev.metaKey)){
         if(!document.execCommand('insertText',false,'\n')){inp.setRangeText('\n',inp.selectionStart,inp.selectionEnd,'end');fit();}
         return;
       }
@@ -2110,9 +2119,7 @@ function dragOverlay(p,cy){
         if(p.y>g.top){const tg=dropPartTarget(p.y,createLineOf(pr)??-1);h=hline(tg?(tg.ay??tg.y):g.bottom);}
         else h=hline(g.top);
       }else{
-        h=`<rect class="gb" x="${p.x-30}" y="0" width="60" height="${g.H}"/><line class="gd" x1="${p.x}" y1="0" x2="${p.x}" y2="${g.H}"/>`;
-        const b=boxAtX(p.x);
-        if(b)h+=frame(b.x0,b.x1);
+        h=`<line class="gd" x1="${p.x}" y1="0" x2="${p.x}" y2="${g.H}"/>`;
       }
       break;
     }
@@ -2142,6 +2149,8 @@ view.addEventListener('pointermove',e=>{
   D.lp={x:p.x,y:p.y};
   dragCursor(p);
   dragOverlay(p,e.clientY);
+  autoScroll.cx=e.clientX;autoScroll.cy=e.clientY;
+  if(!autoScroll.raf)autoScroll.raf=requestAnimationFrame(autoScrollStep);
   cancelAnimationFrame(D.raf);
   D.raf=requestAnimationFrame(()=>{if(drag===D&&D.on)dragPreview(D.lp);});
 });
@@ -2150,9 +2159,39 @@ for(const ev of ['keydown','keyup'])window.addEventListener(ev,e=>{
     if(setDragCopy(e.ctrlKey||e.metaKey)){dragCursor(drag.lp);dragPreview(drag.lp);}
   }
 });
+/* ドラッグ中の自動スクロール: ポインタが図の欄の端 40px 以内 (上端は固定表示の参加者帯の下) か外にある間、端に近いほど速く (最大 24px/フレーム) */
+const autoScroll={raf:0,cx:0,cy:0};
+function autoScrollStep(){
+  autoScroll.raf=0;
+  const D=drag;
+  if(!D.on||!D.moved)return;
+  const r=stage.getBoundingClientRect(),sh=$('#stickyHdr'),E=40,{cx,cy}=autoScroll;
+  const top=sh&&sh.offsetHeight?Math.max(r.top,Math.min(sh.getBoundingClientRect().bottom,r.top+r.height/3)):r.top;
+  const sp=d=>Math.min(24,Math.ceil((E-d)/3)); // d: 端からの距離 (外は負)
+  let dx=0,dy=0;
+  if(cy<top+E)dy=-sp(cy-top);else if(cy>r.bottom-E)dy=sp(r.bottom-cy);
+  if(cx<r.left+E)dx=-sp(cx-r.left);else if(cx>r.right-E)dx=sp(r.right-cx);
+  if(!dx&&!dy)return;
+  const x0=stage.scrollLeft,y0=stage.scrollTop;
+  stage.scrollLeft+=dx;stage.scrollTop+=dy;
+  if(stage.scrollLeft===x0&&stage.scrollTop===y0)return;
+  const p=svgPt({clientX:cx,clientY:cy});
+  D.lp={x:p.x,y:p.y};
+  dragCursor(p);dragOverlay(p,cy);
+  cancelAnimationFrame(D.raf);
+  D.raf=requestAnimationFrame(()=>{if(drag===D&&D.on)dragPreview(D.lp);});
+  autoScroll.raf=requestAnimationFrame(autoScrollStep);
+}
+/* Esc でドラッグを取り消し (離した時のクリックも無視) */
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!drag.on)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  endDrag({ctrlKey:false,metaKey:false},'esc');
+},true);
 function endDrag(e,cancel){
   const D=drag;
   if(!D.on)return;
+  cancelAnimationFrame(autoScroll.raf);autoScroll.raf=0;
   setDragCopy(e.ctrlKey||e.metaKey);
   D.on=false;
   cancelAnimationFrame(D.raf);
@@ -2162,11 +2201,16 @@ function endDrag(e,cancel){
   clearPreview();hideDropLine();
   try{view.releasePointerCapture(D.pid);}catch(err){}
   if(!D.moved)return;
+  if(cancel==='esc'){D.escHold=true;return;} // moved は指を離すまで保持
   setTimeout(()=>{D.moved=false;},0);
   if(cancel)return;
   applyDrop(svgPt(e),getL(),false);
 }
-window.addEventListener('pointerup',e=>endDrag(e,false));
+window.addEventListener('pointerup',e=>{
+  const D=drag;
+  if(D.escHold){D.escHold=false;setTimeout(()=>{D.moved=false;},0);return;}
+  endDrag(e,false);
+});
 window.addEventListener('pointercancel',e=>endDrag(e,true));
 
 function applyDrop(p,L,dry){
@@ -2893,7 +2937,7 @@ function showMenu(x,y,items,ctx){
       const s=it.inp,r=document.createElement('div');
       r.className='row inp';
       const h=document.createElement('span');h.className='h';h.textContent=it.h;r.appendChild(h);
-      // multi: 複数行 (textarea、Enter で改行、Ctrl+Enter で閉じる)
+      // multi: 複数行 (textarea、Ctrl+Enter で改行、Enter で閉じる)
       const tx=document.createElement(s.multi?'textarea':'input');
       if(s.multi){r.classList.add('multi');tx.wrap='off';tx.rows=Math.min(8,Math.max(1,String(s.val).split('\n').length));}
       else tx.type='text';
@@ -2921,7 +2965,12 @@ function showMenu(x,y,items,ctx){
       tx.addEventListener('compositionend',apply);
       tx.addEventListener('keydown',e=>{
         if(e.isComposing)return;
-        if(e.key==='Enter'&&(!s.multi||e.ctrlKey||e.metaKey)){e.preventDefault();if(!(menuCtx&&menuKeep))hideMenu();}
+        if(e.key==='Enter'&&s.multi&&(e.ctrlKey||e.metaKey)){
+          // Ctrl(⌘)+Enter で改行 (input イベントで即時反映)
+          e.preventDefault();
+          if(!document.execCommand('insertText',false,'\n')){tx.setRangeText('\n',tx.selectionStart,tx.selectionEnd,'end');tx.dispatchEvent(new Event('input'));}
+        }
+        else if(e.key==='Enter'){e.preventDefault();if(!(menuCtx&&menuKeep))hideMenu();}
         else if(e.key==='Escape'){
           // 開いた時の値に戻して閉じる
           e.preventDefault();
@@ -3168,14 +3217,14 @@ function menuFor(g,p,c){
     return{cls:'samp',row:SAMPLE_COLS.map(([nm,v])=>({sw:v,t:nm+': '+v,on:raw===(pm?pmHex(ck,v):v).toLowerCase(),f:setLine(l=>colLine(ck,l,v))}))};
   };
   const brToNl=s=>String(s??'').replace(/<br\s*\/?>/gi,'\n').replace(/\\n/g,'\n');
-  const txtRow=h=>({h,inp:{multi:true,val:brToNl(model.byLine[n]&&model.byLine[n].raw),ph:'改行可 (Ctrl+Enter で閉じる)',f:v=>setText(n,v)}});
+  const txtRow=h=>({h,inp:{multi:true,val:brToNl(model.byLine[n]&&model.byLine[n].raw),ph:'Ctrl+Enter で改行',f:v=>setText(n,v)}});
   let items;
   if(kind==='pbox'&&n!=null){
     items=[
       {h:'Group 名',inp:{
         multi:true,
         val:brToNl(splitBoxLine(L[n]).rawTitle),
-        ph:'改行可 (Ctrl+Enter で閉じる)',
+        ph:'Ctrl+Enter で改行',
         f:v=>setLine(l=>{
           const b=splitBoxLine(l),col=colRaw('pbox',l),t0=String(v).replace(/\r\n?/g,'\n').trim();
           const t=pm?t0.replace(/\n/g,'\\n'):t0.replace(/\n/g,'<br/>');
@@ -3215,7 +3264,7 @@ function menuFor(g,p,c){
       return q&&q.line!=null?q.line:null;
     };
     items=[
-      {h:'表示名',inp:{multi:true,val:brToNl(partLbl()),ph:'改行可 (Ctrl+Enter で閉じる)',f:v=>{const n=declLine();if(n!=null)setPart(n,null,v);}}},
+      {h:'表示名',inp:{multi:true,val:brToNl(partLbl()),ph:'Ctrl+Enter で改行',f:v=>{const n=declLine();if(n!=null)setPart(n,null,v);}}},
       {h:'ID',inp:{val:pr.id,ph:'ID',check:v=>{const q=model.parts.find(x=>x.id===cid);return q?partIdErr(q,v.trim()):'';},
         f:v=>{const n=declLine();if(n==null)return;setPart(n,v.trim(),null);if(model.parts.some(x=>x.id===v.trim()))cid=v.trim();}}},
       {h:'種別',row:kinds.map(kd=>({t:kd,on:kd===curKind,f:()=>setPartType(i,kd)}))},

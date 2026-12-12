@@ -89,10 +89,11 @@ if (out.trim()) {
   } catch (_) {}
 }
 
-const session = out.match(/Current session:\s*(\d+)% used(?:\s*·\s*resets\s*([^\n]+))?/i);
-const week = out.match(/Current week(?:\s*\(all models\))?:\s*(\d+)% used(?:\s*·\s*resets\s*([^\n]+))?/i);
+// 🤖 AI変更: used と resets の間の経過表示 ("· 4h 30m of 5h" / "· day 3 of 7"、2026-12-11 以降) を読み飛ばす
+const session = out.match(/Current session:\s*(\d+)% used(?:[^\n]*?·\s*resets\s*([^\n]+))?/i);
+const week = out.match(/Current week(?:\s*\(all models\))?:\s*(\d+)% used(?:[^\n]*?·\s*resets\s*([^\n]+))?/i);
 // モデル別の週次枠: "Current week (Fable): 72% used · resets ..."（all models 以外。無い場合もある）
-const weekAlt = out.match(/Current week\s*\((?!all models)([^)]+)\):\s*(\d+)% used(?:\s*·\s*resets\s*([^\n]+))?/i);
+const weekAlt = out.match(/Current week\s*\((?!all models)([^)]+)\):\s*(\d+)% used(?:[^\n]*?·\s*resets\s*([^\n]+))?/i);
 
 // 今回の /usage に情報がない枠（usage）は、前回の最後の値を継続しているものとして引き継ぐ
 const sessionPct = session ? Number(session[1]) : (lastKnown.sessionPct ?? null);
