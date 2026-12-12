@@ -2,7 +2,7 @@
 <meta name="theme-color" content="#fafaf7">
 <title>Antigravity Usage Panel</title>
 <style>
-:root{--bg:#fafaf7;--card:#ffffff;--fg:#1d1d1b;--mut:#6b6b65;--bar:#3c6fb4;--bar2:#9bb8df;--line:#e3e2dc;--s1:#2a78d6;--s2:#1baf7a;--s3:#eb6834;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#17a2b8;--s9:#8c564b;--s10:#6c757d;--s0:#8a8a84;--wk:#d08c4a}
+:root{--bg:#fafaf7;--card:#ffffff;--fg:#1d1d1b;--mut:#6b6b65;--bar:#3c6fb4;--bar2:#9bb8df;--line:#e3e2dc;--s1:#2a78d6;--s2:#1baf7a;--s3:#eb6834;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#17a2b8;--s9:#8c564b;--s10:#6c757d;--s0:#8a8a84;--wk:#d08c4a;--weekend:#f6f6f3}
 :root{color-scheme:light}
 button,select{touch-action:manipulation}
 button:focus-visible,select:focus-visible{outline:2px solid var(--bar);outline-offset:2px}
@@ -136,6 +136,34 @@ const localTicks = (t0, t1, stepMin) => {
   return out;
 };
 
+// 🤖 AI追加: 土日（ローカル時刻）の背景帯を薄いグレーで描画
+const weekendBg = (t0, t1, xFn, pt, pb, h) => {
+  if (!(t1 > t0)) return '';
+  const d = new Date(t0);
+  d.setHours(0, 0, 0, 0);
+  let out = '', spanA = null, spanB = null;
+  const flush = () => {
+    if (spanA === null) return;
+    const x0 = xFn(Math.max(spanA, t0)), x1 = xFn(Math.min(spanB, t1));
+    if (x1 > x0) out += '<rect x="' + x0.toFixed(1) + '" y="' + pt + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (h - pt - pb) + '" fill="var(--weekend)"/>';
+    spanA = spanB = null;
+  };
+  while (d.getTime() < t1) {
+    const dow = d.getDay();
+    const a = d.getTime();
+    d.setDate(d.getDate() + 1);
+    const b = d.getTime();
+    if (dow === 0 || dow === 6) {
+      if (spanA === null) spanA = a;
+      spanB = b;
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return out;
+};
+
 const usedOf = (s, key) => {
   const lim = s?.limits?.[key];
   if (!lim) return null;
@@ -191,10 +219,17 @@ function usageChart() {
     const clipId = 'plotArea-' + c.nm;
     const clip = '<clipPath id="' + clipId + '"><rect x="' + PL + '" y="0" width="' + (W - PL - PR) + '" height="' + H + '"/></clipPath>';
 
-    const tri = (s, st, rs, title, outline, en = rs) => '<polygon points="' + x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB) + '" fill="' + s.col + '" fill-opacity="0.05"' + (outline ? ' stroke="' + s.col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + s.label + ' ' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
-    const bands = visibleSeries.map(s => (D.windows?.[s.key] || [])
-      .filter(w => !(s.p && s.p.pct > 0 && Math.abs(w.reset - s.p.reset) < 15 * 60000))
-      .map(w => tri(s, w.start, w.reset, '過去の枠', true, w.end)).join('') + (s.p && s.p.pct > 0 && s.p.start && s.p.reset ? tri(s, s.p.start, s.p.reset, '現在の枠', false) : '')).join('');
+    // 🤖 AI変更: 枠エリア(tri)の背面に不透明な白下地(var(--card))を敷き、背後の土日グレーを透過させない（グリッド線より背面に描画）
+    const triPts = (st, rs, en = rs) => x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB);
+    const triMask = (st, rs, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="var(--card)"/>';
+    const tri = (s, st, rs, title, outline, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="' + s.col + '" fill-opacity="0.05"' + (outline ? ' stroke="' + s.col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + s.label + ' ' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
+    const bandItems = visibleSeries.flatMap(s => [
+      ...(D.windows?.[s.key] || [])
+        .filter(w => !(s.p && s.p.pct > 0 && Math.abs(w.reset - s.p.reset) < 15 * 60000))
+        .map(w => ({ s, st: w.start, rs: w.reset, title: '過去の枠', outline: true, en: w.end })),
+      ...(s.p && s.p.pct > 0 && s.p.start && s.p.reset ? [{ s, st: s.p.start, rs: s.p.reset, title: '現在の枠', outline: false, en: s.p.reset }] : []),
+    ]);
+    const bands = '<g clip-path="url(#' + clipId + ')">' + bandItems.map(b => triMask(b.st, b.rs, b.en)).join('') + bandItems.map(b => tri(b.s, b.st, b.rs, b.title, b.outline, b.en)).join('') + '</g>';
 
     const now = Date.now();
     const linesAndDots = visibleSeries.map(s => {
@@ -311,8 +346,9 @@ function usageChart() {
     // 🤖 AI変更: 現在ラベルをグラフ最上部(PT直上)へ移動
     const nowLine = '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (x(now) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT - 1) + '" font-size="15" text-anchor="' + (x(now) > W / 2 ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
 
-    const plot = '<g clip-path="url(#' + clipId + ')">' + bands + linesAndDots + projLines + resetLines + nowLine + hitMarkers + '</g>';
-    document.getElementById(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + c.title + '">' + clip + grid + plot + xLabels + '</svg>';
+    const wkBg = weekendBg(t0, t1, x, PT, PB, H);
+    const plot = '<g clip-path="url(#' + clipId + ')">' + linesAndDots + projLines + resetLines + nowLine + hitMarkers + '</g>';
+    document.getElementById(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + c.title + '">' + clip + wkBg + bands + grid + plot + xLabels + '</svg>';
   };
 
   const ranges = [['1h', 1], ['5h', 5], ['12h', 12], ['24h', 24], ['3d', 72], ['7d', 168], ['15d', 360], ['30d', 720]];
@@ -706,7 +742,8 @@ function cumChart() {
       }).join('');
     }).join('');
 
-    el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="使用量">' + grid + barSeries + xl + '</svg>';
+    const wkBg = weekendBg(t0, t1, x, PT, PB, H);
+    el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="使用量">' + wkBg + grid + barSeries + xl + '</svg>';
 
     const avg = {};
     for (const rec of MS) {

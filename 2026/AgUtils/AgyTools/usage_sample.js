@@ -261,15 +261,17 @@ if (out.trim()) {
 const lines = out.trim().split('\n').map(l => l.trim()).filter(Boolean);
 
 const parsed = {};
+let parsedCount = 0;
 for (const line of lines) {
-  const parts = line.split('\t');
-  if (parts.length < 4) continue;
-  const [modelGroup, limitType, pctStr, resetStr] = parts;
+  const parts = line.split('\t').map(p => p.trim());
+  if (parts.length < 3) continue;
+  const [modelGroup, limitType, pctStr, resetStr = ''] = parts;
+  const remainPct = parseInt(pctStr.replace('%', ''), 10);
+  if (isNaN(remainPct)) continue;
   const g = modelGroup.toLowerCase();
   const prefix = g.includes('argon') ? 'gemini_argon' : g.includes('gemini') ? 'gemini' : 'claude_gpt';
   const key = prefix + (limitType.toLowerCase().includes('five') ? '_5h' : '_week');
-  const remainPct = parseInt(pctStr.replace('%', ''), 10);
-  const pct = isNaN(remainPct) ? 100 : remainPct;
+  const pct = remainPct;
   parsed[key] = {
     group: modelGroup,
     type: limitType,
@@ -277,6 +279,7 @@ for (const line of lines) {
     usedPct: 100 - pct, // 使用率 (%)
     reset: resetStr
   };
+  parsedCount++;
 }
 
 // 今回の /usage に情報がない枠（usage）は、前回の最後の値を継続しているものとして引き継ぐ
@@ -287,7 +290,7 @@ for (const [k, lim] of Object.entries(lastKnownLimits)) {
 }
 
 // agy から1行も取得できなかった場合は、前回値の使い回しを記録せず失敗として終了する（偽の値を残さない）
-if (!lines.some(l => l.split('\t').length >= 4)) {
+if (parsedCount === 0) {
   const msg = 'Failed to get agy /usage (no rows). ' + (agyErr || 'output: ' + JSON.stringify(out.slice(0, 500))) + ' | PATH=' + (process.env.PATH || '').slice(0, 300);
   try { fs.appendFileSync(path.join(path.dirname(samplesPath), 'sample_error.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch { /* ignore */ }
   console.error(msg);

@@ -2,7 +2,7 @@
 <meta name="theme-color" content="#fafaf7">
 <title>Claude Usage Panel</title>
 <style>
-:root{--bg:#fafaf7;--card:#ffffff;--fg:#1d1d1b;--mut:#6b6b65;--bar:#d97706;--line:#e3e2dc;--s1:#2a78d6;--s2:#1baf7a;--s3:#eb6834;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#17a2b8;--s9:#8c564b;--s10:#6c757d;--s0:#8a8a84;--wk:#854d0e}
+:root{--bg:#fafaf7;--card:#ffffff;--fg:#1d1d1b;--mut:#6b6b65;--bar:#d97706;--line:#e3e2dc;--s1:#2a78d6;--s2:#1baf7a;--s3:#eb6834;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#17a2b8;--s9:#8c564b;--s10:#6c757d;--s0:#8a8a84;--wk:#854d0e;--weekend:#f6f6f3}
 :root{color-scheme:light}
 button,select{touch-action:manipulation}
 button:focus-visible,select:focus-visible{outline:2px solid var(--bar);outline-offset:2px}
@@ -132,6 +132,34 @@ const localTicks = (t0, t1, stepMin) => {
   for (let ms = mid + Math.ceil((t0 - mid) / step) * step; ms <= t1; ms += step) {
     out.push(ms);
   }
+  return out;
+};
+
+// 🤖 AI追加: 土日（ローカル時刻）の背景帯を薄いグレーで描画
+const weekendBg = (t0, t1, xFn, pt, pb, h) => {
+  if (!(t1 > t0)) return '';
+  const d = new Date(t0);
+  d.setHours(0, 0, 0, 0);
+  let out = '', spanA = null, spanB = null;
+  const flush = () => {
+    if (spanA === null) return;
+    const x0 = xFn(Math.max(spanA, t0)), x1 = xFn(Math.min(spanB, t1));
+    if (x1 > x0) out += '<rect x="' + x0.toFixed(1) + '" y="' + pt + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (h - pt - pb) + '" fill="var(--weekend)"/>';
+    spanA = spanB = null;
+  };
+  while (d.getTime() < t1) {
+    const dow = d.getDay();
+    const a = d.getTime();
+    d.setDate(d.getDate() + 1);
+    const b = d.getTime();
+    if (dow === 0 || dow === 6) {
+      if (spanA === null) spanA = a;
+      spanB = b;
+    } else {
+      flush();
+    }
+  }
+  flush();
   return out;
 };
 
@@ -290,10 +318,16 @@ function usageChart() {
     const p = c.p && !(c.p.reset && c.p.reset < Date.now()) ? c.p : null, col = c.col;
     const pAlt = c.nm === '1w' && showAlt && ALT.length && PROJ.weekAlt && !(PROJ.weekAlt.reset && PROJ.weekAlt.reset < Date.now()) ? PROJ.weekAlt : null;
     const past = (D.windows?.[c.wk] || []).filter(w => !(p && p.pct > 0 && Math.abs(w.reset - p.reset) < 15 * 60000));
-    const tri = (st, rs, title, outline, en = rs) => '<polygon points="' + x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB) + '" fill="' + col + '" fill-opacity="0.08"' + (outline ? ' stroke="' + col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
-    const band = '<g clip-path="url(#plotArea)">' + past.map(w => tri(w.start, w.reset, '過去の枠', true, w.end)).join('') + (p && p.pct > 0 && p.start && p.reset ? tri(p.start, p.reset, '現在の枠', false) : '') + '</g>';
+    // 🤖 AI変更: 枠エリア(tri)の背面に不透明な白下地(var(--card))を敷き、背後の土日グレーを透過させない
+    const triPts = (st, rs, en = rs) => x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB);
+    const triMask = (st, rs, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="var(--card)"/>';
+    const tri = (st, rs, title, outline, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="' + col + '" fill-opacity="0.08"' + (outline ? ' stroke="' + col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
+    const curBand = p && p.pct > 0 && p.start && p.reset ? [{ start: p.start, reset: p.reset, end: p.reset, title: '現在の枠', outline: false }] : [];
+    const bandItems = [...past.map(w => ({ start: w.start, reset: w.reset, end: w.end, title: '過去の枠', outline: true })), ...curBand];
+    const wkBg = weekendBg(t0, t1, x, PT, PB, H);
+    const band = '<g clip-path="url(#plotArea)">' + bandItems.map(b => triMask(b.start, b.reset, b.end)).join('') + bandItems.map(b => tri(b.start, b.reset, b.title, b.outline, b.end)).join('') + '</g>';
     const plot = '<g clip-path="url(#plotArea)">' + altLine() + line(c.key, col, c.p) + projLine(p, col) + projLine1h(p, col) + projLine(pAlt, ALT_COL, ALT_LABEL) + projLine1h(pAlt, ALT_COL, 'weekAltPct', ALT_LABEL) + resetLine(c.p, col, c.label) + nowLine + hit100All([[p, col, c.key, ''], [pAlt, ALT_COL, 'weekAltPct', ALT_LABEL]]) + '</g>';
-    document.getElementById(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="残量推移/' + c.nm + '">' + clip + band + grid + plot + xLabels + '</svg>';
+    document.getElementById(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="残量推移/' + c.nm + '">' + clip + wkBg + band + grid + plot + xLabels + '</svg>';
   };
 
   // 🤖 AI追加: モデル別の週次枠の記録 (最新サンプルのラベルと一致するもの) と、7d グラフ下の凡例 (表示切替つき)
@@ -630,7 +664,8 @@ function cumChart() {
       }).join('');
     }).join('');
 
-    el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="使用量">' + grid + barSeries + xl + '</svg>';
+    const wkBg = weekendBg(t0, t1, x, PT, PB, H);
+    el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="使用量">' + wkBg + grid + barSeries + xl + '</svg>';
 
     const avg = {};
     for (const rec of MS) {
