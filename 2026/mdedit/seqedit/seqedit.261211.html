@@ -1,11 +1,10 @@
 <!doctype html>
-<!-- 🤖 AI 生成: seqedit.html にスタイル案 B「Ink」を適用した版 (見た目のみ変更、機能とスクリプトは同一)。生成スクリプト: build.cjs -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>シーケンス図エディタ (スタイル案 B: Ink)</title>
+<title>シーケンス図エディタ</title>
 <style>
 :root{
   --bg:#e9ebef; --panel:#ffffff; --panel-2:#f4f5f8; --ink:#14171d; --muted:#5f6875;
@@ -166,79 +165,6 @@ body.view-only #bEdit{align-items:center;justify-content:center;padding:0 5px}
 body.view-only #sBlk{max-width:110px}
 body.view-only #view svg *{cursor:default!important}
 @media (max-width:820px){main{flex-direction:column}.src{width:100%;height:40%;border-right:0;border-bottom:1px solid var(--line)}}
-</style>
-<style id="skin" data-skin="B">
-/* 🤖 AI 生成: スタイル案 B「Ink」— 白地に墨色の罫線と朱色のアクセント・直線・影は段差のみ。機能とスクリプトは seqedit.html と同一 */
-:root{
-  --bg:#f2f0ec; --panel:#ffffff; --panel-2:#f6f3ee; --ink:#2a2420; --muted:#6f6356;
-  --line:#e2dccf; --line-2:#8f8170; --accent:#b23c17; --accent-ink:#ffffff; --accent-soft:rgba(178,60,23,.12);
-  --danger:#a3271f; --note:#fdf0b0; --box:#f7f1e6; --bar:#ecdcc2; --tab:#efe6d6;
-  --step:rgba(42,36,32,.20);
-  --ui:"BIZ UDPGothic","Yu Gothic UI","Hiragino Sans",Meiryo,system-ui,sans-serif;
-  --mono:"Cascadia Mono",Consolas,"Courier New",ui-monospace,monospace;
-}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --bg:#15110e; --panel:#1f1a16; --panel-2:#28221c; --ink:#f2e9dc; --muted:#ab9d8d;
-    --line:#3a3129; --line-2:#7d6f60; --accent:#f08a54; --accent-ink:#1c130d; --accent-soft:rgba(240,138,84,.18);
-    --danger:#ff9486; --note:#4a3f1c; --box:#2e2720; --bar:#4d3d2b; --tab:#342b23;
-    --step:rgba(0,0,0,.55);
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#15110e; --panel:#1f1a16; --panel-2:#28221c; --ink:#f2e9dc; --muted:#ab9d8d;
-  --line:#3a3129; --line-2:#7d6f60; --accent:#f08a54; --accent-ink:#1c130d; --accent-soft:rgba(240,138,84,.18);
-  --danger:#ff9486; --note:#4a3f1c; --box:#2e2720; --bar:#4d3d2b; --tab:#342b23;
-  --step:rgba(0,0,0,.55);
-}
-/* ヘッダー: 上に太いアクセント線、下にインクの罫線、角の立ったボタン */
-header{padding:7px 12px;gap:6px;border-top:3px solid var(--accent);border-bottom:1px solid var(--ink);font-size:12.5px}
-header::before{content:"SEQEDIT";font-weight:800;letter-spacing:.18em;font-size:12.5px;margin-right:6px;padding-bottom:1px;border-bottom:2px solid var(--accent)}
-header .grp{border-right:1px solid var(--line-2);padding-right:8px;margin-right:2px}
-header button,header select{border-radius:2px;background:transparent;border:1px solid var(--line-2);padding:3px 9px;letter-spacing:.01em;transition:background-color .12s,color .12s,border-color .12s}
-header button:hover:not(:disabled){background:var(--ink);color:var(--panel);border-color:var(--ink)}
-header select:hover{border-color:var(--ink)}
-button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button.pri{border-radius:2px}
-body.view-only header{border:0}
-body.view-only header::before{display:none}
-body.view-only header button,body.view-only header select{border-radius:2px;background:var(--panel);box-shadow:2px 2px 0 var(--step)}
-/* ソース欄 */
-#ln{border-right-color:var(--line-2)}
-/* 記法の文字をそのまま見せる: 等幅フォントの合字 (-> を矢印の字形にする等) を無効化 */
-#src,#lnI,#menu .row button,#edit,#editId,#colPop input,#pumlPop code,#pumlPop .pm-prev{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
-/* ヘッダーを 1 段に収めやすくする: 図の選択欄は幅を抑える (一覧を開けば全文が見える) */
-header #sBlk{max-width:250px;text-overflow:ellipsis}
-#blkHl{background:color-mix(in srgb,var(--accent) 8%,transparent)}
-#src{caret-color:var(--accent)}
-#split{border-right-color:var(--line-2)}
-/* 右クリックメニュー: インクの枠と段差の影 */
-#menu{border-radius:3px;padding:5px;border:1px solid var(--ink);box-shadow:5px 5px 0 var(--step)}
-#menu>button{border-radius:2px;padding:5px 11px}
-#menu .row{gap:4px;padding:5px 8px}
-#menu .row span{font-size:10.5px;font-weight:700;letter-spacing:.14em;border-bottom:1px solid var(--line);padding-bottom:2px;margin-bottom:2px}
-#menu .row button{border-radius:2px;background:transparent;border-color:var(--line-2)}
-#menu .sw{border-radius:2px}
-#menu hr{border-top-color:var(--line-2)}
-#menu>button.pin{border-radius:2px}
-#menu .row.dirsw .swt{border-radius:3px;border-color:var(--ink);background:transparent}
-#menu .row.dirsw .swt i{border-radius:2px}
-.sw-bg{background-image:conic-gradient(#ddd5c6 25%,#fff 25% 50%,#ddd5c6 50% 75%,#fff 75%)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sw-bg{background-image:conic-gradient(#40362d 25%,#2a231d 25% 50%,#40362d 50% 75%,#2a231d 75%)}}
-:root[data-theme="dark"] .sw-bg{background-image:conic-gradient(#40362d 25%,#2a231d 25% 50%,#40362d 50% 75%,#2a231d 75%)}
-/* 通知・ポップアップ・インライン編集 */
-#st{border-radius:2px;box-shadow:4px 4px 0 var(--step);letter-spacing:.02em}
-#colPop{border-radius:3px;border-color:var(--ink);box-shadow:6px 6px 0 var(--step)}
-#colPop .cp-ft button,#colPop .cp-clr,#colPop .cp-x,#cpFmt,#cpEye,#colPop .cp-num input,#colPop .cp-txt,#colPop .cp-sw{border-radius:2px}
-#cpSV,#cpPv{border-radius:2px}
-#pumlPop .pm-card{border-radius:3px;border-color:var(--ink);box-shadow:8px 8px 0 var(--step)}
-#pumlPop .pm-list,#pumlPop .pm-prev{border-radius:2px}
-#pumlPop .pm-ft button{border-radius:2px}
-#edit,#editId{border-radius:0}
-#editCol{border-radius:2px}
-/* 図: 角の立った参加者、付箋風の Note (色はトークンから取得) */
-#view .box,#dragPv .box,#stickyBody .box{rx:1px}
-#view .note,#dragPv .note{filter:drop-shadow(2px 2px 0 var(--step))}
 </style>
 </head>
 <body>
