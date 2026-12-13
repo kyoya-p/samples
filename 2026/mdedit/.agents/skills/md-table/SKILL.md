@@ -1,0 +1,57 @@
+---
+name: md-table
+description: Markdown (GFM) 表の単一HTMLエディタ (table/table.html) の構成・仕様リファレンス。表エディタの改修時に参照。
+generated: AI
+update: 2026-12-13 (末尾追加ボタン撤去・コード構成・GFM との差異)
+---
+
+<!-- 🤖 AI 生成: 2026-12-12 作成、2026-12-13 改訂。table/table.html の実装内容に基づく -->
+
+# md-table — Markdown 表エディタ
+
+## 対象ファイル
+
+- 本体: `table/table.html`（`2026/mdedit/` からの相対パス）。`seqedit/seqedit.html` の画面構成（操作レール / 文書バー / 左=GUI・右=ソース / ステータスバー / 表示モード）を流用した新規実装
+- 操作仕様の出典: `Memo.md`「表の操作」（ユーザー文書。指示なしに書き換えない）。2026-12-12 のユーザー指示「実用的な設計」によりスプレッドシート式へ変更し、Memo.md と次の点が異なる: Delete は行/列でも内容削除 (行/列削除は Ctrl+− / メニュー)、Ctrl+クリックは選択への追加
+
+## 主要仕様
+
+1. **モード**: `?e` 無し = 表示モード（全表をインライン書式付きで描画）、`?e` 有り = 編集モード（seqedit と同じ規約）
+2. **表検出 `findTables`**: ヘッダー行 + 区切り行（両方 `|` を含み列数一致）。本文は空行・`|` 無し行・フェンス/見出し/引用で終了 (`isRowLine`)。フェンスコードブロック内は除外。直前の見出しを表名に使用
+3. **セル値**: 表示値で保持（`<br>` ⇄ 改行、`\|` ⇄ `|`）。列数不足の行は空セルで補完。列数超過の行があると表全体をその列数へ拡張 (超過セルを捨てない)
+4. **書き戻し `serialize`**: 整形 ON = `formatRows`。ソース欄と同じフォントで canvas 実測 (`mw`) し、列幅 = 最長セルの実測幅、縦線 c の理想 x を累積で決定。行ごとに縦線の実測 x が理想に最も近い空白数 (区切り行は `-` の数、既定配置は 3 以上) を選ぶ。整形 OFF = 内容が変わっていない行と区切り行は元の文字列を維持
+5. **セルの状態 (スプレッドシート式)**: `mode` = ready (選択中: アクティブセルの textarea にフォーカス・全文選択、キャレット/選択色は透明) / edit (編集中) / none。textarea は `.edt` 以外 `pointer-events:none`。ready で文字入力 (beforeinput / compositionstart) → 内容を置換して edit (editKind=enter: 矢印で確定移動)。F2 / Enter / アクティブセルの 450ms 以内の 2 度目の押下 (`cellDown` で自前判定) → edit (editKind=edit: 矢印でキャレット移動、F2 で切替)
+6. **キー**: ready = 矢印移動 / Shift+矢印 範囲 / Ctrl+矢印 端、Tab/Shift+Tab (最終セルで行追加)、Delete/Backspace 選択範囲の内容削除、Ctrl+A 全セル、Ctrl+D 下方向へコピー、Esc 範囲解除。edit = Enter 確定して下へ、Shift/Alt+Enter セル内改行、Ctrl+Enter 選択範囲全体へ入力、Tab 確定して右へ、Esc 取消 (編集前の値に戻す)。行/列選択中 = Delete 内容削除、Ctrl+− 削除、Ctrl++ 挿入。Ctrl+Z/Y = 独自 Undo (ソース全文スナップショット、同一セル/ソース入力は 1 秒以内で結合)
+7. **選択**: クリック / ドラッグで範囲、Shift で拡張、Ctrl で追加 (Ctrl+クリックで選択済みは解除)、行/列見出しクリック (Shift 範囲・Ctrl トグル)、左上角で全セル
+8. **ドラッグ・挿入**: 選択行/列の見出しドラッグで他の行/列が transform アニメで道を空け移動。矩形選択の枠 (`#selbox` の辺) ドラッグでセル移動 (Ctrl でコピー、表内にクランプ、移動先は上書き)。行/列見出しの境界の `.ins` (＋) クリックでその位置に行/列を挿入 (ホバーでガイド線、`--tw` / `--th`)。末尾への追加も最終行/最終列の境界の ＋ で行い、専用の末尾追加ボタンは置かない (2026-12-13 ユーザー指示で撤去)
+9. **クリップボード**: copy/cut/paste イベントで TSV (Excel 互換の引用符) と内部クリップボード。貼り付けは「内部クリップボード一致 > Markdown 表 > TSV」。セル選択中は左上から上書き (表を自動拡張、1 値なら選択全体へ)、行/列選択中は先頭選択の前に挿入 (ヘッダー選択時は後)。編集中のセルは標準の貼り付け。メニューに「Markdown 表としてコピー」
+10. **右クリックメニュー**: 切り取り/コピー/貼り付け/内容を削除/下方向へコピー、行/列 (選択範囲が含む行/列) の挿入・移動・削除、列配置、表の整形・削除。ヘッダー行の削除・上への挿入、全列削除は無効化
+11. **ソース欄**: 行番号の表範囲を着色、フォーカス中のセル行を強調。キャレットのある表を編集対象に切替。CJK を `size-adjust:110%` で合成し Consolas と 1:2 幅に揃える
+12. **永続化**: localStorage `mdtable.src` / `mdtable.doc` / `mdtable.w` / `mdtable.fmt`、URL ハッシュ `#z=`（deflate-raw + base64url）/ `#src=`、IndexedDB `mdtable`/`kv`/`handle`。File System Access で開く/保存/再読込/外部変更追従（1.5 秒ポーリング）
+
+## GFM 仕様との差異 (https://github.github.com/gfm/#tables-extension- 0.29-gfm で確認)
+
+- 列数超過の行: GFM は超過セルを無視 (Example 204)、本実装は表を拡張
+- `|` を含まない非空行: GFM は表の行として続く (Example 202)、本実装は表の終端
+- 区切り行の `-` 数: GFM は 1 個から可 (Example 199)。整形時の既定配置 3 個以上は表記上の選択で仕様違反ではない
+- 一致点: ヘッダー行と区切り行の列数一致が必須 (Example 203)、`\|` はコードスパン内でも `|` (Example 200)、空行・ブロック開始で終端 (Example 201)
+
+## コード構成 (script 内の番号付きセクション)
+
+1. 定数・状態 (`mode` / `editKind` / `editOrig` / `sel={k,s,a,e}`) 2. 解析・書き戻し (`findTables` / `parseTable` / `serialize` / `formatRows` / `mw` / `setMeasureFont`) 3. 同期・Undo (`refresh` / `setSrc` / `writeT` / `pushUndo` / `restoreSnap`) 4. 描画 (`render` / `syncTableVars` / `renderView`) 5. 選択・状態遷移 (`setSel` / `ready` / `startEdit` / `cancelEdit` / `selCell` / `syncBox` / `cellAt`) 6. 表操作 (`insRows` / `insCols` / `delRows` / `delCols` / `reorder` / `clearContents` / `fillDown` / `moveCells` / `putItems`) 7. クリップボード (`tsv` / `parseTSV` / `pasteSel`) 8. マウス (`pend` ドラッグ管理 / 見出しドラッグ / `boxDown` / `cellDown`) 9. セル内キー 10. 右クリックメニュー 11. 全体キー・copy/cut/paste 12. ソース欄・行番号・ステータス 13. ダイアログ・ツールバー 14. ファイル I/O 15. 永続化・起動
+
+## 実装上の注意
+
+- セルの textarea は `pointer-events:none` のため、座標からのセル特定は `elementsFromPoint` (`cellAt`)
+- セル内で処理したキーは `done()` (preventDefault + stopPropagation) で全体キー処理への伝播を止める。止めないと Esc 等が二重処理される
+- `#menu`・Undo/Redo ボタンは pointerdown を preventDefault してセルのフォーカスを保持
+- 行/列選択中 (フォーカスは `#view`) の Ctrl+C/X/V は copy/cut/paste イベントが来ない場合に備え 60ms のフォールバックタイマー
+- `--tw` / `--th` (挿入ガイド線の長さ) は表の実寸と見出しセル寸法から `syncTableVars` で算出。表の外に要素を足すと長さがずれる
+- 整形の実測前にソース欄フォントを `document.fonts.load` で読込 (800ms で打ち切り)。BIZ UDGothic を直接使うと `\` が ¥ 表示になるため Consolas + `SrcCJK` (@font-face、CJK のみ)
+- ソース入力中の Undo は `followCaret` でキャレット位置の表へ切り替えてから復元
+
+## 動作確認
+
+- Playwright（npx キャッシュの `playwright` + `channel:'chrome'`）。`TEMP`/`TMP` を別ディレクトリにして実行（memory: temp-null-dacl-playwright-hang）
+- 確認済み (2026-12-13): 選択・入力置換・F2 追記・セル内改行・Esc 取消、範囲コピー/貼り付け (表拡張)、外部 TSV、Delete、Ctrl+D、途中/末尾挿入、枠ドラッグ移動、実測整形 (縦線のずれ最大 0.04px)、JS エラー無し
+- 未確認: File System Access による開く/保存/再読込/外部変更追従、改稿後の表示モード
