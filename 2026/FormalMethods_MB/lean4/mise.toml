@@ -1,0 +1,4 @@
+[tools]
+coreutils = "latest"
+"github:leanprover/lean4" = "4.36.0"
+

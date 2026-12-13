@@ -1,0 +1,6 @@
+# 🤖 AI生成: Quint実行環境(Apalache利用のためJava要)
+[tools]
+node = "lts"
+java = "temurin-21"
+"npm:@informalsystems/quint" = "0.35.0"
+
