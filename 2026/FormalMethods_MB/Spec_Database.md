@@ -44,6 +44,7 @@ Web アプリ (Firebase JS SDK, モジュラー API) から利用する Cloud Fi
 - W4: トランザクションで読んだドキュメントが外部で変更された場合、自動で再実行 (有限回)。トランザクション関数は複数回実行されうる。
 - W5: バッチ書込みは再試行なし。
 - W6: オフライン時、トランザクションは失敗。バッチ書込みは実行される。
+- W7: `set()` は未存在のドキュメントを作成、既存のドキュメントは上書き (`{ merge: true }` 指定時を除く)。
 
 # オフライン
 
@@ -69,6 +70,8 @@ Web アプリ (Firebase JS SDK, モジュラー API) から利用する Cloud Fi
 - https://firebase.google.com/docs/firestore/data-model
 - https://firebase.google.com/docs/firestore/manage-data/data-types
 - https://firebase.google.com/docs/firestore/quotas
+- https://firebase.google.com/docs/firestore/manage-data/add-data
+- https://firebase.google.com/docs/firestore/manage-data/delete-data
 - https://firebase.google.com/docs/firestore/manage-data/transactions
 - https://firebase.google.com/docs/firestore/manage-data/enable-offline
 - https://firebase.google.com/docs/firestore/security/get-started
