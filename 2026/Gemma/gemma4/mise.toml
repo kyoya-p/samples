@@ -1,5 +1,8 @@
+[task_config]
+shell = "nu -c"
+
 [tools]
-coreutils = "latest"
+nushell = "latest"
 "github:ggml-org/llama.cpp" = { version = "b13171", asset_pattern = "llama-*-bin-win-cpu-x64.zip" }
 "github:ggml-org/whisper.cpp" = { version = "b5907", asset_pattern = "whisper-bin-x64.zip" }
 "conda:ffmpeg" = "latest"
@@ -15,64 +18,137 @@ N_PREDICT = "1024"
 WHISPER_REPO = "ggerganov/whisper.cpp"
 WHISPER_FILE = "ggml-large-v3-q5_0.bin"
 
-[tasks.model]
-description = "Gemma 4 E4B 本体 (Q4_0, 約4.6GB) と音声/画像用 mmproj (Q8_0, 約0.56GB) をダウンロードする"
-shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
-run = "curl -L --fail --create-dirs -C - -o {{env.MODEL_DIR}}/{{env.MODEL_FILE}} https://huggingface.co/{{env.MODEL_REPO}}/resolve/main/{{env.MODEL_FILE}} -o {{env.MODEL_DIR}}/{{env.MMPROJ_FILE}} https://huggingface.co/{{env.MODEL_REPO}}/resolve/main/{{env.MMPROJ_FILE}}"
+[tasks]
+gemma-model = {
+    description = "Gemma 4 指定モデル (本体 gguf + mmproj) をダウンロードする (引数: [name=E4B] [--quant Q4_0] [--mmproj Q8_0])",
+    usage = '''
+arg "[name]" help="モデルサイズ (E2B / E4B / 12B / 26B-A4B / 31B)" default="E4B"
+flag "--quant <quant>" help="本体の量子化形式 (Q4_0 / Q8_0 / BF16)" default="Q4_0"
+flag "--mmproj <mmproj>" help="mmproj の形式 (Q8_0 / BF16)" default="Q8_0"
+''',
+    run = '''
+let name = ("{{usage.name}}" | str uppercase)
+for f in [$"gemma-4-($name)-it-{{usage.quant}}.gguf" $"mmproj-gemma-4-($name)-it-{{usage.mmproj}}.gguf"] {
+  let dst = ("{{env.MODEL_DIR}}" | path join $f)
+  if not ($dst | path exists) {
+    ^curl -L --fail --create-dirs -C - -o $"($dst).part" $"https://huggingface.co/ggml-org/gemma-4-($name)-it-GGUF/resolve/main/($f)"
+    mv $"($dst).part" $dst
+  }
+}
+''',
+}
 
-# 🤖 AI生成: ffmpeg で 16kHz モノラル PCM16 wav に変換 (llama.cpp / whisper.cpp の入力形式)
-[tasks.audio-wav]
-description = "音声ファイルをllama.cppが取り扱える形式に変換 (引数: file [out=tmp/<file名>.wav] [--segment 秒])"
-shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
-# --segment 指定時は 秒ごとに分割し、out は連番パターン (例: tmp/c%%03d.wav。ffmpeg.cmd 内の call で % が再展開されるため %% と記述)
-usage = '''
+model-e2b = {
+    usage = '''
+flag "--quant <quant>" help="本体の量子化形式 (Q4_0 / Q8_0 / BF16)" default="Q4_0"
+flag "--mmproj <mmproj>" help="mmproj の形式 (Q8_0 / BF16)" default="Q8_0"
+''',
+    run = [{ task = "gemma-model", args = ["E2B", "--quant", "{{usage.quant}}", "--mmproj", "{{usage.mmproj}}"] }],
+}
+model-e4b = {
+    usage = '''
+flag "--quant <quant>" help="本体の量子化形式 (Q4_0 / Q8_0 / BF16)" default="Q4_0"
+flag "--mmproj <mmproj>" help="mmproj の形式 (Q8_0 / BF16)" default="Q8_0"
+''',
+    run = [{ task = "gemma-model", args = ["E4B", "--quant", "{{usage.quant}}", "--mmproj", "{{usage.mmproj}}"] }],
+}
+model-12b = {
+    usage = '''
+flag "--quant <quant>" help="本体の量子化形式 (Q4_0 / Q8_0 / BF16)" default="Q4_0"
+flag "--mmproj <mmproj>" help="mmproj の形式 (Q8_0 / BF16)" default="Q8_0"
+''',
+    run = [{ task = "gemma-model", args = ["12B", "--quant", "{{usage.quant}}", "--mmproj", "{{usage.mmproj}}"] }],
+}
+model-26b-a4b = {
+    usage = '''
+flag "--quant <quant>" help="本体の量子化形式 (Q4_0 / Q8_0 / BF16)" default="Q4_0"
+flag "--mmproj <mmproj>" help="mmproj の形式 (Q8_0 / BF16)" default="Q8_0"
+''',
+    run = [{ task = "gemma-model", args = ["26B-A4B", "--quant", "{{usage.quant}}", "--mmproj", "{{usage.mmproj}}"] }],
+}
+model-31b = {
+    usage = '''
+flag "--quant <quant>" help="本体の量子化形式 (Q4_0 / Q8_0 / BF16)" default="Q4_0"
+flag "--mmproj <mmproj>" help="mmproj の形式 (Q8_0 / BF16)" default="Q8_0"
+''',
+    run = [{ task = "gemma-model", args = ["31B", "--quant", "{{usage.quant}}", "--mmproj", "{{usage.mmproj}}"] }],
+}
+
+audio-wav = {
+    usage = '''
 arg "<file>" help="音声ファイル (m4a/mp3/ogg 等 ffmpeg が読める形式)"
 arg "[out]" help="出力 wav (省略時: tmp/<file名>.wav)" default=""
 flag "--segment <sec>" help="指定秒ごとに分割 (out は連番パターン)" default=""
-'''
-run = [
-  'coreutils mkdir -p tmp',
-  'ffmpeg -hide_banner -loglevel error -y -i "{{usage.file}}" -ar 16000 -ac 1 -c:a pcm_s16le {% if usage.segment %}-f segment -segment_time {{usage.segment}} {% endif %}"{% if usage.out %}{{usage.out}}{% else %}tmp/{{usage.file | file_stem}}.wav{% endif %}"',
-]
+  ''',
+    run = [
+        'mkdir tmp',
+        'ffmpeg -hide_banner -loglevel error -y -i "{{usage.file}}" -ar 16000 -ac 1 -c:a pcm_s16le {% if usage.segment %}-f segment -segment_time {{usage.segment}} {% endif %}"{% if usage.out %}{{usage.out}}{% else %}tmp/{{usage.file | file_stem}}.wav{% endif %}"',
+    ]
+}
 
 [tasks.gemma-audio-text]
 description = "Gemma 4 で音声ファイルを文字おこしし保存する。"
-shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
-depends = ["model"]
+depends = ["gemma-model"]
 usage = '''
 arg "[file]" help="音声ファイル (wav/mp3/flac/m4a 等, ffmpeg で 16kHz wav に変換)" default="data/sample1.m4a"
 arg "[out]" help="保存先テキストファイル" default="data/sample1.m4a.gamma.txt"
 flag "--prompt <prompt>" help="指示文" default="この音声を一字一句そのまま文字おこししてください。文字おこし結果のみを出力してください。"
 '''
 run = [
-  'rm -rf tmp/gemma && coreutils mkdir -p tmp/gemma logs',
-  # Gemma 4 の音声入力上限 30 秒のため CHUNK_SEC 秒ごとに分割して wav 化
-  { task = "audio-wav", args = ["{{usage.file}}", "tmp/gemma/c%%03d.wav", "--segment", "{{env.CHUNK_SEC}}"] },
-  # -n: 繰り返し生成の暴走対策として生成トークン数を制限
-  'for %f in (tmp\gemma\c*.wav) do @llama-cli -m {{env.MODEL_DIR}}/{{env.MODEL_FILE}} --mmproj {{env.MODEL_DIR}}/{{env.MMPROJ_FILE}} -c {{env.CTX}} -n {{env.N_PREDICT}} --temp 0 -rea off -st --simple-io --audio "%f" -p "{{usage.prompt}}" -o "%~dpnf.out" >> logs\llama-cli.log 2>&1',
-  'for %f in (tmp\gemma\c*.out) do @(csplit -s -f "%~dpnf." "%f" /Assistant:/ && tail -n +2 "%~dpnf.01" >> tmp\gemma\all.txt)',
-  '{% if usage.out %}cp tmp/gemma/all.txt "{{usage.out}}"{% else %}for %f in ("{{usage.file}}") do @cp tmp/gemma/all.txt "%~dpnf.gemma.txt"{% endif %}',
-  'cat tmp/gemma/all.txt',
+    'rm -rf tmp/gemma; mkdir tmp/gemma logs',
+    { task = "audio-wav", args = ["{{usage.file}}", "tmp/gemma/c%%03d.wav", "--segment", "{{env.CHUNK_SEC}}"] },
+    'for f in (ls tmp/gemma/c*.wav | get name | sort) { ^llama-cli -m {{env.MODEL_DIR}}/{{env.MODEL_FILE}} --mmproj {{env.MODEL_DIR}}/{{env.MMPROJ_FILE}} -c {{env.CTX}} -n {{env.N_PREDICT}} --temp 0 -rea off -st --simple-io --audio $f -p "{{usage.prompt}}" -o ($f | str replace ".wav" ".out") o+e>> logs/llama-cli.log }',
+    'for f in (ls tmp/gemma/c*.out | get name | sort) { open --raw $f | decode utf-8 | lines | skip until {|l| $l =~ "^Assistant:"} | skip 1 | each {|l| $l + "\n"} | str join | save --append tmp/gemma/all.txt }',
+    '{% if usage.out %}cp tmp/gemma/all.txt "{{usage.out}}"{% else %}cp tmp/gemma/all.txt ("{{usage.file}}" | path parse | update extension "gemma.txt" | path join){% endif %}',
+    'print (open --raw tmp/gemma/all.txt | decode utf-8)',
 ]
 
 [tasks.whisper-model]
 description = "Whisper large-v3 (q5_0, 約1.08GB) をダウンロードする"
-shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
-run = "curl -L --fail --create-dirs -C - -o {{env.MODEL_DIR}}/{{env.WHISPER_FILE}} https://huggingface.co/{{env.WHISPER_REPO}}/resolve/main/{{env.WHISPER_FILE}}"
+run = "^curl -L --fail --create-dirs -C - -o {{env.MODEL_DIR}}/{{env.WHISPER_FILE}} https://huggingface.co/{{env.WHISPER_REPO}}/resolve/main/{{env.WHISPER_FILE}}"
 
-# 🤖 AI生成: cmd + coreutils のみで記述 (Python/pwsh 不使用)。whisper-cli -otxt で本文のみ保存
 [tasks.whisper]
 description = "Whisper で音声ファイルを文字おこしする。out 指定時はそのファイルにも保存 (引数: [file=data/sample1.m4a] [out])"
-shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
 depends = ["whisper-model"]
 usage = '''
 arg "[file]" help="音声ファイル (wav/mp3/flac/m4a 等, ffmpeg で 16kHz wav に変換)" default="data/sample1.m4a"
 arg "[out]" help="保存先テキストファイル" default=""
 '''
 run = [
-  'rm -rf tmp/whisper && coreutils mkdir -p tmp/whisper logs',
-  { task = "audio-wav", args = ["{{usage.file}}", "tmp/whisper/in.wav"] },
-  'whisper-cli -m {{env.MODEL_DIR}}/{{env.WHISPER_FILE}} -l ja -nt -np -otxt -of tmp/whisper/out -f tmp/whisper/in.wav >> logs\whisper-cli.log 2>&1',
-  '{% if usage.out %}cp tmp/whisper/out.txt "{{usage.out}}"{% else %}cd .{% endif %}',
-  'cat tmp/whisper/out.txt',
+    'rm -rf tmp/whisper; mkdir tmp/whisper logs',
+    { task = "audio-wav", args = ["{{usage.file}}", "tmp/whisper/in.wav"] },
+    '^whisper-cli -m {{env.MODEL_DIR}}/{{env.WHISPER_FILE}} -l ja -nt -np -otxt -of tmp/whisper/out -f tmp/whisper/in.wav o+e>> logs/whisper-cli.log',
+    '{% if usage.out %}cp tmp/whisper/out.txt "{{usage.out}}"; {% endif %}print (open --raw tmp/whisper/out.txt | decode utf-8)',
 ]
+
+[tasks.model-list]
+description = "Hugging Face のモデルファイル (gguf/bin) 一覧とサイズを表示 (引数: [repo=Gemma 4 it 全サイズ + whisper.cpp] [--match 文字列])"
+usage = '''
+arg "[repo]" help="Hugging Face リポジトリ (例: ggml-org/gemma-4-12B-it-GGUF)。省略時は既定の一覧" default=""
+flag "--match <text>" help="ファイル名に含まれる文字列で絞り込み (例: Q4_0)" default=""
+'''
+run = '''
+let repos = if "{{usage.repo}}" == "" { [ggml-org/gemma-4-E2B-it-GGUF ggml-org/gemma-4-E4B-it-GGUF ggml-org/gemma-4-12B-it-GGUF ggml-org/gemma-4-26B-A4B-it-GGUF ggml-org/gemma-4-31B-it-GGUF ggerganov/whisper.cpp] } else { ["{{usage.repo}}"] }
+$repos | each {|repo|
+  http get $"https://huggingface.co/api/models/($repo)?blobs=true" | get siblings
+  | where {|s| ($s.rfilename | str ends-with ".gguf") or ($s.rfilename | str ends-with ".bin") }
+  | where {|s| $s.rfilename | str contains "{{usage.match}}" }
+  | each {|s| {repo: $repo, file: $s.rfilename, size: ($s.size | into filesize), local: ("{{env.MODEL_DIR}}" | path join $s.rfilename | path exists)} }
+} | flatten
+'''
+
+[tasks.model-get]
+description = "Hugging Face のモデルファイルを models/ にダウンロード (引数: repo files[カンマ区切り])"
+usage = '''
+arg "<repo>" help="Hugging Face リポジトリ (例: ggerganov/whisper.cpp)"
+arg "<files>" help="ファイル名 (カンマ区切りで複数可。例: ggml-large-v3-turbo-q5_0.bin,ggml-medium-q5_0.bin)"
+'''
+run = '''
+"{{usage.files}}" | split row "," | str trim | where {|f| $f != "" } | each {|f|
+  let dst = ("{{env.MODEL_DIR}}" | path join $f)
+  if not ($dst | path exists) {
+    ^curl -L --fail --create-dirs -C - -o $"($dst).part" $"https://huggingface.co/{{usage.repo}}/resolve/main/($f)"
+    mv $"($dst).part" $dst
+  }
+} | ignore
+'''

@@ -1,55 +1,67 @@
 ---
 name: formal-methods
-description: FormalMethods ワークスペース（メモリリーク仕様 Spec_MemoryLeak.md と Lean 4 定理証明・Quint/Apalache モデル検査・Alloy/CBMC/Dafny/Astrée 環境定義）の構成・検証手順・性質番号対応。形式検証サンプルの実行・比較・改修時に参照。
+description: FormalMethods_MB ワークスペース（Firestore 仕様 Spec_Database.md / IoTDvM v9 仕様 Spec_IoTApp_v9.md と、その Lean 4 モデル Database.lean / IoTApp.lean）の構成・実行手順・性質番号・Lean 記述上の注意。仕様追加・Lean 改修・検証実行時に参照。
 generated: AI
-update: 2026-12-05
+update: 2026-12-13
 ---
 
-<!-- 🤖 AI 生成: 2026-12-05 作成。2026/FormalMethods 配下の実ソース・mise.toml に基づく -->
+<!-- 🤖 AI 生成: 2026-12-13 更新。2026/FormalMethods_MB 配下の実ファイルに基づく (旧版は 2026/FormalMethods の memleak 内容の複製) -->
 
-# formal-methods — 形式検証ワークスペース
+# formal-methods — FormalMethods_MB
 
-共通の仕様題材 [Spec_MemoryLeak.md](file:///C:/Users/kyoya/projs/samples/2026/FormalMethods/Spec_MemoryLeak.md) を各形式検証手法・ツールで検証するための比較・学習用ワークスペース。
+テーマ: 「形式検証言語なにそれ? Vol.2 実用的には何ができる? Firestoreを例に」(Readme.md)。
 
-## 共通仕様 (`Spec_MemoryLeak.md`)
+## 構成
 
-- 題材: 最大 3 件 (`CACHE_MAX = 3`) の LRU 風キャッシュ `request(req)`
-- 規則 C1〜C5: キャッシュ作成時に 16 Bytes のヒープ領域を確保し、新設・参照順に並べる。規則 C5 により 3 件超過時に末尾キャッシュを削除するが、**意図的にヒープポインタの解放（`free`）を忘れているバグ**を含む。
-- 不変条件:
-  - `M1`: キャッシュテーブル整合（3 件以下・`key` ユニーク・最新順）
-  - `M2`: メモリリークなし（確保済み未解放ヒープがすべてテーブルから到達可能）
-  - `M3`: 2 重解放禁止
-  - `M4z`（`Props.lean` では `M4`）: 解放後参照禁止
+| パス | 内容 |
+| :--- | :--- |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\Readme.md | 概要・実行方法 (CRLF 改行。sed の `$` 不可、Edit ツール使用) |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\Spec_Database.md | Firestore のアプリ関連仕様 (前提 P1-4, データモデル D1-8, 制限値, 書込み W1-7, オフライン O1-5, ルール S1-7, 参照 URL)。Web 公式ドキュメント由来 |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\Spec_IoTApp_v9.md | IoTDvM v9 のみの仕様 (コレクション C1-5, DBルール R1-5, 機器監視 E1-4, アクション要求 Q1-7, 性質 V1-8, readme と実装の差異)。各項目に v9 の出典 (ファイル:行) |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\lean4\Database.lean | Firestore モデル (assoc-list ストア, set/delete, バッチ, トランザクション, オフライン, ルール照合) と D/W/O/S 定理 |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\lean4\IoTApp.lean | v9 モデル。§1 ルール, §2 要求実行 (Agent/Frontend インタリーブ), §3 snapshot 処理, §4 heartBeat/bootTime, §5 cleanup |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\lean4\mise.toml | `coreutils`, `"github:leanprover/lean4" = "4.36.0"` のみ (タスクなし) |
+| C:\Users\kyoya\projs\samples\2026\FormalMethods_MB\quint\mise.toml | 環境定義のみ (node, java temurin-21, quint 0.35.0)。モデル未作成 |
 
-## 実装済み検証環境
+## 実行
 
-### 1. `lean4/` (Lean 4 定理証明)
-- ツールチェーン (`mise.toml`): `"github:leanprover/lean4" = "4.36.0"`, `coreutils = "latest"`（`elan` / `lake` は不使用）
-- ファイル構成:
-  - `StdLib.lean`: List・Heap モデル定義（非検証対象）
-  - `Model.lean`: `request` ロジック定義
-  - `Props.lean`: 検証性質 `M1`〜`M4` 定義
-  - `Proof.lean`: `M1` / `M3` / `M4` の成立と `M2`（メモリリークなし）の反例による不成立を証明
-- 実行タスク:
-  - `mise run check-stdlib`: `lean StdLib.lean`
-  - `mise run check-memleak`: `cat StdLib.lean Model.lean Props.lean Proof.lean | lean --stdin`
+```sh
+cd C:/Users/kyoya/projs/samples/2026/FormalMethods_MB/lean4
+mise install
+mise exec -- lean Database.lean   # 出力なし・rc=0 = 全成功
+mise exec -- lean IoTApp.lean
+```
 
-### 2. `quint/` (Quint + Apalache モデル検査)
-- ツールチェーン (`mise.toml`): `node = "lts"`, `java = "temurin-21"`, `"npm:@informalsystems/quint" = "0.35.0"`
-- ファイル構成: `memleak.qnt`, `memleak_actions.qnt`, `memleak_props.qnt`
-- 実行タスク:
-  - `mise run mem-typecheck`: `quint typecheck memleak_props.qnt`
-  - `mise run mem-random <inv>`: ランダムシミュレーション（`mem-random-M1`〜`M5`）
-  - `mise run mem-verify <inv>`: Apalache モデル検査（`mem-verify-M1`〜`M5`, `mem-verify-all`）
+- elan / lake 不使用。単一ファイルを `lean` で直接検査。
+- `mise exec -C` はカレント変更のため相対パス不可、絶対パス指定。
+- エラーを含む状態で全体検査が 600 秒超停止した例あり。正常時は約 2 秒。
 
-## 環境定義のみのサブディレクトリ (`mise.toml` のみ・検証コード未作成)
+## IoTApp.lean 検証結果 (v9)
 
-- `alloy/`: `java = "temurin-21"`, `"github:AlloyTools/org.alloytools.alloy" = "6.2.0"`
-- `cbmc/`: `"github:diffblue/cbmc" = "cbmc-6.11.0"`
-- `dafny/`: `"github:dafny-lang/dafny" = "4.11.0"`
-- `astree/`: 商用ツールのため PATH 上の `astree --version` 確認タスク `check-astree` のみ定義
+- 成立: V1 (書込みに upTime 必須), V2 (期限 2026-12-01 以降全拒否), V3 (snapshot 処理の排他・重複なし), V5 (claim 経由で running), V6 (poll 経路の書込み間隔), V7 (bootTime + upTime = now), V8 (24h 超の queries 削除)
+- 不成立: V4 — `claimQuery` → `markRunning` → 送信が別 DB 操作のため、claim 後のキャンセル (削除 / state 変更) でも送信。`decide` による反例 2 件。
+- 修正版モデル (トランザクション化) は「v9 のみ」指示で破棄済み。
+- `sorry` / `native_decide` 不使用。
 
-## 既知の齟齬・注意点
+## v9 で判明した事項 (出典 v9 実ソース)
 
-- **性質番号の対応ズレ**: `Spec_MemoryLeak.md` / `lean4/Props.lean` では `M1` = テーブル整合・`M2` = リークなし・`M3` = 二重解放禁止・`M4`（仕様書表記 `M4z`）= 解放後参照禁止だが、`quint/memleak_props.qnt` では `M1` = リークなし (`heap == reachable`)・`M2` = テーブル整合・`M3` = 二重解放なし・`M4` = 解放後使用なし・`M5` = `heap.size() <= 2 * CACHE_MAX` と `M1`/`M2` が逆転している。
-- `quint/_apalache-out/` に Apalache 実行時の出力ログが残存している。
+- firestore.rules の期限 `timestamp.date(2026, 12, 1)` 経過 → 2026-12-13 時点で全アクセス拒否。`request.auth` 検査なし。
+- readme の `state=error` に対し実装は `done` + `result=error`。
+- polling-interval: readme 3600000 / 実装 60000。
+- bootTime は書込み毎に再計算。キャンセルは Frontend では削除のみ。スロットリングは poll 経路のみ。
+- applyDeviceClone: readme は未実装、実装は advanced-settings / network 対応。
+
+## v9 参照の制約
+
+- 参照元: C:\Users\kyoya\projs\priv2\2026\IoTDvM\v9 (priv2 リポジトリ)。読み取りのみ。
+- v9 の readme.md は AI 編集禁止 (frontmatter 指定)。確認はコピーに対して行う。
+- samples は GitHub 公開リポジトリ。v9 固有情報 (フィールド名・関数名・行番号) の push は人間判断。
+
+## Lean 記述上の注意 (Lean 4.36.0)
+
+- `Id` はコアの Id モナドと衝突 → `FsId` に改名。
+- `decide` は DecidableEq 必須。`Option Store = none` 不可 → `.isNone`。
+- 非推奨名: `if_true`→`ite_true`, `if_false`→`ite_false`, `List.Sublist.cons₂`→`cons_cons`。
+- `List.contains_eq_false_iff_not_mem` は存在しない → `simp at h`。
+- 補題に `_ _` を渡すとメタ変数エラー → 引数を明示。
+- Python 不在。一括置換は sed (`sed -i -E 's/\bId\b/FsId/g'`) か Edit ツール。
