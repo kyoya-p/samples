@@ -1,0 +1,78 @@
+[tools]
+coreutils = "latest"
+"github:ggml-org/llama.cpp" = { version = "b13171", asset_pattern = "llama-*-bin-win-cpu-x64.zip" }
+"github:ggml-org/whisper.cpp" = { version = "b5907", asset_pattern = "whisper-bin-x64.zip" }
+"conda:ffmpeg" = "latest"
+
+[env]
+MODEL_REPO = "ggml-org/gemma-4-E4B-it-GGUF"
+MODEL_FILE = "gemma-4-E4B-it-Q4_0.gguf"
+MMPROJ_FILE = "mmproj-gemma-4-E4B-it-Q8_0.gguf"
+MODEL_DIR = "models"
+CTX = "8192"
+CHUNK_SEC = "28"
+N_PREDICT = "1024"
+WHISPER_REPO = "ggerganov/whisper.cpp"
+WHISPER_FILE = "ggml-large-v3-q5_0.bin"
+
+[tasks.model]
+description = "Gemma 4 E4B 本体 (Q4_0, 約4.6GB) と音声/画像用 mmproj (Q8_0, 約0.56GB) をダウンロードする"
+shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
+run = "curl -L --fail --create-dirs -C - -o {{env.MODEL_DIR}}/{{env.MODEL_FILE}} https://huggingface.co/{{env.MODEL_REPO}}/resolve/main/{{env.MODEL_FILE}} -o {{env.MODEL_DIR}}/{{env.MMPROJ_FILE}} https://huggingface.co/{{env.MODEL_REPO}}/resolve/main/{{env.MMPROJ_FILE}}"
+
+# 🤖 AI生成: ffmpeg で 16kHz モノラル PCM16 wav に変換 (llama.cpp / whisper.cpp の入力形式)
+[tasks.audio-wav]
+description = "音声ファイルをllama.cppが取り扱える形式に変換 (引数: file [out=tmp/<file名>.wav] [--segment 秒])"
+shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
+# --segment 指定時は 秒ごとに分割し、out は連番パターン (例: tmp/c%%03d.wav。ffmpeg.cmd 内の call で % が再展開されるため %% と記述)
+usage = '''
+arg "<file>" help="音声ファイル (m4a/mp3/ogg 等 ffmpeg が読める形式)"
+arg "[out]" help="出力 wav (省略時: tmp/<file名>.wav)" default=""
+flag "--segment <sec>" help="指定秒ごとに分割 (out は連番パターン)" default=""
+'''
+run = [
+  'coreutils mkdir -p tmp',
+  'ffmpeg -hide_banner -loglevel error -y -i "{{usage.file}}" -ar 16000 -ac 1 -c:a pcm_s16le {% if usage.segment %}-f segment -segment_time {{usage.segment}} {% endif %}"{% if usage.out %}{{usage.out}}{% else %}tmp/{{usage.file | file_stem}}.wav{% endif %}"',
+]
+
+[tasks.gemma-audio-text]
+description = "Gemma 4 で音声ファイルを文字おこしし保存する。"
+shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
+depends = ["model"]
+usage = '''
+arg "[file]" help="音声ファイル (wav/mp3/flac/m4a 等, ffmpeg で 16kHz wav に変換)" default="data/sample1.m4a"
+arg "[out]" help="保存先テキストファイル" default="data/sample1.m4a.gamma.txt"
+flag "--prompt <prompt>" help="指示文" default="この音声を一字一句そのまま文字おこししてください。文字おこし結果のみを出力してください。"
+'''
+run = [
+  'rm -rf tmp/gemma && coreutils mkdir -p tmp/gemma logs',
+  # Gemma 4 の音声入力上限 30 秒のため CHUNK_SEC 秒ごとに分割して wav 化
+  { task = "audio-wav", args = ["{{usage.file}}", "tmp/gemma/c%%03d.wav", "--segment", "{{env.CHUNK_SEC}}"] },
+  # -n: 繰り返し生成の暴走対策として生成トークン数を制限
+  'for %f in (tmp\gemma\c*.wav) do @llama-cli -m {{env.MODEL_DIR}}/{{env.MODEL_FILE}} --mmproj {{env.MODEL_DIR}}/{{env.MMPROJ_FILE}} -c {{env.CTX}} -n {{env.N_PREDICT}} --temp 0 -rea off -st --simple-io --audio "%f" -p "{{usage.prompt}}" -o "%~dpnf.out" >> logs\llama-cli.log 2>&1',
+  'for %f in (tmp\gemma\c*.out) do @(csplit -s -f "%~dpnf." "%f" /Assistant:/ && tail -n +2 "%~dpnf.01" >> tmp\gemma\all.txt)',
+  '{% if usage.out %}cp tmp/gemma/all.txt "{{usage.out}}"{% else %}for %f in ("{{usage.file}}") do @cp tmp/gemma/all.txt "%~dpnf.gemma.txt"{% endif %}',
+  'cat tmp/gemma/all.txt',
+]
+
+[tasks.whisper-model]
+description = "Whisper large-v3 (q5_0, 約1.08GB) をダウンロードする"
+shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
+run = "curl -L --fail --create-dirs -C - -o {{env.MODEL_DIR}}/{{env.WHISPER_FILE}} https://huggingface.co/{{env.WHISPER_REPO}}/resolve/main/{{env.WHISPER_FILE}}"
+
+# 🤖 AI生成: cmd + coreutils のみで記述 (Python/pwsh 不使用)。whisper-cli -otxt で本文のみ保存
+[tasks.whisper]
+description = "Whisper で音声ファイルを文字おこしする。out 指定時はそのファイルにも保存 (引数: [file=data/sample1.m4a] [out])"
+shell = "cmd /c" # 🤖 AI: run は cmd (コマンドプロンプト) 構文で記述
+depends = ["whisper-model"]
+usage = '''
+arg "[file]" help="音声ファイル (wav/mp3/flac/m4a 等, ffmpeg で 16kHz wav に変換)" default="data/sample1.m4a"
+arg "[out]" help="保存先テキストファイル" default=""
+'''
+run = [
+  'rm -rf tmp/whisper && coreutils mkdir -p tmp/whisper logs',
+  { task = "audio-wav", args = ["{{usage.file}}", "tmp/whisper/in.wav"] },
+  'whisper-cli -m {{env.MODEL_DIR}}/{{env.WHISPER_FILE}} -l ja -nt -np -otxt -of tmp/whisper/out -f tmp/whisper/in.wav >> logs\whisper-cli.log 2>&1',
+  '{% if usage.out %}cp tmp/whisper/out.txt "{{usage.out}}"{% else %}cd .{% endif %}',
+  'cat tmp/whisper/out.txt',
+]
