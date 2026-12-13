@@ -104,7 +104,7 @@ main{grid-area:main;display:flex;min-width:0;min-height:0;background:var(--panel
 #stickyHdr.on{display:block}
 #stickyHdr .el[data-kind="part"] rect.box{pointer-events:all;cursor:context-menu}
 #stickyBody{background:var(--panel)}
-#stickyWave{display:block;width:100%;height:13px}
+#stickyWave{position:relative;display:block;width:100%;height:13px;margin-top:-6px}
 #stickyWave .sw-gap{fill:var(--panel)}
 #stickyWave .sw-line{fill:none;stroke:var(--line-2);stroke-width:1}
 #dragPv{position:absolute;z-index:3;pointer-events:none;background:var(--panel);outline:1px dashed var(--accent);outline-offset:3px}
@@ -287,7 +287,7 @@ body.view-only #view *{cursor:default!important}
 </header>
 <main>
   <div id="stage">
-    <div id="stickyWrap"><div id="stickyHdr"><div id="stickyBody"></div><svg id="stickyWave" aria-hidden="true"><defs><pattern id="stickyWavePat" width="24" height="13" patternUnits="userSpaceOnUse"><path class="sw-gap" d="M0 0H24V9Q18 11.5 12 9Q6 6.5 0 9Z"/><path class="sw-line" d="M0 3Q6 .5 12 3T24 3"/><path class="sw-line" d="M0 9Q6 6.5 12 9T24 9"/></pattern></defs><rect width="100%" height="13" fill="url(#stickyWavePat)"/></svg></div></div>
+    <div id="stickyWrap"><div id="stickyHdr"><div id="stickyBody"></div><svg id="stickyWave" aria-hidden="true"><defs><pattern id="stickyWavePat" width="24" height="13" patternUnits="userSpaceOnUse"><path class="sw-gap" d="M0 3Q6 .5 12 3T24 3V9Q18 11.5 12 9Q6 6.5 0 9Z"/><path class="sw-line" d="M0 3Q6 .5 12 3T24 3"/><path class="sw-line" d="M0 9Q6 6.5 12 9T24 9"/></pattern></defs><rect width="100%" height="13" fill="url(#stickyWavePat)"/></svg></div></div>
     <div id="view"></div>
   </div>
   <div id="split"></div>
@@ -1126,7 +1126,7 @@ function layout(m){
   const H=n?by+BH+(hasBox?18:14):cursor+14;
 
   /* 参加者グループ (box) */
-  const hdrY0=hasBox?top-boxHeaderH+2:top-2,hdrY1=top+BH+10,hdrH=hdrY1-hdrY0;
+  const hdrY0=hasBox?top-boxHeaderH+2:top-2,hdrY1=top+BH+10+6/zoom,hdrH=hdrY1-hdrY0;
   const boxGeo=[],pboxBg=[],edgeS=[],stickyPbox=[];
   for(const b of pboxes){
     const boxY0=top-boxHeaderH+2,boxY1=by+BH+10;
