@@ -70,7 +70,7 @@ theorem aerase_nodup {K V : Type} [DecidableEq K] (q : K) (l : List (Prod K V))
 
 -- ===== 1. データモデル (D2〜D8, 制限値) =====
 
-abbrev Id := String
+abbrev FsId := String
 
 def ID_MAX_BYTES : Nat := 1500                              -- 制限値: ID / フィールド名は 1,500 bytes 以下
 def DEPTH_MAX    : Nat := 100                               -- D3: サブコレクションは 100 階層まで
@@ -81,7 +81,7 @@ def reservedName (s : String) : Bool :=
   decide (cs.length >= 4) && [ '_', '_' ].isPrefixOf cs && [ '_', '_' ].isSuffixOf cs
 
 -- 制限値: ドキュメント ID / コレクション ID (1,500 bytes 以下, `/` 不可, `.` `..` 不可, `__.*__` 不可)
-def validId (s : Id) : Bool :=
+def validId (s : FsId) : Bool :=
   let cs := s.toList
   decide ((cs.map Char.utf8Size).sum <= ID_MAX_BYTES) && !cs.contains '/' &&
   !(decide (cs = ['.'])) && !(decide (cs = ['.', '.'])) && !reservedName s
@@ -92,7 +92,7 @@ def validField (s : String) : Bool :=
 
 -- D2/D3: ドキュメントパス = (コレクションID, ドキュメントID) の組の列。
 --        コレクションとドキュメントの交互構造、ドキュメントが必ずコレクションに属することを型で保証
-abbrev DocPath := List (Prod Id Id)
+abbrev DocPath := List (Prod FsId FsId)
 
 -- D3: 空でなく、階層は上限以内 (モデルでは組の数で抽象化)、各 ID は妥当
 def validPath (p : DocPath) : Bool :=
@@ -147,16 +147,16 @@ structure Store where
 def Store.get (s : Store) (p : DocPath) : Option Doc := alookup p s.docs
 
 -- D5: コレクション = 親ドキュメントパス parent 直下の ID cid のコレクション
-def inColl (parent : DocPath) (cid : Id) (p : DocPath) : Bool :=
+def inColl (parent : DocPath) (cid : FsId) (p : DocPath) : Bool :=
   match p.reverse with
   | x :: rest => decide (x.1 = cid) && decide (rest.reverse = parent)
   | [] => false
 
-def Store.query (s : Store) (parent : DocPath) (cid : Id) : List (Prod DocPath Doc) :=
+def Store.query (s : Store) (parent : DocPath) (cid : FsId) : List (Prod DocPath Doc) :=
   s.docs.filter (fun e => inColl parent cid e.1)
 
 -- D5: コレクションはドキュメントを 1 件以上含むときのみ存在 (明示的な作成・削除はない)
-def Store.collExists (s : Store) (parent : DocPath) (cid : Id) : Bool :=
+def Store.collExists (s : Store) (parent : DocPath) (cid : FsId) : Bool :=
   !(s.query parent cid).isEmpty
 
 -- ===== 2. 書込み操作 (W1, W2, W5, W7) =====
@@ -259,7 +259,7 @@ def Client.getOffline (c : Client) (p : DocPath) : GetResult :=
   | some d => .ok d
   | none => .error
 
-def Client.queryOffline (c : Client) (parent : DocPath) (cid : Id) : List (Prod DocPath Doc) :=
+def Client.queryOffline (c : Client) (parent : DocPath) (cid : FsId) : List (Prod DocPath Doc) :=
   c.cache.query parent cid
 
 -- ===== 5. セキュリティルール (S2〜S5) =====
@@ -273,17 +273,17 @@ def READ  : List Kind := [.get, .list]
 def WRITE : List Kind := [.create, .update, .delete]
 
 structure Req where
-  uid  : Option Id                                          -- request.auth.uid (未認証は none)
-  path : List Id                                            -- /databases/{database}/documents 以下のパス
+  uid  : Option FsId                                          -- request.auth.uid (未認証は none)
+  path : List FsId                                            -- /databases/{database}/documents 以下のパス
   kind : Kind
 
 -- match のパスパターン: 固定 / {x} / {x=**} (rules_version 2, 末尾のみ)
 inductive Seg where
-  | lit (s : Id)
+  | lit (s : FsId)
   | var
   | rest
 
-def matchPat : List Seg -> List Id -> Bool
+def matchPat : List Seg -> List FsId -> Bool
   | [], [] => true
   | [.rest], _ => true                                      -- S5: {x=**} は 0 階層以上に一致
   | .lit s :: ps, x :: xs => decide (s = x) && matchPat ps xs
@@ -302,7 +302,7 @@ def allowed (rules : List Rule) (r : Req) : Bool :=
 -- S3: 要求中のいずれかのパスが拒否されれば要求全体が失敗
 def allowedAll (rules : List Rule) (rs : List Req) : Bool := rs.all (allowed rules)
 
-def flatPath (p : DocPath) : List Id := p.flatMap (fun x => [x.1, x.2])
+def flatPath (p : DocPath) : List FsId := p.flatMap (fun x => [x.1, x.2])
 
 -- ===== 6. 検証: データモデル =====
 
@@ -334,16 +334,16 @@ theorem D4_applyAll (ops : List Op) : forall (s s' : Store),
     | some t => simp [hs] at ha; exact ih t s' (D4_apply s t o h hs) ha
 
 -- D5: ドキュメント書込みでコレクションが暗黙作成される
-theorem D5_implicit_create (s s' : Store) (parent : DocPath) (cid did : Id) (f : Fields)
+theorem D5_implicit_create (s s' : Store) (parent : DocPath) (cid did : FsId) (f : Fields)
     (h : s.apply (.set (parent ++ [(cid, did)]) f) = some s') : s'.collExists parent cid = true := by
   simp only [Store.apply] at h
   split at h
   { cases h
-    simp [Store.collExists, Store.query, aput, List.filter_cons, inColl] }
+    simp [Store.collExists, Store.query, aput, inColl] }
   { cases h }
 
 -- D6: ドキュメント削除はサブコレクションのドキュメントに影響しない
-theorem D6_delete_keeps_sub (s s' : Store) (p : DocPath) (c d : Id)
+theorem D6_delete_keeps_sub (s s' : Store) (p : DocPath) (c d : FsId)
     (h : s.apply (.delete p) = some s') : s'.get (p ++ [(c, d)]) = s.get (p ++ [(c, d)]) := by
   simp only [Store.apply] at h
   split at h
@@ -388,7 +388,7 @@ theorem W7_set (s s' : Store) (p : DocPath) (f : Fields)
 
 -- W3: 書込み後に読取りがあるトランザクションは失敗
 theorem W3_write_then_read (on : Bool) (snap cur : Store) (tx : Tx)
-    (h : readsFirst tx = false) : Not (txAttempt on snap cur tx = .retry) := by
+    (h : readsFirst tx = false) : txAttempt on snap cur tx = .fail := by
   unfold txAttempt
   cases on <;> simp [h]
 
@@ -434,7 +434,7 @@ theorem O3_last_write_wins (s s' : Store) (ops : List Op) (p : DocPath) (f : Fie
     | some u => simp [hs] at h; subst h; exact W7_set t u p f hs
 
 -- O4: キャッシュが空なら単一取得はエラー、クエリは空結果
-theorem O4_empty_cache (c : Client) (p : DocPath) (parent : DocPath) (cid : Id)
+theorem O4_empty_cache (c : Client) (p : DocPath) (parent : DocPath) (cid : FsId)
     (h : c.cache.docs = []) :
     c.getOffline p = .error /\ c.queryOffline parent cid = [] := by
   simp [Client.getOffline, Client.queryOffline, Store.get, Store.query, h, alookup]
@@ -458,7 +458,7 @@ theorem S4_any (rs1 rs2 : List Rule) (r : Req) :
 -- S5: {x=**} を含まないパターンは、同じ階層数のパスにのみ一致 (サブコレクションに及ばない)
 def noRest (ps : List Seg) : Bool := ps.all (fun s => match s with | .rest => false | _ => true)
 
-theorem S5_exact_depth (ps : List Seg) : forall (xs : List Id),
+theorem S5_exact_depth (ps : List Seg) : forall (xs : List FsId),
     noRest ps = true -> matchPat ps xs = true -> xs.length = ps.length := by
   induction ps with
   | nil => intro xs _ hm; cases xs <;> simp_all [matchPat]
@@ -520,7 +520,7 @@ example : (match txAttempt true {} {} [.write (.set pUser (fN 1)), .read pUser] 
 def incr : Store -> Tx := fun s => [.read pUser, .write (.set pUser (fN ((nOf s pUser).getD 0 + 1)))]
 def other1 : Nat -> Store -> Store := fun k s => if k = 1 then s.commit [.set pUser (fN 10)] else s
 example : ((runTx true incr other1 2 {}).map (fun s => nOf s pUser)) = some (some 11) := by decide
-example : runTx true incr other1 1 {} = none := by decide         -- 試行 1 回では競合のため失敗
+example : (runTx true incr (fun _ s => s.commit [.set pUser (fN 10)]) 3 {}).isNone = true := by decide  -- 毎回競合すると上限回数で失敗
 
 -- O3: オフラインで 2 回書込み → 再接続後は後勝ち
 def cO3 : Option Client := (({} : Client).batch [.set pUser (fN 1)]).bind (fun c => c.batch [.set pUser (fN 2)])

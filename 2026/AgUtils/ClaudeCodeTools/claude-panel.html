@@ -261,9 +261,18 @@ function usageChart() {
       return { ts0: tb, pct0: Math.round(v0 * 10) / 10, t100: rr > 0 ? Math.round(p.ts + (100 - p.pct) / rr) : null };
     };
     const recentOf = (p, key = c.key) => p && (shortView ? at1h(p, key) : p.h1);
+    // 🤖 直近基準で予測できない場合 (増加なし・基準の記録なし) は、現在値の水平線のみ描く (起点: 基準時刻、無ければ最新記録。終点: 表示右端とリセットの早いほう)
+    const flatLine = (p, r, col, nm = '') => {
+      if (typeof p.pct !== 'number') return '';
+      const xs = r ? r.ts0 : p.ts, xe = Math.min(t1, p.reset || t1);
+      if (!(xe > xs)) return '';
+      const why = r ? recentBaseLabel + 'から増加なし' : (shortView ? '1時間以内の記録なし' : (p.h1Reason || '基準の記録なし'));
+      return '<line x1="' + x(xs).toFixed(1) + '" y1="' + yPct(p.pct).toFixed(1) + '" x2="' + x(xe).toFixed(1) + '" y2="' + yPct(p.pct).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測不可・' + recentBaseLabel + '（' + why + '） 残量 ' + (100 - p.pct) + '% 保持</title></line>';
+    };
     const projLine = (p, col, nm = '') => !showProj || !p || !p.t100 ? '' : '<line x1="' + x(p.start).toFixed(1) + '" y1="' + yPct(0).toFixed(1) + '" x2="' + x(p.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="5 4"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測・枠開始基準（推定） ' + fmtT(p.t100) + (p.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
     const projLine1h = (p, col, key = c.key, nm = '') => {
       const r = recentOf(p, key);
+      if (showProj && p && (!r || !r.t100)) return flatLine(p, r, col, nm);
       return !showProj || !p || !r || !r.t100 ? '' : '<line x1="' + x(r.ts0).toFixed(1) + '" y1="' + yPct(r.pct0).toFixed(1) + '" x2="' + x(r.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(r.t100) + '（基準 ' + fmtT(r.ts0) + ' ' + r.pct0 + '%）' + (r.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
     };
     const resetLine = (p, col, label) => (p && p.reset && p.reset <= t1) ? '<line x1="' + x(p.reset).toFixed(1) + '" x2="' + x(p.reset).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + col + '" stroke-width="1"><title>' + label + ' ' + fmtT(p.reset) + '</title></line><text x="' + (x(p.reset) + (x(p.reset) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT + 12) + '" font-size="15" text-anchor="' + (x(p.reset) > W / 2 ? 'end' : 'start') + '" fill="' + col + '">' + label + ' ' + fmtT(p.reset) + '</text>' : '';

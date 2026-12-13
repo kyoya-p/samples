@@ -21,6 +21,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
   - `.usage_hook.lock`: 同時実行防止ロック（5分以上前の古いロックは無視）
   - `usage_hook.log`: フック実行エラーログ
 - [README.md](../../../README.md): 仕様・フック設定手順
+- 🤖 [LLM_UsagePanel_Spec.md](../../../../LLM_UsagePanel_Spec.md): Claude/Agy 共通仕様書（2026-12-13 作成。配置・再帰防止・記録条件・usage_data.js・予測・エージェント別差分）
 
 ## 🤖 配置（2026-12-09〜: コードの配置場所に依存しない）
 - 実行時のファイルはすべて `~/.gemini/usage/` に置く。リポジトリのコード（`2026/AgUtils/AgyTools`）はソース。
@@ -43,7 +44,8 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 2. **週次 残量／使用率（%）**
    - 系列: `Gemini 4 Argon`（デフォルト表示）、`Gemini Models`（デフォルト表示）、`Claude & GPT`（デフォルト非表示）
    - 残り時間バッジ（`#rem-7d`）と現在残量（`#now-7d`: 表示中系列の最小残量 `% /7d`）をカードヘッダーに配置
-   - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1日前（24時間前）基準**（点線 `1 3`。表示期間が3d(72h)以下の間は**1時間前基準**に切替。1時間前基準は HTML 側 `at1h` で計算し、起点は「現在時刻の1時間前（now-1h）の値（前後サンプルの線形補間、枠開始=0%）」。最新サンプルが1時間より古い場合は描かない）
+   - 予測線（`#chk-proj` ON 時）: 枠開始基準（破線 `5 4`）＋ **1日前（24時間前）基準**（点線 `1 3`。表示期間が3d(72h)以下の間は**1時間前基準**に切替。1時間前基準は HTML 側 `at1h` で計算し、起点は「現在時刻の1時間前（now-1h）の値（前後サンプルの線形補間、枠開始=0%）」。最新サンプルが1時間より古い場合は描かない。🤖 直近1時間に使用率が増えていない（整数%が不変、増加率 0）場合も `t100=null` となり、予測線・右端の残り時間ラベルとも描かない＝仕様どおり。2026-12-13 確認: 3d 表示で週次 52%／Alt 87% が1時間不変のため非表示）
+   - 🤖 予測できない場合（増加なし・基準の記録なし）は、現在値の水平線（点線 `1 3`）のみ描く。起点は基準時刻（無ければ最新記録）、終点は表示右端とリセットの早いほう。ラベルなし、ツールチップに理由（2026-12-13）
    - 凡例クリックで各系列の表示／非表示をトグル可能（`localStorage` に保存、`#now-7d` も表示中の系列に連動）
 3. **使用量（トークン）**
    - 積み上げ棒グラフ（「モデル別」「Effort別」「モデル×Effort別」の軸切替 + 「/時」「/日」「/ログ」モード + 時間範囲選択）
@@ -115,6 +117,10 @@ mise enable-hook
 ### 3. データ（usage_data.js）の更新
 直接実行不可（`USAGE_GATE` がない `usage_panel.js` は即終了）。hook 経由で、採取が追記された時のみ `usage_data.js` を書き出す。HTML は静的ファイルのため再生成不要（変更時は `agy-panel.html` を直接編集）。`mise.toml` の `start-agy-usage` はパネル表示のみ。
 - 表示の検証は headless Chrome（`--virtual-time-budget` で仮想時間を進める）で行う。`file:///` は Windows 形式の絶対パスで指定する。検証は scratchpad の一時コピーで行い、リポジトリ内の HTML を書き換えない。
+
+### 3a. 🤖 表示の検証（headless Chrome、2026-12-13）
+- 手順は ClaudeCodeTools skill の「3a. 表示の検証」と同じ（`chrome.exe --headless=new --disable-gpu --no-sandbox --virtual-time-budget=15000 --dump-dom "file:///C:/.../agy-panel.html"`、検証は scratchpad のコピーで）
+- 🤖 予測線などSVG要素の確認（2026-12-13）: 検証用コピーの `<head>` 直後に、表示範囲と予測表示を localStorage に設定し（`localStorage.setItem('agyUsageRange:usage-chart-7d','3d')`、`'agyUsageShowProj','1'`）、8 秒後に `#usage-chart-7d line title` のテキストを `document.title` に入れるスクリプトを挿入 → `--dump-dom` の `<title>` を読む。`--user-data-dir` も scratchpad に置く（既定プロファイルの localStorage と混ざらない）。Playwright は不要
 
 ### 4. フックの動作確認・排他制御
 ```powershell
