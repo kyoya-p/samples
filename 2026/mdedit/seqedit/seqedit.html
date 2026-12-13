@@ -160,7 +160,8 @@ body.view-only footer{display:block!important;position:fixed;left:50%;bottom:22p
 body.view-only footer>:not(#st){display:none}
 body.view-only #st.on{padding:7px 14px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow)}
 body.view-only #stage{padding-bottom:12px}
-body.view-only #view *{cursor:default!important}
+body.view-only #view *,body.view-only #stickyHdr *{cursor:default!important}
+body.view-only #stickyHdr *{pointer-events:none!important}
 /* コンテキストメニュー */
 #menu{position:fixed;z-index:50;min-width:210px;max-width:390px;max-height:calc(100vh - 8px);overflow:auto;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);font-size:12.5px}
 #menu>button:not(.pin){display:block;width:100%;height:auto;min-height:28px;padding:6px 10px;border:0;border-radius:8px;background:transparent;text-align:left}
@@ -581,7 +582,7 @@ function pumlHexToRgba(c){
 /* ---- Mermaid パーサ ---- */
 function isCssCol(c){
   if(/^transparent$/i.test(c))return true;
-  return !c.startsWith('#')&&!/^\d+$/.test(c)&&CSS.supports('color',c);
+  return !c.startsWith('#')&&!/^\d+$/.test(c)&&!/\b(?:url|var|env)\s*\(/i.test(c)&&CSS.supports('color',c);
 }
 function parseBox(s){
   s=(s||'').trim();
@@ -805,6 +806,7 @@ function parsePuml(text){
     errors.push({line:n,msg:'解釈できない行: '+t.slice(0,30)});
   }
   sortParts(parts);
+  if(multiNote)errors.push({line:multiNote.it.line,msg:'note の end note が不足'});
   if(depth>0)errors.push({line:L.length-1,msg:'end が不足 ('+depth+')'});
   if(curBox)errors.push({line:L.length-1,msg:'box の end box が不足'});
   validateCreateDestroy(items,parts,errors,'plantuml');
@@ -846,11 +848,12 @@ const BANY=/^(box|loop|alt|opt|par|critical|break|rect|group)\b/i;
 const BLOCKS=['loop','alt','opt','par','critical','break','rect'];
 const PART_KINDS=['participant','actor','boundary','control','entity','database','collections','queue'];
 const PART_KW_RE=new RegExp('^(\\s*(?:create\\s+)?)('+PART_KINDS.join('|')+')\\b','i');
-const NOTE=/^note\s+(left(?:\s+of)?|right(?:\s+of)?|over)\s+([^:]+?)\s*:\s*(.*)$/i;
+const HEAD_PART_RE=new RegExp('^('+PART_KINDS.join('|')+')\\b','i');
+const NOTE=/^note\s+(left(?:\s+of)?|right(?:\s+of)?|over)\s+([^:]+?)(?:\s*:\s*(.*))?$/i;
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function escA(s){return esc(s).replace(/"/g,'&quot;');}
 function cv(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
-function cleanCol(c){return String(c||'').replace(/[^\w(),.%\s\/-]/g,'').trim();}
+function cleanCol(c){c=String(c||'').replace(/[^\w(),.%\s\/-]/g,'').trim();return c&&isCssCol(c)?c:'';}
 function colHasAlpha(c){return /^(rgba|hsla)\(/i.test(c)||c.includes('/')||/^(rgb|hsl)\(\s*[^,()]+,[^,()]+,[^,()]+,[^,()]+\)/i.test(c);}
 
 function layout(m){
@@ -1126,7 +1129,7 @@ function layout(m){
   const H=n?by+BH+(hasBox?18:14):cursor+14;
 
   /* 参加者グループ (box) */
-  const hdrY0=hasBox?top-boxHeaderH+2:top-2,hdrY1=top+BH+10+6/zoom,hdrH=hdrY1-hdrY0;
+  const hdrY0=hasBox?top-boxHeaderH-2:top-6,hdrY1=top+BH+10+6/zoom,hdrH=hdrY1-hdrY0;
   const boxGeo=[],pboxBg=[],edgeS=[],stickyPbox=[];
   for(const b of pboxes){
     const boxY0=top-boxHeaderH+2,boxY1=by+BH+10;
@@ -1141,7 +1144,7 @@ function layout(m){
     const stl=`style="fill:${fill};fill-opacity:${op}"`;
     pboxBg.push(`<g class="el" data-kind="pbox" data-line="${b.line}"><rect class="pbox" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${boxY1-boxY0}" rx="6" ${stl}/>`
       +`<rect class="bhit" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${boxY1-boxY0}" rx="6"/><rect class="phead" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${boxHeaderH}"/>${ttl}</g>`);
-    stickyPbox.push(`<g class="el" data-kind="pbox" data-line="${b.line}"><rect class="pbox" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${hdrY1-boxY0+8}" rx="6" ${stl}/>${ttl}<rect class="phead sph" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${boxHeaderH}"><title>右クリック: Group メニュー</title></rect></g>`);
+    stickyPbox.push(`<g class="el" data-kind="pbox" data-line="${b.line}"><rect class="pbox" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${hdrY1-boxY0+8}" rx="6" ${stl}/>${ttl}<rect class="phead sph" x="${x0}" y="${boxY0}" width="${x1-x0}" height="${boxHeaderH}">${VIEW_MODE?'':'<title>右クリック: Group メニュー</title>'}</rect></g>`);
   }
 
   /* ライフライン・参加者箱 */
@@ -1458,13 +1461,14 @@ function msgS(o){
 }
 function noteP(l){
   const m=NOTE.exec(l.trim());
-  if(!m)return null;
+  if(!m||(m[3]===undefined&&!isPuml()))return null;
   const w=m[1].toLowerCase();
   return{ind:indentOf(l),pos:w.startsWith('left')?'left of':w.startsWith('right')?'right of':'over',ps:m[2].split(',').map(s=>s.trim().replace(/^"(.*)"$/,'$1')),x:m[3]};
 }
 function noteS(o){
   const pm=isPuml();
-  return `${o.ind}${pm?'note':'Note'} ${o.pos} ${o.ps.join(pm?', ':',')}${pm?' :':':'} ${o.x}`;
+  const head=`${o.ind}${pm?'note':'Note'} ${o.pos} ${o.ps.map(id=>pm?pumlId(id):id).join(pm?', ':',')}`;
+  return o.x===undefined?head:`${head}${pm?' :':':'} ${o.x}`;
 }
 /* Note の横位置スロット: 各参加者の左 (left of)・上 (over)・右 (right of)。隣の参加者との間隔を 3 等分した位置 (端は 60) */
 function noteSlots(){
@@ -1497,6 +1501,7 @@ function blockEnd(L,n){
   let d=0;
   for(let i=n;i<L.length;i++){
     const t=L[i].trim();
+    if(isPuml()&&/^note\s/i.test(t)&&!t.includes(':')){i=noteEnd(L,i);continue;}
     if(BSTART.test(t))d++;
     else if(/^end$/i.test(t)){d--;if(d<=0)return i;}
   }
@@ -1524,11 +1529,11 @@ function headEnd(L){
     const cmt=t.startsWith('%%')||t.startsWith("'");
     if(inBox){
       if(/^end(\s+box)?$/i.test(t)){inBox=false;end=i+1;continue;}
-      if(cmt||/^(participant|actor)\b/i.test(t)){end=i+1;continue;}
+      if(cmt||HEAD_PART_RE.test(t)){end=i+1;continue;}
       break;
     }
     if(/^box\b/i.test(t)){inBox=true;end=i+1;continue;}
-    if(cmt||/^(title|autonumber|participant|actor|skinparam|hide|scale)\b/i.test(t)){end=i+1;continue;}
+    if(cmt||HEAD_PART_RE.test(t)||/^(title|autonumber|skinparam|hide|scale|pragma|!pragma|!include|!theme)\b/i.test(t)){end=i+1;continue;}
     break;
   }
   return end;
@@ -1940,6 +1945,7 @@ function unwrapBlock(L,n){
   let d=0;
   for(let i=n+1;i<e;i++){
     const t=L[i].trim();
+    if(isPuml()&&/^note\s/i.test(t)&&!t.includes(':')){i=noteEnd(L,i);continue;}
     if(BSTART.test(t))d++;
     else if(/^end$/i.test(t))d--;
     else if(d===0&&/^(else|and|option)\b/i.test(t))kill.push(i);
@@ -2368,6 +2374,7 @@ function depthAt(L,k){
   let d=0;
   for(let i=0;i<k&&i<L.length;i++){
     const t=L[i].trim();
+    if(isPuml()&&/^note\s/i.test(t)&&!t.includes(':')){i=noteEnd(L,i);continue;}
     if(BANY.test(t))d++;
     else if(/^end(\s+box)?$/i.test(t))d--;
   }
@@ -2539,7 +2546,7 @@ function isCssColVal(c){
   c=String(c==null?'':c).trim();
   if(!c)return false;
   if(/^transparent$/i.test(c))return true;
-  return !c.startsWith('#')&&!/^\d+$/.test(c)&&CSS.supports('color',c);
+  return !c.startsWith('#')&&!/^\d+$/.test(c)&&!/\b(?:url|var|env)\s*\(/i.test(c)&&CSS.supports('color',c);
 }
 function splitBoxLine(rawLine){
   const ind=indentOf(rawLine),s=String(rawLine||'').trim().replace(/^box\b\s*/i,'');
@@ -2623,7 +2630,7 @@ function colToPumlHex(col,kind){
   const c=parseColRGBA(col,kind);
   if(c.a<=0)return '#transparent';
   const h=v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0');
-  return('#'+h(c.r)+h(c.g)+h(c.b)+(c.a<0.995?h(c.a*255):'')).toUpperCase();
+  return('#'+h(c.r)+h(c.g)+h(c.b)+(c.a<0.995||colHasAlpha(col)?h(c.a*255):'')).toUpperCase();
 }
 function formatColorLine(kind,rawLine,col){
   col=String(col==null?'':col).trim();
@@ -2958,7 +2965,7 @@ function showMenu(x,y,items,ctx){
         const v=tx.value;
         const err=s.check&&s.check(v);
         tx.classList.toggle('bad',!!err);tx.title=err||'';
-        if(err||v.trim()===last.trim())return;
+        if(err||(s.multi?v===last:v.trim()===last.trim()))return;
         put(v);
       };
       tx.addEventListener('input',e=>{if(s.multi)tx.rows=Math.min(8,Math.max(1,tx.value.split('\n').length));if(!e.isComposing)apply();});
@@ -2974,7 +2981,7 @@ function showMenu(x,y,items,ctx){
         else if(e.key==='Escape'){
           // 開いた時の値に戻して閉じる
           e.preventDefault();
-          if(last.trim()!==orig.trim())put(orig);
+          if(s.multi?last!==orig:last.trim()!==orig.trim())put(orig);
           hideMenu();
         }
         e.stopPropagation();
@@ -3103,7 +3110,7 @@ document.addEventListener('pointerdown',e=>{
   }
 },true);
 window.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){hideMenu();closeColPop(false);}
+  if(e.key==='Escape'&&(menuOpen()||colSt)){e.preventDefault();hideMenu();closeColPop(false);}
 });
 stage.addEventListener('scroll',()=>{
   if(menuOpen()&&Date.now()>menuHold)hideMenu();
@@ -3180,7 +3187,7 @@ function menuFor(g,p,c){
   const colRaw=(ck,line)=>{
     const t=String(line||'').trim();
     if(ck==='rect')return t.replace(/^(rect|group)\b\s*/i,'');
-    if(pm){const m=/(#[0-9a-z]+)\s*$/i.exec(t);return m?m[1]:'';}
+    if(pm){const m=/^box\s+(#[0-9a-z]+)\b/i.exec(t)||/(#[0-9a-z]+)\s*$/i.exec(t);return m?m[1]:'';}
     return splitBoxLine(line).color;
   };
   const colCheck=v=>{
@@ -3246,9 +3253,10 @@ function menuFor(g,p,c){
     ctx.pid=pr.id;
     const kinds=pm?PART_KINDS:['participant','actor'];
     const curKind=pm&&pr.kw?pr.kw:(pr.type==='actor'?'actor':'participant');
-    const move=d=>()=>{const r=reorderParts(getL(),i,i+d);if(r&&!r.needConfirm)rewrite(r.L,r.at);};
     // 入力欄用: ID 変更後も同じ参加者を追う。宣言行が無い (暗黙の) 参加者は最初の編集で宣言を追加
     let cid=pr.id;
+    const curIdx=()=>{const k=model?model.parts.findIndex(x=>x.id===cid):-1;return k>=0?k:i;};
+    const move=d=>()=>{const k=curIdx(),r=reorderParts(getL(),k,k+d);if(r&&!r.needConfirm)rewrite(r.L,r.at);};
     const partLbl=()=>{
       const q=model.parts.find(x=>x.id===cid);if(!q)return '';
       const raw=q.line!=null&&model.byLine[q.line]?String(model.byLine[q.line].raw??q.id):q.id;
@@ -3266,15 +3274,15 @@ function menuFor(g,p,c){
     items=[
       {h:'表示名',inp:{multi:true,val:brToNl(partLbl()),ph:'Ctrl+Enter で改行',f:v=>{const n=declLine();if(n!=null)setPart(n,null,v);}}},
       {h:'ID',inp:{val:pr.id,ph:'ID',check:v=>{const q=model.parts.find(x=>x.id===cid);return q?partIdErr(q,v.trim()):'';},
-        f:v=>{const n=declLine();if(n==null)return;setPart(n,v.trim(),null);if(model.parts.some(x=>x.id===v.trim()))cid=v.trim();}}},
-      {h:'種別',row:kinds.map(kd=>({t:kd,on:kd===curKind,f:()=>setPartType(i,kd)}))},
+        f:v=>{const n=declLine(),nv=v.trim();if(n==null)return;setPart(n,nv,null);if(model.parts.some(x=>x.id===nv)){cid=nv;ctx.pid=nv;}}}},
+      {h:'種別',row:kinds.map(kd=>({t:kd,on:kd===curKind,f:()=>setPartType(curIdx(),kd)}))},
       {h:'並び',row:[{t:'← 左へ',dis:pr.created||i===0,f:move(-1)},{t:'右へ →',dis:pr.created||i===P.length-1,f:move(1)}]},
       pr.created?{t:'Group を作成（途中生成は不可）',dis:true,tip:'途中生成 (create) の参加者は Group に入れられません'}
         :pr.box!=null?{t:'Group を作成（所属済み）',dis:true,tip:'すでに Group に所属しています (Group の左右端のドラッグで範囲変更、Group 名の右クリックで編集・解除)'}
-        :{t:'Group を作成',f:()=>createBoxFor(i)},
-      {t:'末尾で破棄 (destroy) を追加',dis:pr.destroyed,f:()=>insertEnd('destroy '+(pm?pumlId(pr.id):pr.id),false)},
+        :{t:'Group を作成',f:()=>createBoxFor(curIdx())},
+      {t:'末尾で破棄 (destroy) を追加',dis:pr.destroyed,f:()=>insertEnd('destroy '+(pm?pumlId(cid):cid),false)},
       '-',
-      {t:'削除（関連する矢印も削除、Note の対象から除外）',f:()=>deletePart(i)}
+      {t:'削除（関連する矢印も削除、Note の対象から除外）',f:()=>deletePart(curIdx())}
     ];
   }else if(k==='msg'){
     const o=msgP(L[n]);
@@ -3544,7 +3552,7 @@ document.addEventListener('keydown',e=>{
     deleteLine(sel);
     return;
   }
-  if(e.key==='Escape'){sel=null;applySel();}
+  if(e.key==='Escape'&&!menuOpen()){sel=null;applySel();}
 });
 
 /* ---- ツールバー ---- */
@@ -4046,7 +4054,7 @@ async function saveAsBlockSetting(forceMode){
 function buildStandaloneHtml(name){
   const root=document.documentElement.cloneNode(true),q=s=>root.querySelector(s);
   root.removeAttribute('data-theme');
-  root.querySelectorAll('#embedded-data,#menu,#colPop,#pumlPop,#edit,#editId,#editCol,#dragPv,#dropLine').forEach(e=>e.remove());
+  root.querySelectorAll('#embedded-data,#menu,#colPop,#pumlPop,#edit,#editId,#editCol,#dragPv,#dropLine,#ovTop').forEach(e=>e.remove());
   const ti=q('title');
   if(ti)ti.textContent=(name||doc.name||'シーケンス図')+' - シーケンス図エディタ';
   const sc=document.createElement('script');
@@ -4056,8 +4064,11 @@ function buildStandaloneHtml(name){
   const body=q('body');
   body.classList.remove('view-only','drop');
   if(!body.getAttribute('class'))body.removeAttribute('class');
-  for(const s of ['#view','#stickyBody','#lnI','#errs','#blkHl','#fn','#sBlk','#st'])q(s).innerHTML='';
+  for(const s of ['#view','#stickyBody','#lnI','#errs','#blkHl','#fn','#sBlk','#st','#hInfo','#hPos']){const el=q(s);if(el)el.innerHTML='';}
   for(const s of ['#hl','#hl2','.src','#blkHl','#lnI','#fn','#view'])q(s).removeAttribute('style');
+  q('.src').classList.remove('zero');
+  q('#bCompact').setAttribute('aria-pressed','false');
+  if(q('#hInfo'))q('#hInfo').removeAttribute('class');
   q('#fn').removeAttribute('title');
   q('#stickyHdr').classList.remove('on');
   q('header').removeAttribute('class');
@@ -4130,17 +4141,26 @@ function toMermaid(m){
   for(let i=0;i<tops.length;){
     const bi=tops[i].box,b=bi!=null?m.boxes[bi]:null;
     if(b){
-      out.push('  box'+(b.color?' '+b.color:'')+(b.title?' '+br(b.title):''));
+      const bt=b.title?br(b.title):'',bc=b.color||(bt&&isCssCol(bt.split(/\s+/)[0])?'transparent':'');
+      out.push('  box'+(bc?' '+bc:'')+(bt?' '+bt:''));
       for(;i<tops.length&&tops[i].box===bi;i++)out.push('    '+decl(tops[i]));
       out.push('  end');
     }else out.push('  '+decl(tops[i++]));
   }
   const st=[],ind=()=>'  '.repeat(st.length+1);
-  for(const it of m.items){
+  for(let k=0;k<m.items.length;k++){
+    const it=m.items[k];
     switch(it.k){
       case 'create':out.push(ind()+'create '+decl(it.p));break;
       case 'destroy':out.push(ind()+'destroy '+it.p.id);break;
-      case 'msg':out.push(ind()+it.f.id+it.arrow+(it.act||'')+it.t.id+(it.text!==''?': '+br(it.text):''));break;
+      case 'msg':{
+        while(m.lang==='plantuml'&&m.items[k+1]&&m.items[k+1].k==='destroy'&&(it.f===m.items[k+1].p||it.t===m.items[k+1].p)){
+          out.push(ind()+'destroy '+m.items[k+1].p.id);
+          k++;
+        }
+        out.push(ind()+it.f.id+it.arrow+(it.act||'')+it.t.id+(it.text!==''?': '+br(it.text):''));
+        break;
+      }
       case 'note':out.push(ind()+'Note '+it.pos+' '+(it.pos==='over'?it.ps.map(p=>p.id).join(','):it.ps[0].id)+': '+br(it.text));break;
       case 'act':out.push(ind()+(it.on?'activate ':'deactivate ')+it.p.id);break;
       case 'bstart':
@@ -4341,6 +4361,14 @@ function update(){
 }
 
 /* ---- 起動 ---- */
+async function readHashSrc(){
+  const hash=location.hash;
+  try{
+    if(hash.startsWith('#src='))return decodeURIComponent(hash.slice(5));
+    if(hash.startsWith('#z='))return await unpack(hash.slice(3));
+  }catch(e){}
+  return null;
+}
 async function init(){
   syncCompactBtn();
   try{
@@ -4351,12 +4379,7 @@ async function init(){
     if(h===0&&colM){box.classList.add('zero');box.style.height='0px';}
     else if(h>=80&&colM)box.style.height=Math.min(h,Math.max(80,innerHeight-160))+'px';
   }catch(e){}
-  let src=null;
-  const hash=location.hash;
-  try{
-    if(hash.startsWith('#src='))src=decodeURIComponent(hash.slice(5));
-    else if(hash.startsWith('#z='))src=await unpack(hash.slice(3));
-  }catch(e){src=null;}
+  let src=await readHashSrc();
   if(!src&&EMBEDDED_DATA){
     const E=EMBEDDED_DATA;
     loadText(E.crlf?E.src.replace(/\r?\n/g,'\r\n'):E.src,E.name||'',null,null,true);
@@ -4391,6 +4414,12 @@ async function init(){
     }
   }
 }
+let hashSeq=0;
+window.addEventListener('hashchange',async()=>{
+  const seq=++hashSeq,s=await readHashSrc();
+  if(seq!==hashSeq||s==null)return;
+  loadText(s,'',null,null,true);
+});
 /* ---- H: ステータスバー表示 (GUI 変更版のみ) ---- */
 (()=>{
   const info=$('#hInfo'),pos=$('#hPos');
