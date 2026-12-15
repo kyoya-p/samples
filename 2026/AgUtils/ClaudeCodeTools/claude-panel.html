@@ -99,6 +99,8 @@ const fmtRem = (t, now) => {
   const d = Math.floor(hrs / 24), h = hrs % 24;
   return d + 'd' + h + 'h';
 };
+// 🤖 AI追加: 現在時刻からの期間表記。過去は「〜前」
+const fmtDelta = (t, now) => t >= now ? fmtRem(t, now) : fmtRem(now, t) + '前';
 
 const localTicks = (t0, t1, stepMin) => {
   const out = [];
@@ -275,7 +277,7 @@ function usageChart() {
       if (showProj && p && (!r || !r.t100)) return flatLine(p, r, col, nm);
       return !showProj || !p || !r || !r.t100 ? '' : '<line x1="' + x(r.ts0).toFixed(1) + '" y1="' + yPct(r.pct0).toFixed(1) + '" x2="' + x(r.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(r.t100) + '（基準 ' + fmtT(r.ts0) + ' ' + r.pct0 + '%）' + (r.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
     };
-    const resetLine = (p, col, label) => (p && p.reset && p.reset <= t1) ? '<line x1="' + x(p.reset).toFixed(1) + '" x2="' + x(p.reset).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + col + '" stroke-width="1"><title>' + label + ' ' + fmtT(p.reset) + '</title></line><text x="' + (x(p.reset) + (x(p.reset) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT + 12) + '" font-size="15" text-anchor="' + (x(p.reset) > W / 2 ? 'end' : 'start') + '" fill="' + col + '">' + label + ' ' + fmtT(p.reset) + '</text>' : '';
+    const resetLine = (p, col, label) => (p && p.reset && p.reset <= t1) ? '<line x1="' + x(p.reset).toFixed(1) + '" x2="' + x(p.reset).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + col + '" stroke-width="1"><title>' + label + ' ' + fmtT(p.reset) + '</title></line><text x="' + (x(p.reset) + (x(p.reset) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT + 12) + '" font-size="15" text-anchor="' + (x(p.reset) > W / 2 ? 'end' : 'start') + '" fill="' + col + '">' + label + ' ' + fmtDelta(p.reset, now) + '<title>' + label + ' ' + fmtT(p.reset) + '</title></text>' : '';
     // 🤖 AI変更: 現在ラベルをグラフ最上部(PT直上)へ移動
     const nowLine = '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (x(now) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT - 1) + '" font-size="15" text-anchor="' + (x(now) > W / 2 ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
     const clip = '<clipPath id="plotArea"><rect x="' + PL + '" y="0" width="' + (W - PL - PR) + '" height="' + H + '"/></clipPath>';
@@ -293,7 +295,7 @@ function usageChart() {
       raw.sort((a, b) => a.t - b.t);
       const placed = [];
       if (c.p && c.p.reset && c.p.reset <= t1) {
-        const rx = x(c.p.reset), rw = (c.label + ' ' + fmtT(c.p.reset)).length * 8.2 + 6;
+        const rx = x(c.p.reset), rw = (c.label + ' ' + fmtDelta(c.p.reset, now)).length * 8.2 + 6;
         placed.push({ x0: rx > W / 2 ? rx - 4 - rw : rx + 4, x1: rx > W / 2 ? rx - 4 : rx + 4 + rw, ty: PT + 12 });
       }
       const cy = yPct(100), r = 5;
@@ -329,8 +331,10 @@ function usageChart() {
     const past = (D.windows?.[c.wk] || []).filter(w => !(p && p.pct > 0 && Math.abs(w.reset - p.reset) < 15 * 60000));
     // 🤖 AI変更: 枠エリア(tri)の背面に不透明な白下地(var(--card))を敷き、背後の土日グレーを透過させない
     const triPts = (st, rs, en = rs) => x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB);
+    // 🤖 AI変更: セッション三角形の塗りを濃く (fill-opacity 0.08→0.13)
     const triMask = (st, rs, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="var(--card)"/>';
-    const tri = (st, rs, title, outline, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="' + col + '" fill-opacity="0.08"' + (outline ? ' stroke="' + col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
+    // 🤖 AI変更: 三角形は triCol (5h は週次と同色) を優先
+    const tri = (st, rs, title, outline, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="' + (c.triCol || col) + '" fill-opacity="0.13"' + (outline ? ' stroke="' + (c.triCol || col) + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
     const curBand = p && p.pct > 0 && p.start && p.reset ? [{ start: p.start, reset: p.reset, end: p.reset, title: '現在の枠', outline: false }] : [];
     const bandItems = [...past.map(w => ({ start: w.start, reset: w.reset, end: w.end, title: '過去の枠', outline: true })), ...curBand];
     const wkBg = weekendBg(t0, t1, x, PT, PB, H);
@@ -367,7 +371,7 @@ function usageChart() {
 
   const ranges = [['1h', 1], ['5h', 5], ['12h', 12], ['24h', 24], ['3d', 72], ['7d', 168], ['15d', 360], ['30d', 720]];
   const charts = [
-    { id: 'usage-chart-5h', nm: '5h', def: '5h', p: PROJ.session, key: 'sessionPct', col: 'var(--bar)', wk: 'session', label: '5hリセット' },
+    { id: 'usage-chart-5h', nm: '5h', def: '5h', p: PROJ.session, key: 'sessionPct', col: 'var(--bar)', triCol: 'var(--wk)', wk: 'session', label: '5hリセット' },
     { id: 'usage-chart-1w', nm: '1w', def: '7d', p: PROJ.week, key: 'weekPct', col: 'var(--wk)', wk: 'week', label: '週次リセット' },
   ];
 
