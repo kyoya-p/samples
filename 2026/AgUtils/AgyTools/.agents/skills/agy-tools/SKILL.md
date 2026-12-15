@@ -28,7 +28,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
   - `~/.gemini/usage/bin/`: `usage_hook.js` / `usage_sample.js` / `usage_panel.js` のコピー（hook はここから起動）
   - `~/.gemini/usage/agy-panel.html`: パネル HTML のコピー。`usage_data.js` も同じ場所に生成（`usage_panel.js` の `outPath` はホームディレクトリ相対）
   - `~/.gemini/usage/usage_samples.jsonl` / `latest_usage.txt` / `usage_hook.log` / `.usage_hook.lock`
-- 配置と登録: `2026/AgUtils/usage-install.mjs`（`mise run on-hooks` / `enable-hook` / `claude-hook` / `agy-hook` / `t3code-hook` から呼ぶ）。コピー → hook 登録（コマンドは `node ~/.gemini/usage/bin/usage_hook.js` の絶対パス）→ `usage_data.js` 生成。再実行しても重複しない。
+- 配置と登録: `2026/AgUtils/usage-install.mjs`（`mise run on-hooks` / `claude-hook` / `agy-hook` / `t3code-hook` から呼ぶ）。コピー → hook 登録（コマンドは `node ~/.gemini/usage/bin/usage_hook.js` の絶対パス）→ `usage_data.js` 生成。再実行しても重複しない。
 - **コード（HTML・JS）を更新したら `mise run on-hooks` を再実行**してホームディレクトリ側へ反映する。コードを移動しても hook・パネルの URL・データは変わらない。
 - パネルを開く: `mise run agy-panel`（`node open-panel.mjs ~/.gemini/usage/agy-panel.html`）。
 - 確認（2026-12-09）: 別フォルダから `node ~/.claude/usage/bin/usage_hook.js` を実行 → `latest_usage.txt` 更新、エラーログ追記なし。両パネルともホームディレクトリ側の HTML で表示。
@@ -86,11 +86,10 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 - **残り時間**: 1 時間未満は分（`33m`）や少数時間表示に対応。
 - **mise タスク**（`2026/mise.agents.toml` および `AgyTools/mise.toml`）:
   - `mise run agy-panel` = ブラウザ起動のみ、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
-  - `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）または `mise t3code-hook` / `mise agy-hook` = `~/.gemini/config/hooks.json` および T3 Code プロファイル（`~/.t3/userdata/providers/antigravity/*/config/hooks.json`）の両方に `Stop` フックを一括登録。
+  - `mise run on-hooks` または `mise t3code-hook` / `mise agy-hook` = `~/.gemini/config/hooks.json` および T3 Code プロファイル（`~/.t3/userdata/providers/antigravity/*/config/hooks.json`）の両方に `Stop` フックを一括登録。
   <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
-  - 🤖 hook タスク（`enable-hook` / `agy-hook` / `claude-hook` / `t3code-hook`）は `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。AgyTools 内からも同じ定義で実行される（`AgyTools/mise.toml` に hook タスクを置かない）。
-  - 🤖 `enable-hook` = `agy-hook` + `claude-hook`（Claude 側は `UserPromptSubmit` + `Stop`）。
-  - 🤖 `mise run on-hooks`（エイリアス `on-hook`、`2026/AgUtils/mise.toml`）= `agy-hook` + `claude-hook` を depends で呼ぶだけ（本体は `mise.agents.toml`）。2026-12-09 実行: `~/.claude/settings.json`・`~/.gemini/config/hooks.json` とも実行前と差分なし（登録済み・重複なし）。新しいマシンでは `AgUtils` で `mise trust` が必要。
+  - 🤖 hook タスク（`on-hooks` / `agy-hook` / `claude-hook` / `t3code-hook`）は `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。AgyTools 内からも同じ定義で実行される（`AgyTools/mise.toml` に hook タスクを置かない）。
+  - 🤖 `mise run on-hooks`（エイリアスなし、`2026/mise.agents.toml`）= `agy-hook` + `claude-hook` + `t3code-hook`（2026-12-15 `enable-hook` を統合・廃止、`2026/AgUtils/mise.toml` 削除）。Claude 側は `UserPromptSubmit` + `Stop`。2026-12-09 実行: `~/.claude/settings.json`・`~/.gemini/config/hooks.json` とも実行前と差分なし（登録済み・重複なし）。新しいマシンでは `2026` で `mise trust` が必要。
   - 🤖 `t3code-hook`（エイリアス `t3-hook` / `t3code-hooks`）は T3 Code プロファイルのみ登録し、`depends = ["claude-hook"]` で Claude のフックも登録する。
 - **ホイール（全グラフ）**: 下=隣の広い範囲、上=隣の狭い範囲へ切り替え。右端（終端時刻）は変えない。`preventDefault` のためグラフ上のページスクロールは止まる。
 
@@ -107,10 +106,10 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 
 ### 1. フックの有効化
 ```powershell
-mise enable-hook
+mise run on-hooks
 ```
 （または T3 Code 用のみなら `mise t3code-hook`）
-🤖 `enable-hook` は Agy + Claude 両方。Agy のみなら `mise agy-hook`。
+🤖 `on-hooks` は Agy + Claude + T3 Code。Agy のみなら `mise agy-hook`。
 
 ### 2. 使用率サンプリング
 直接実行不可。`USAGE_GATE` がない `usage_sample.js` は即終了する。hook（`usage_hook.js`）経由でのみ `~/.gemini/usage/usage_samples.jsonl` へ追記される。

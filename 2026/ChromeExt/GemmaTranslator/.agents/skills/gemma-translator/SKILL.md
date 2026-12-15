@@ -83,8 +83,9 @@ description: >-
 - 状態の文言: 通常は「翻訳中…」「完了」「中止(理由)」。デバッグ表示のときだけ文単位の件数(キャッシュ・翻訳に送信とその内訳・残り)
 - ハイライト(CSS Custom Highlight、DOM を変えない): 翻訳中のまとまり=薄いオレンジ(原文表示中は出さない)、デバッグ時はキャッシュ由来=薄い青。nodeValue を書き換えると Range が潰れるので、切替・適用のたびに描き直す
 - 歯車: icons/gear.png(Chromium canvas で描いた 64px)を page.js の `GEAR_PNG` に base64 で埋め込み(`mise run gear-embed`)、Blob → createImageBitmap → canvas。`<img src=chrome-extension://…>` はページの CSP(img-src)で壊れる。background 経由は拡張を再読み込みしないと古い background で届かない(実 Chrome で空になった)
-- 日本語の字の大きさ(jaScale 既定 88・jaFont 既定 Meiryo): FontFace("GemmaTranslateJA", local(...), {weight "100 500"/"600 900", unicodeRange かな・CJK・全角, sizeAdjust}) を document.fonts に追加し、訳文の親要素へ `el.style.setProperty("font-family", '"GemmaTranslateJA", <computed>', "important")`。原文表示・終了で戻す。太字は local("<名前> Bold")・local("<名前>-Bold")・通常の順
-- ⚙ 設定ダイアログ: 「設定」タブ(接続先・モデル名=接続テストの /v1/models を候補に・タイムアウト・まとめ件数/文字数・日本語の字の大きさ/フォント・デバッグ表示・キャッシュのみ・キャッシュ上限)と「翻訳キャッシュ」タブ(一覧・絞り込み・編集・削除・全件クリア・このページを訳し直す)。説明はホバー(title)のみ。keydown 等は stopPropagation
+- 日本語の字の大きさ(jaScale 既定 100=無調整、100 未満のときだけ FontFace を登録・jaFont 既定 Meiryo): FontFace("GemmaTranslateJA", local(...), {weight "100 500"/"600 900", unicodeRange かな・CJK・全角, sizeAdjust}) を document.fonts に追加し、訳文の親要素へ `el.style.setProperty("font-family", '"GemmaTranslateJA", <computed>', "important")`。原文表示・終了で戻す。太字は local("<名前> Bold")・local("<名前>-Bold")・通常の順
+- 🤖 日本語の改行高さ(jaLineHeight 既定 0=無調整、0〜4 倍、小数 2 桁に丸め): 日本語へ訳した文の親要素へ `line-height` を important で設定。原文表示・終了で font-family と一緒に戻す(page.js fontFor / restoreFonts)
+- ⚙ 設定ダイアログ: 「設定」タブ(接続先・モデル名=接続テストの /v1/models を候補に・タイムアウト・まとめ件数/文字数・日本語の字の大きさ/改行高さ/フォント・デバッグ表示・キャッシュのみ・キャッシュ上限)と「翻訳キャッシュ」タブ(一覧・絞り込み・編集・削除・全件クリア・このページを訳し直す)。説明はホバー(title)のみ。keydown 等は stopPropagation
 
 ### 実測・根拠
 - まとめ単位: 61 文のページで [件,字] = [10,983],[9,976]…[6,645](文字数の上限が先に効く)、約 83 秒

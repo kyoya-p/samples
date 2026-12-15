@@ -25,7 +25,7 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
   - `~/.claude/usage/bin/`: `usage_hook.js` / `usage_sample.js` / `usage_panel.js` のコピー（hook はここから起動）
   - `~/.claude/usage/claude-panel.html`: パネル HTML のコピー。`usage_data.js` も同じ場所に生成（`usage_panel.js` の `outPath` はホームディレクトリ相対）
   - `~/.claude/usage/usage_samples.jsonl` / `latest_usage.txt` / `usage_hook.log` / `.usage_hook.lock`
-- 配置と登録: `2026/AgUtils/usage-install.mjs`（`mise run on-hooks` / `enable-hook` / `claude-hook` / `agy-hook` / `t3code-hook` から呼ぶ）。コピー → hook 登録（コマンドは `node ~/.claude/usage/bin/usage_hook.js` の絶対パス）→ `usage_data.js` 生成。再実行しても重複しない。
+- 配置と登録: `2026/AgUtils/usage-install.mjs`（`mise run on-hooks` / `claude-hook` / `agy-hook` / `t3code-hook` から呼ぶ）。コピー → hook 登録（コマンドは `node ~/.claude/usage/bin/usage_hook.js` の絶対パス）→ `usage_data.js` 生成。再実行しても重複しない。
 - **コード（HTML・JS）を更新したら `mise run on-hooks` を再実行**してホームディレクトリ側へ反映する。コードを移動しても hook・パネルの URL・データは変わらない。
 - パネルを開く: `mise run claude-panel`（`node open-panel.mjs ~/.claude/usage/claude-panel.html`）。
 - 確認（2026-12-09）: 別フォルダから `node ~/.claude/usage/bin/usage_hook.js` を実行 → `latest_usage.txt` 更新、エラーログ追記なし。両パネルともホームディレクトリ側の HTML で表示。
@@ -68,8 +68,7 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
   - `mise run claude-panel` = ブラウザ起動のみ、`mise run agents-panel`（= `agents-panels`）= Agy・Claude 両パネル。
   <!-- 🤖 AI更新(2026-12-03): hook タスクは 2026/mise.agents.toml のみに集約 -->
   - 🤖 hook タスクは `2026/mise.agents.toml` のみで定義（`2026/mise.toml` の `[task_config] includes`）。ClaudeCodeTools / AgyTools 内からも同じ定義で実行される（サブディレクトリの `mise.toml` に hook タスクを置かない）。
-  - 🤖 `mise enable-hook`（エイリアス: `enable-hooks`, `agents-hooks`）= `agy-hook` + `claude-hook`。
-  - 🤖 `mise run on-hooks`（エイリアス `on-hook`、`2026/AgUtils/mise.toml`）= `agy-hook` + `claude-hook` を depends で呼ぶだけ（本体は `mise.agents.toml`）。2026-12-09 実行: `~/.claude/settings.json`・`~/.gemini/config/hooks.json` とも実行前と差分なし（登録済み・重複なし）。新しいマシンでは `AgUtils` で `mise trust` が必要。
+  - 🤖 `mise run on-hooks`（エイリアスなし、`2026/mise.agents.toml`）= `agy-hook` + `claude-hook` + `t3code-hook`（2026-12-15 `enable-hook` を統合・廃止、`2026/AgUtils/mise.toml` 削除）。2026-12-09 実行: `~/.claude/settings.json`・`~/.gemini/config/hooks.json` とも実行前と差分なし（登録済み・重複なし）。新しいマシンでは `2026` で `mise trust` が必要。
   - 🤖 `mise claude-hook` = `~/.claude/settings.json` の `UserPromptSubmit` と `Stop` の両方に `usage_hook.js` を登録（`async: true`, `timeout: 300`、既存の `usage_hook.js` エントリを置換し重複しない。Claude Code CLI および T3 Code 内 Claude Agent で共通動作）。
 - **ホイール（全グラフ）**: 下=隣の広い範囲、上=隣の狭い範囲へ切り替え。右端（終端時刻）は変えない。`preventDefault` のためグラフ上のページスクロールは止まる。
 
@@ -86,9 +85,9 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 
 ### 1. フックの有効化
 ```powershell
-mise enable-hook
+mise run on-hooks
 ```
-🤖 Agy・Claude 両方を登録。Claude のみなら `mise claude-hook`（`UserPromptSubmit` + `Stop`）。
+🤖 Agy・Claude・T3 Code を登録。Claude のみなら `mise claude-hook`（`UserPromptSubmit` + `Stop`）。
 
 ### 2. 使用率サンプリング
 直接実行不可。`USAGE_GATE` がない `usage_sample.js` は即終了する。hook（`usage_hook.js`）経由でのみ追記される。

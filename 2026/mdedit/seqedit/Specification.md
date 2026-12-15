@@ -545,6 +545,7 @@ items を順に走査。
 ### B.4 layout(m) — 項目ごとの縦カーソル処理
 
 各項目の先頭で `ys.push({line:it.line, y:cursor})` (auto 含む全項目)。
+コンパクト表示の途中生成箱配置用に、描画済み要素の範囲 `[左, 右, 下端]` を記録する配列 `sky` と、区間 `(l, r)` と重なる要素の最大下端を返す `skyFloor(l, r)` (重なり無しは `-∞`) を持つ。
 
 | k | 処理 |
 |---|---|
@@ -554,17 +555,18 @@ items を順に走査。
 | `msg` | `ys[末尾].ay = drawMsg(it)` |
 | `note` | B.6 |
 | `act` | on: `act[i].push({y0:cursor-4,line})`、off: `closeBar(i,cursor-4)`。`cursor+=6` |
-| `bstart` | `stack.push({depth:stack.length,type,label:text,line,y0:cursor,minX:∞,maxX:-∞,inner:0,seps:[]})`。`cursor += type==='rect' ? 6 : 30+(行数-1)*16` |
-| `bsep` | スタック最上位に `seps.push({y:cursor+2,label:text,line})`、`cursor += 28+(行数-1)*16`。スタック空なら無視 |
+| `bstart` | `stack.push({depth:stack.length,type,label:text,line,y0:cursor,minX:∞,maxX:-∞,inner:0,seps:[]})`。`cursor += type==='rect' ? 10 : 31+(行数-1)*16`、`b.fl=cursor` |
+| `bsep` | スタック最上位に `seps.push({y:sy,label:text,line})`、`cursor = sy+31+(行数-1)*16`、`b.fl=cursor`。スタック空なら無視 |
 | `bend` | pop。`endLine=line`。`endY = rect ? max(cursor+2, y0+24) : cursor+2`。`inner=closeBlock(endY,b)`。親があれば `親.inner=max(親.inner, inner+1)`、`親.minX=min(親.minX, b.minX-(18+10*inner))`、`親.maxX` 同様に `+`。`cursor = rect ? endY+14 : cursor+16` |
 
 create:
-- (a) `Ln`=次メッセージ折返し後行数。`msgY=max(cursor+Ln*16+4, cursor+4+BH/2)`、`boxY=msgY-BH/2`。`createY[c]` 未設定なら boxY。create 行の ys.y=boxY、メッセージ行 `ys.push({line,y:msgY})` (ay なし)。`touch`/minL/maxR に箱 `[x-bw/2, x+bw/2]`。`drawMsg(nx,msgY,c)`。`cursor=max(cursor, boxY+BH+12)`。次項目を消費
+- (a) 通常時: `Ln`=次メッセージ折返し後行数。`msgY=max(cursor+Ln*16+4, cursor+4+BH/2)`、`boxY=msgY-BH/2`。`createY[c]` 未設定なら boxY。create 行の ys.y=boxY、メッセージ行 `ys.push({line,y:msgY})` (ay なし)。`touch`/minL/maxR に箱 `[x-bw/2, x+bw/2]`。`drawMsg(nx,msgY,c)`。`cursor=max(cursor, boxY+BH+12)`。次項目を消費
+  - コンパクト表示時: 上端下限 `fl = max(top+BH+8, skyFloor(箱左-6, 箱右+6)+6, 開いているブロックの fl+4)` を求め、`msgY = drawMsg(nx, undefined, c, fl+BH/2)`、`boxY = msgY - BH/2`。`createY[c]` 未設定なら boxY。create 行の `ys.y = max(ys.y, boxY)`、メッセージ行 `ys.push({line,y:msgY})`。`touch`/minL/maxR に箱を追加、`sky.push([箱左, 箱右, boxY+BH])`、`cursor=max(cursor, boxY+BH+12)`。次項目を消費
 - (b) `boxY=cursor+4`、createY 同様、touch 同様、`cursor=boxY+BH+14`
 
 destroy:
-- (c) `my=drawMsg(nx)`、`dy=max(cursor+6, my+18)` (cursor は drawMsg 後)。参加者 c の全活性バーを dy で閉じる。`destroyY[c]` 未設定なら dy。destroy 行の ys.y=my、メッセージ行 `ys.push({line,y:dy,ay:my})`。`touch(x-12,x+12)`。× 描画。`cursor=dy+16`。次項目を消費
-- (d) `dy=cursor+8`、バーを閉じ、destroyY、touch、× 描画、`cursor=dy+16`
+- (c) `my=drawMsg(nx)`、`dy=max(cursor+6, my+18)` (cursor は drawMsg 後)。参加者 c の全活性バーを dy で閉じる。`destroyY[c]` 未設定なら dy。destroy 行の ys.y=my、メッセージ行 `ys.push({line,y:dy,ay:my})`。`touch(x-12,x+12)`。× 描画。`sky.push([x-9, x+9, dy+9])`、`cursor=dy+16`。次項目を消費
+- (d) `dy=cursor+8`、バーを閉じ、destroyY、touch、× 描画、`sky.push([x-9, x+9, dy+9])`、`cursor=dy+16`
 - × 要素 (fg): `<g class="el" data-kind="destroy" data-line>` + 透明 circle (cx=x, cy=dy, r=14) + `path.destroy` `M x-9 dy-9 L x+9 dy+9 M x+9 dy-9 L x-9 dy+9`
 
 ループ後:
@@ -573,7 +575,7 @@ destroy:
 - 下段参加者箱 y `by=cursor+6`
 - 全高 `H = n ? by+BH+(hasBox?18:14) : cursor+14`
 
-### B.5 drawMsg(it, customY, createdIdx)
+### B.5 drawMsg(it, customY, createdIdx, minY)
 
 共通:
 - `a=f.idx`, `b=t.idx`。`stepNum = auto ? ++num : null`
@@ -583,12 +585,12 @@ destroy:
 - 線 class: `msg` + (`dash` なら ` dash`)
 - `act==='+'` → 先に `act[b].push({y0:0,line})` (レベル計算に含める)。y 決定後 `y0=y` (途中生成先なら `y+BH/2`)
 - `lvS=act[a].length`, `lvT=act[b].length`
-- `bU = stepNum!=null ? 4 : 0` (矢印上ラベルの持ち上げ量)
+- `bU = !compactLbl && stepNum!=null ? 4 : 0` (矢印上ラベルの持ち上げ量。コンパクト表示時は 0)
 - 戻り値: 矢印の y。`g` は msgLines、ラベル群は lbl へ
 
 自己メッセージ (a===b):
-- `sx1=edge(a,lvT,rev?-1:1)`、`sb = 番号あり?12:8`
-- side: rev → `sideLbl(text, sx1-36, x[a]+5, 8, sb, false,false, leftFirst=true)`、順 → `sideLbl(text, x[a]-5, sx1+36, sb, 8, false,false,false)`
+- `sx1=edge(a,lvT,rev?-1:1)`
+- side: rev → `sideLbl(text, sx1-36, x[a]+5, 8, 8, false,false, leftFirst=true)`、順 → `sideLbl(text, x[a]-5, sx1+36, 8, 8, false,false,false)` (左右余白は 8 固定)
 - `y = customY ?? (side ? cursor+max(3, sh-2) : cursor+Ln*16+4+bU)` (sh=sideHalf)
 - ラベル: side → `sideText(text,side,y+5)`、それ以外 → `textLines(txt,cx,y-7-bU,'middle')`
 - 順方向 (右折返し) `x1=edge(a,lvT,1)`:
@@ -600,6 +602,7 @@ destroy:
 - 線 g 属性: `class="el" data-kind="msg" data-self="1"|"-1" data-x1=x1 data-x2=x1±36 data-line`
 - ラベル g: 同属性 + `data-lbl="1"`。中身 = ラベル + バッジ (x1,y) + ハンドル `circle.mh data-end="from"` (x1,y,r5)、`data-end="to"` (x1±2, y+10, r5)
 - `act==='-'` → `closeBar(a, y+5)`
+- `sky.push([min(x1-8, xe, cx-hw), max(x1+8, xe, cx+hw), cb])`
 - `cursor = max(cursor, y+16, side ? y+5+sh+3 : 0)`
 
 通常メッセージ (a≠b):
@@ -608,18 +611,20 @@ destroy:
 - `x2 = createdIdx===dst ? x[dst]-dir*bw/2 : edge(dst,lv2,-dir)` (途中生成参加者側は箱の縁で止める)
 - 線は x1→x2 (marker-end は x2 側)。`fx = rev?x2:x1` (= f 側)、`tx = rev?x1:x2` (= t 側)
 - side 判定:
-  - `mL=min(x1,x2)`, `mR=max`, `gb=番号あり?12:8`
+  - `mL=min(x1,x2)`, `mR=max`
   - `cs` = 途中生成参加者あり → その x が中点より右なら 1、左なら −1、無ければ 0
   - 左右端の参加者 iL/iR とレベル lvL/lvR。`eL=min(mL, lvL ? x[iL]-5 : x[iL])`、`eR=max(mR, lvR ? x[iR]+5+(lvR-1)*5 : x[iR])` (活性バーの外側)
-  - `sideLbl(text, eL, eR, gL=(fx===mL?gb:8), gR=(fx===mR?gb:8), noL=cs<0, noR=cs>0, 右優先)`
-- `y = customY ?? (side ? cursor+sh+3 : cursor+Ln*16+4+bU)`
+  - `sideLbl(text, eL, eR, 8, 8, noL=cs<0, noR=cs>0, 右優先)` (左右余白は 8 固定)
+- `y = customY ?? (side ? cursor+sh+3 : cursor+Ln*16+4+bU)`。通常メッセージは `minY` 指定時に `y = max(y, minY)`
 - `cx = side ? 中央 : clampCX((x1+x2)/2, tw(txt))`、`hw` 同上
 - ゾーン: `mLen=|tx-fx|`, `sg=tx>=fx?1:-1`, `zt=min(18,mLen)`, `zf=min(18, max(0,mLen-18))`。`line.hz` を `[tx-sg*zt, tx]`、`zf>0` なら `[fx, fx+sg*zf]` (透明, 幅 14)
 - 線 g: `<g class="el" data-kind="msg" data-x1=fx data-x2=tx data-line>` + `line.msg` + `line.hit` (透明, 幅 14) + hz
 - ラベル g: 同属性 + `data-lbl="1"`。ラベル (side → `sideText(text,side,y)`、それ以外 → `textLines(txt,cx,y-7-bU,'middle')`) + バッジ (fx,y) + `circle.mh` from (fx,y)、to (tx,y) r5
 - touch `[min(x1,x2,side.l), max(x1,x2,side.r)]` (矢印上ラベルはブロック幅に含めない)。minL/maxR は `min(x1,x2,cx-hw)` / `max(x1,x2,cx+hw)`
 - `act==='-'` → `closeBar(a, y)` (送信元 a のバーを閉じる)
+- `sky.push([min(x1, x2, cx-hw, fx-8), max(x1, x2, cx+hw, fx+8), cb])`
 - `cursor = max(cursor, side ? y+sh+3 : y+10)`
+- ブロック下端基準 `cb`: 自己は `max(y+10, side?y+5+sh:-∞, !compactLbl&&番号あり?y+7.5:-∞)`、通常は `max(side?y+sh:-∞, y+(!compactLbl&&番号あり?7.5:4))` (コンパクト表示時は番号バッジによる下端拡張を行わない)
 
 ### B.6 Note
 
@@ -628,7 +633,7 @@ destroy:
 - `over`: `a/b`=対象 x の min/max、`x0=a-10`, `x1=b+10`。幅 < W2 なら `(a+b)/2` 中心に W2
 - `y=cursor+4`
 - 要素 (fg): `<g class="el" data-kind="note" data-x0 data-x1 data-line>` + `rect.note` + 各行 text (`al(text,(x0+x1)/2)`, y=`y+14+k*16`) + `rect.hz` 左 `[x0, x0+min(10,w)]`・右 `[max(x0,x1-10), …]` (右を後に描画=優先) + `rect.nh` 左右端中心幅 10 (選択時のみ pointer-events 有効)
-- touch `[x0,x1]`、minL/maxR 拡張、`cursor=y+h+14`
+- touch `[x0,x1]`、minL/maxR 拡張、`sky.push([x0, x1, y+h])`、`cursor=y+h+14`
 
 ### B.7 ブロック枠 closeBlock(y,b) → inner
 
@@ -636,7 +641,7 @@ destroy:
 - タブ幅 `tabW = tw(type)+20`
 - 参加者 0 件時のみ必要幅 `needW = max(160, rect ? 160 : max(tabW+12+(label ? tw('['+label+']')+12 : 0), 各区切りラベル tabW+8+tw('['+label+']')+12))`
 - 範囲未設定 (`minX===∞`): 参加者あり → `[x[0], x[n-1]]`、無し → `W/2 ± max(0, needW/2-pad)`。参加者 0 で幅不足 → 左右均等に拡張
-- `x0=minX-pad`, `x1=maxX+pad`, `w=x1-x0`。minL/maxR 拡張
+- `x0=minX-pad`, `x1=maxX+pad`, `w=x1-x0`。minL/maxR 拡張、`sky.push([x0, x1, y])`
 - `rect` ブロック:
   - 色 = label から `[^\w(),.%\s/-]` を除去、空なら `transparent`
   - 不透明度: `rgba(`/`hsla(` 始まり・`/` を含む・`rgb(`/`hsl(` の 4 引数形式・`transparent` → 1、それ以外 0.35
