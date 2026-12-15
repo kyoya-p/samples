@@ -100,6 +100,8 @@ const fmtRem = (t, now) => {
   const d = Math.floor(hrs / 24), h = hrs % 24;
   return d + 'd' + h + 'h';
 };
+// 🤖 AI追加: 現在時刻からの期間表記。過去は「〜前」
+const fmtDelta = (t, now) => t >= now ? fmtRem(t, now) : fmtRem(now, t) + '前';
 
 const localTicks = (t0, t1, stepMin) => {
   const out = [];
@@ -221,8 +223,10 @@ function usageChart() {
 
     // 🤖 AI変更: 枠エリア(tri)の背面に不透明な白下地(var(--card))を敷き、背後の土日グレーを透過させない（グリッド線より背面に描画）
     const triPts = (st, rs, en = rs) => x(st).toFixed(1) + ',' + PT + ' ' + x(en).toFixed(1) + ',' + yPct(100 * (en - st) / (rs - st)).toFixed(1) + ' ' + x(en).toFixed(1) + ',' + (H - PB) + ' ' + x(st).toFixed(1) + ',' + (H - PB);
+    // 🤖 AI変更: セッション三角形の塗りを濃く (fill-opacity 0.05→0.13)
     const triMask = (st, rs, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="var(--card)"/>';
-    const tri = (s, st, rs, title, outline, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="' + s.col + '" fill-opacity="0.05"' + (outline ? ' stroke="' + s.col + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + s.label + ' ' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
+    // 🤖 AI変更: 三角形は triCol (5h は週次と同色) を優先
+    const tri = (s, st, rs, title, outline, en = rs) => '<polygon points="' + triPts(st, rs, en) + '" fill="' + (s.triCol || s.col) + '" fill-opacity="0.13"' + (outline ? ' stroke="' + (s.triCol || s.col) + '" stroke-opacity="0.25" stroke-width="1"' : '') + '><title>' + s.label + ' ' + title + ' ' + fmtT(st) + '〜' + fmtT(en) + '</title></polygon>';
     const bandItems = visibleSeries.flatMap(s => [
       ...(D.windows?.[s.key] || [])
         .filter(w => !(s.p && s.p.pct > 0 && Math.abs(w.reset - s.p.reset) < 15 * 60000))
@@ -293,6 +297,27 @@ function usageChart() {
       return out;
     }).join('');
 
+    // 🤖 AI変更: 更新ラベル位置を一括算出。現在ラベルや他の更新ラベルと重なる場合は反対側へ、入らなければ1行下へずらす
+    const nowW = ('現在 ' + fmtT(now)).length * 8.2 + 6, nowR = x(now) > W / 2;
+    const nowBox = { x0: nowR ? x(now) - 4 - nowW : x(now) + 4, x1: nowR ? x(now) - 4 : x(now) + 4 + nowW, ty: PT - 1 };
+    const resetLbls = (() => {
+      const used = [nowBox], out = {};
+      const hit = (b, ty) => used.some(q => !(b.x1 + 4 < q.x0 || b.x0 - 4 > q.x1) && Math.abs(ty - q.ty) < 16);
+      visibleSeries.forEach((s, idx) => {
+        const p = s.rp;
+        if (!p || !p.reset || p.reset > t1) return;
+        const rx = x(p.reset), rw = (s.shortLabel + '更新 ' + fmtDelta(p.reset, now)).length * 8.2 + 6, pref = rx > W / 2;
+        const box = r => ({ x0: r ? rx - 4 - rw : rx + 4, x1: r ? rx - 4 : rx + 4 + rw, r });
+        const sides = [pref, !pref].map(box).filter(b => b.x0 >= PL && b.x1 <= W - PR);
+        if (!sides.length) sides.push(box(pref));
+        let ty = PT + 12 + idx * 16 - (c.isWeek ? 16 : 0), best = null; // 週次は1行分上へ
+        for (let k = 0; k < 6 && !best; k++, ty += 16) best = sides.map(b => ({ ...b, ty })).find(b => !hit(b, b.ty)) || null;
+        if (!best) best = { ...sides[0], ty: PT + 12 + idx * 16 - (c.isWeek ? 16 : 0) };
+        used.push(best); out[idx] = best;
+      });
+      return out;
+    })();
+
     // 🤖 AI変更: 全シリーズの予測ラベルをまとめて動的配置し、文字同士が重ならない空きレーン (ty) と左右向きを選択する
     const hitMarkers = (() => {
       if (!showProj) return '';
@@ -305,14 +330,7 @@ function usageChart() {
         if (rec && rec.t100 && rec.t100 <= t1) raw.push({ t: rec.t100, col, nm: recentBaseLabel, shortLabel: s.shortLabel, label: s.shortLabel + ' ' + fmtRem(rec.t100, now) + recentSuffix });
       }
       raw.sort((a, b) => a.t - b.t);
-      const placed = [];
-      visibleSeries.forEach((s, idx) => {
-        const p = s.rp;
-        if (!p || !p.reset || p.reset > t1) return;
-        const rx = x(p.reset), rw = (s.shortLabel + '更新 ' + fmtT(p.reset)).length * 8.2 + 6;
-        const yText = PT + 12 + idx * 16 - (c.isWeek ? 16 : 0);
-        placed.push({ x0: rx > W / 2 ? rx - 4 - rw : rx + 4, x1: rx > W / 2 ? rx - 4 : rx + 4 + rw, ty: yText });
-      });
+      const placed = Object.values(resetLbls);
       const cy = yPct(100), r = 5;
       const boxFor = (cx, w, dir) => {
         const tx = dir > 0 ? Math.max(PL + 4, cx + 7) : Math.min(W - PR - 4, cx - 7);
@@ -344,10 +362,9 @@ function usageChart() {
     const resetLines = visibleSeries.map((s, idx) => {
       const p = s.rp;
       if (!p || !p.reset || p.reset > t1) return '';
-      const rx = x(p.reset), isRight = rx > W / 2;
-      const yText = PT + 12 + idx * 16 - (c.isWeek ? 16 : 0); // 週次は1行分上へ
+      const rx = x(p.reset), lb = resetLbls[idx], isRight = lb.r, yText = lb.ty;
       return '<line x1="' + rx.toFixed(1) + '" x2="' + rx.toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + s.col + '" stroke-width="1" stroke-dasharray="3 2"><title>' + s.label + ' 更新 ' + fmtT(p.reset) + '</title></line>' +
-        '<text x="' + (rx + (isRight ? -4 : 4)).toFixed(1) + '" y="' + yText + '" font-size="15" text-anchor="' + (isRight ? 'end' : 'start') + '" fill="' + s.col + '">' + s.shortLabel + '更新 ' + fmtT(p.reset) + '</text>';
+        '<text x="' + (rx + (isRight ? -4 : 4)).toFixed(1) + '" y="' + yText + '" font-size="15" text-anchor="' + (isRight ? 'end' : 'start') + '" fill="' + s.col + '">' + s.shortLabel + '更新 ' + fmtDelta(p.reset, now) + '<title>' + s.label + ' 更新 ' + fmtT(p.reset) + '</title></text>';
     }).join('');
 
     // 🤖 AI変更: 現在ラベルをグラフ最上部(PT直上)へ移動
@@ -367,8 +384,8 @@ function usageChart() {
       def: '5h',
       isWeek: false,
       series: [
-        { key: 'gemini_5h', label: 'Gemini Models', shortLabel: 'Gemini', col: 'var(--bar)', p: PROJ.gemini_5h, defaultShow: true },
-        { key: 'claude_gpt_5h', label: 'Claude & GPT', shortLabel: 'Claude & GPT', col: 'var(--wk)', p: PROJ.claude_gpt_5h, defaultShow: false, collapsible: true },
+        { key: 'gemini_5h', label: 'Gemini Models', shortLabel: 'Gemini', col: 'var(--bar)', triCol: 'var(--s1)', p: PROJ.gemini_5h, defaultShow: true },
+        { key: 'claude_gpt_5h', label: 'Claude & GPT', shortLabel: 'Claude & GPT', col: 'var(--wk)', triCol: 'var(--s3)', p: PROJ.claude_gpt_5h, defaultShow: false, collapsible: true },
       ]
     },
     {
