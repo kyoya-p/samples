@@ -1,4 +1,3 @@
-# 🤖 AI生成: バイナリファイル除外
 models/
 *.gguf
 *.bin
