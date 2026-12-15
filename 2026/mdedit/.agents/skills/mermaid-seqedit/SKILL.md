@@ -236,6 +236,13 @@ update: 2026-12-14
 - **セクション4（背景ハイライト・Box の色指定 & 透過仕様サンプル）**:
   - 対応6レンダラ（`mermaid.js`, `Obsidian (内蔵 Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `D2`）の具体的な色指定・透過サンプルコードを収録。
 
+## mdedit.html からの呼び出し (`?e&mdedit`) <!-- 🤖 AI 追記: 2026-12-15 ユーザー指示「mdedit.html fix, seqedit/table機能を呼び出して使えるように」 -->
+
+- mdedit.html がモーダル内 iframe で `<editor>?e&mdedit#src=<ブロック本文 encodeURIComponent>` を開く。対象: seqedit = フェンス付きの ```` ```mermaid ```` (sequenceDiagram) / ```` ```plantuml ```` / ```` ```puml ```` ブロック全体、table = 表の行。
+- 子側 (`IN_MDEDIT` = iframe 内かつ `mdedit` クエリあり) の差分: localStorage (`seqedit.*` / `mdtable.*`) を読み書きしない、開く/再読込/保存/Demo/表示ボタン非表示、ファイルのドロップ無効、変更毎に `parent.postMessage({mdedit:1,type:'src',src})`、Ctrl+S で `{type:'commit',src}`、親の `{mdedit:1,type:'get',id}` に未確定入力を確定して `{type:'src',id,src}` で応答。file:// では origin が null のため targetOrigin は `'*'`、受信側は `e.source` で相手を確認。
+- 親 (mdedit.html) 側: `blocks(lines, map)` が最上位ブロックの行範囲 `{l0,l1,ed}` を返し、表・シーケンス図要素に `data-ed` を付ける。呼び出し口 = プレビューのホバーボタン「✎ … で編集」、ダブルクリック (直接編集 OFF 時)、ツールバー「GUI編集」(カーソル位置) / 「図」(新規 Mermaid ブロック挿入)。反映は元の行範囲を置換 (ソース欄表示中は execCommand insertText で Undo 可)、範囲がずれていれば元本文で検索。
+- 確認 (2026-12-15、Playwright + Chrome、file://): 表/図/PlantUML の起動・反映、iframe 内 Ctrl+S、セル入力直後の反映、直接編集中の呼び出し、カーソル外での通知、localStorage 非汚染、単体起動の回帰 (localStorage・`#z=` 保存) で JS エラー無し。
+
 ## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 / 2026-12-05 確認 -->
 
 - `seqedit` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。

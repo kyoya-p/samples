@@ -242,6 +242,7 @@ body.view-only #stage{padding:24px 28px}
 const $=s=>document.querySelector(s);
 const ta=$('#src'),view=$('#view'),stage=$('#stage'),st=$('#st'),menu=$('#menu');
 const VIEW_MODE=!new URLSearchParams(location.search).has('e');
+const IN_MDEDIT=(()=>{try{return window.parent!==window&&new URLSearchParams(location.search).has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
 const LH=20,PAD=8;
 const FS_CSS=typeof CSS!=='undefined'&&CSS.supports&&CSS.supports('field-sizing','content');
 const WIDE=/[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|[\u{1F300}-\u{1F64F}\u{1F900}-\u{1F9FF}\u{20000}-\u{3FFFD}]/u;
@@ -1504,7 +1505,7 @@ async function hashOf(v){
   return '#src='+encodeURIComponent(v);
 }
 function saveLocal(){
-  if(VIEW_MODE) return;
+  if(VIEW_MODE||IN_MDEDIT) return;
   try{
     localStorage.setItem('mdtable.src',ta.value);
     localStorage.setItem('mdtable.doc',JSON.stringify({name:doc.name,crlf:doc.crlf,saved:savedSrc,cur}));
@@ -1513,6 +1514,7 @@ function saveLocal(){
 let saveT=0,hashSeq=0;
 function persist(){
   if(VIEW_MODE) return;
+  if(IN_MDEDIT) mdPost({type:'src',src:ta.value});
   clearTimeout(saveT);
   saveT=setTimeout(async()=>{
     saveLocal();
@@ -1528,7 +1530,7 @@ function persist(){
   let src=null;const h=location.hash;
   try{ if(h.startsWith('#z=')) src=await unpack(h.slice(3)); else if(h.startsWith('#src=')) src=decodeURIComponent(h.slice(5)); }catch(e){}
   let ls=null,meta=null;
-  try{ls=localStorage.getItem('mdtable.src');meta=JSON.parse(localStorage.getItem('mdtable.doc')||'null');}catch(e){}
+  if(!IN_MDEDIT) try{ls=localStorage.getItem('mdtable.src');meta=JSON.parse(localStorage.getItem('mdtable.doc')||'null');}catch(e){}
   if(src==null) src=ls;
   if(src!=null&&src===ls&&meta){
     doc.name=meta.name||'';doc.crlf=!!meta.crlf;
@@ -1548,6 +1550,29 @@ function persist(){
     }catch(e){}
   }
 })();
+/* ---- 🤖 mdedit 連携 (?mdedit 付きで iframe 内に開かれた時のみ。2026-12-15 追加) ----
+   親 (mdedit.html) へ postMessage {mdedit:1,type,src}: src=変更毎の全文 / commit=Ctrl+S (反映して閉じる)。
+   親から {mdedit:1,type:'get',id} を受けると編集中の内容を確定して全文を返す。ファイル操作系は非表示 */
+function mdPost(m){try{parent.postMessage(Object.assign({mdedit:1},m),'*');}catch(e){}}
+if(IN_MDEDIT){
+  const st0=document.createElement('style');
+  st0.textContent='#bOpen,#bReload,#bSave,#bSample,#bView{display:none!important}';
+  document.head.appendChild(st0);
+  const flush=()=>{};   // セル入力は input 毎にソースへ反映済み
+  window.addEventListener('message',e=>{
+    const d=e.data;
+    if(e.source!==parent||!d||d.mdedit!==1)return;
+    if(d.type==='get'){flush();setTimeout(()=>mdPost({type:'src',id:d.id,src:ta.value}),0);}
+  });
+  window.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key||'').toLowerCase()==='s'){
+      e.preventDefault();e.stopImmediatePropagation();
+      flush();setTimeout(()=>mdPost({type:'commit',src:ta.value}),0);
+    }
+  },true);
+  for(const t of ['dragover','drop'])window.addEventListener(t,e=>{e.preventDefault();e.stopImmediatePropagation();},true);
+  mdPost({type:'ready'});
+}
 </script>
 </body>
 </html>

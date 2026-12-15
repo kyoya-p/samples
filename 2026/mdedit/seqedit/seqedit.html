@@ -316,6 +316,7 @@ body.view-only #stickyHdr *{pointer-events:none!important}
 const $=s=>document.querySelector(s);
 const ta=$('#src'),view=$('#view'),stage=$('#stage'),hl=$('#hl'),st=$('#st'),stickyHdr=$('#stickyHdr'),stickyBody=$('#stickyBody');
 const VIEW_MODE=!new URLSearchParams(location.search).has('e');
+const IN_MDEDIT=(()=>{try{return window.parent!==window&&new URLSearchParams(location.search).has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
 let compactLbl=new URLSearchParams(location.search).has('c');
 const bCompact=$('#bCompact');
 const FONT='"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif';
@@ -4344,7 +4345,7 @@ async function makeHash(text){
   return '#src='+encodeURIComponent(text);
 }
 function storeLocal(){
-  if(EMBEDDED_DATA)return;
+  if(EMBEDDED_DATA||IN_MDEDIT)return;
   try{
     localStorage.setItem('seqedit.src',ta.value);
     localStorage.setItem('seqedit.doc',JSON.stringify({pre:doc.pre,post:doc.post,name:doc.name,crlf:doc.crlf,md:doc.md,lang:doc.lang,idx:doc.idx,saved:savedSrc}));
@@ -4353,6 +4354,7 @@ function storeLocal(){
 let saveSeq=0;
 function save(){
   if(VIEW_MODE)return;
+  if(IN_MDEDIT)mdPost({type:'src',src:ta.value});
   clearTimeout(saveT);
   saveT=setTimeout(()=>{
     saveT=0;
@@ -4409,7 +4411,7 @@ async function init(){
     return;
   }
   let ls=null;
-  if(!EMBEDDED_DATA){
+  if(!EMBEDDED_DATA&&!IN_MDEDIT){
     try{ls=localStorage.getItem('seqedit.src');}catch(e){}
     if(ls!=null&&(/^sequenceDiagram\s+title 注文フロー/.test(ls)||(!ls.includes('```plantuml')&&ls.includes('title シーケンス図エディタ 全機能デモ<br/>'))))ls=null;
   }
@@ -4441,6 +4443,29 @@ window.addEventListener('hashchange',async()=>{
   if(seq!==hashSeq||s==null)return;
   loadText(s,'',null,null,true);
 });
+/* ---- 🤖 mdedit 連携 (?mdedit 付きで iframe 内に開かれた時のみ。2026-12-15 追加) ----
+   親 (mdedit.html) へ postMessage {mdedit:1,type,src}: src=変更毎の全文 / commit=Ctrl+S (反映して閉じる)。
+   親から {mdedit:1,type:'get',id} を受けると編集中の内容を確定して全文を返す。ファイル操作系は非表示 */
+function mdPost(m){try{parent.postMessage(Object.assign({mdedit:1},m),'*');}catch(e){}}
+if(IN_MDEDIT){
+  const st0=document.createElement('style');
+  st0.textContent='#bOpen,#bReload,#bSave,#bSample,#bView{display:none!important}';
+  document.head.appendChild(st0);
+  const flush=()=>{try{stopEdit(true);}catch(e){}try{closeColPop(true);}catch(e){}};
+  window.addEventListener('message',e=>{
+    const d=e.data;
+    if(e.source!==parent||!d||d.mdedit!==1)return;
+    if(d.type==='get'){flush();setTimeout(()=>mdPost({type:'src',id:d.id,src:ta.value}),0);}
+  });
+  window.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key||'').toLowerCase()==='s'){
+      e.preventDefault();e.stopImmediatePropagation();
+      flush();setTimeout(()=>mdPost({type:'commit',src:ta.value}),0);
+    }
+  },true);
+  for(const t of ['dragover','drop'])window.addEventListener(t,e=>{e.preventDefault();e.stopImmediatePropagation();},true);
+  mdPost({type:'ready'});
+}
 /* ---- H: ステータスバー表示 (GUI 変更版のみ) ---- */
 (()=>{
   const info=$('#hInfo'),pos=$('#hPos');

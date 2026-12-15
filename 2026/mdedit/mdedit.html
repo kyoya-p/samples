@@ -277,6 +277,29 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 }
 .ask-btns{display:flex; justify-content:flex-end; gap:6px; margin-top:11px}
 
+/* 🤖 ---------- GUI エディタ連携（seqedit / table を iframe で呼び出す。2026-12-15 追加） ---------- */
+.out{position:relative}
+.blkbtn{
+  position:absolute; z-index:5; padding:2px 9px; font-size:11.5px;
+  background:var(--panel); border-color:var(--accent); color:var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,.14);
+}
+.blkbtn:hover{background:var(--accent); color:var(--accent-ink)}
+.md [data-ed]{transition:box-shadow .12s ease}
+.md [data-ed].ed-hover{box-shadow:0 0 0 2px var(--accent-soft)}
+.mdx{position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.32); display:flex; padding:14px}
+.mdx[hidden]{display:none}
+.mdx-box{
+  flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:0 12px 40px rgba(0,0,0,.3);
+}
+.mdx-head{display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line); background:var(--panel-2)}
+.mdx-head b{font-weight:600; font-size:13px; color:var(--ink)}
+.mdx-head .sp{flex:1}
+.mdx-hint{font-family:var(--mono); font-size:11px; color:var(--muted)}
+#mdx-frame{flex:1; width:100%; border:0; background:var(--panel)}
+
 @media (max-width:820px){
   .wrap{grid-template-columns:none!important; grid-template-rows:var(--split) 7px 1fr}
   body[data-view="write"] .wrap{grid-template-rows:1fr 0 0}
@@ -288,7 +311,7 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 }
 @media print{
   body{overflow:visible; display:block; background:#fff; color:#000}
-  .bar,.tools,.gutter,.pane--src,.status,.toast,.pane-head{display:none!important}
+  .bar,.tools,.gutter,.pane--src,.status,.toast,.pane-head,.blkbtn,.mdx{display:none!important}
   .wrap{display:block}
   .out{overflow:visible; padding:0}
   .md{max-width:none; color:#000}
@@ -331,6 +354,8 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
   <button data-act="img" title="画像">画像</button>
   <button data-act="fence" title="コードブロック">```</button>
   <button data-act="table" title="表">表</button>
+  <button data-act="seq" title="シーケンス図 (Mermaid) を挿入して図エディタで編集">図</button>
+  <button data-act="gui" title="カーソル位置の表・シーケンス図を GUI エディタ (table / seqedit) で編集。プレビューのブロックをダブルクリックしても開く">GUI編集</button>
   <button data-act="hr" title="区切り線">―</button>
   <span class="hint" id="cursor">1:1</span>
 </div>
@@ -348,7 +373,7 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
       <span class="sp"></span>
       <button id="btn-pedit" aria-pressed="false" title="プレビューを直接書き換える（結果はソースへ反映）">直接編集</button>
     </div>
-    <div class="out" id="out"><article class="md" id="md"></article></div>
+    <div class="out" id="out"><article class="md" id="md"></article><button type="button" class="blkbtn" id="blkbtn" hidden></button></div>
   </section>
 </main>
 
@@ -366,6 +391,18 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 <div class="tmenu" id="tmenu" role="menu" hidden></div>
 <div class="tmarks" id="tmarks" hidden></div>
 <div class="tdrop" id="tdrop" hidden></div>
+<!-- 🤖 GUI エディタ (seqedit / table) 呼び出し用モーダル -->
+<div class="mdx" id="mdx" hidden role="dialog" aria-modal="true" aria-labelledby="mdx-title">
+  <div class="mdx-box">
+    <div class="mdx-head">
+      <b id="mdx-title">GUI エディタ</b><span class="sp"></span>
+      <span class="mdx-hint">Ctrl+S: 反映して閉じる</span>
+      <button type="button" id="mdx-cancel">キャンセル</button>
+      <button type="button" id="mdx-ok" class="primary">反映して閉じる</button>
+    </div>
+    <iframe id="mdx-frame" title="GUI エディタ"></iframe>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -521,12 +558,23 @@ function list(lines, i){
   return { html: "<" + tag + attrs + ">" + html + "</" + tag + ">", i };
 }
 
-function blocks(lines){
+/* 🤖 map（最上位の呼び出しのみ渡す）: 出力した各ブロック要素に対応するソース行範囲 {l0, l1(排他), ed} を積む。
+   ed = "seq"（seqedit で編集できる Mermaid sequenceDiagram / PlantUML のコードブロック）| "table" | ""。
+   ed のある要素には data-ed 属性を付ける（GUI エディタ呼び出し用） */
+function blocks(lines, map){
   const out = [];
-  let i = 0, m;
+  let i = 0, i0 = 0, m;
+  const add = (html, ed) => {
+    if(map){
+      map.push({ l0: i0, l1: i, ed: ed || "" });
+      if(ed) html = html.replace(/^<(\w+)/, '<$1 data-ed="' + ed + '"');
+    }
+    out.push(html);
+  };
   while(i < lines.length){
     const line = lines[i];
     if(!line.trim()){ i++; continue; }
+    i0 = i;
 
     if(m = line.match(RE_FENCE)){
       const ch = m[1][0], len = m[1].length, lang = m[2] || "";
@@ -534,37 +582,42 @@ function blocks(lines){
       const buf = [];
       i++;
       while(i < lines.length && !close.test(lines[i])) buf.push(lines[i++]);
+      // seqedit が認識する形（閉じフェンスが開きと同じ字下げ・同じ記号列）のときだけ編集対象にする
+      const ind = line.match(/^ */)[0];
+      const seq = i < lines.length && lines[i].replace(/[ \t]+$/, "") === ind + m[1] &&
+        (lang === "plantuml" || lang === "puml" || (lang === "mermaid" && /^[ \t]*sequenceDiagram\b/m.test(buf.join("\n"))));
       if(i < lines.length) i++;
-      out.push('<pre class="code"' + (lang ? ' data-lang="' + esc(lang) + '"' : "") +
-        "><code>" + esc(buf.join("\n")) + "</code></pre>");
+      add('<pre class="code"' + (lang ? ' data-lang="' + esc(lang) + '"' : "") +
+        "><code>" + esc(buf.join("\n")) + "</code></pre>", seq ? "seq" : "");
       continue;
     }
     if(m = line.match(RE_HEAD)){
       const lv = m[1].length, txt = (m[2] || "").trim(), id = slug(txt);
-      out.push("<h" + lv + ' id="' + esc(id) + '"><a class="anchor" href="#' + esc(id) +
+      i++;
+      add("<h" + lv + ' id="' + esc(id) + '"><a class="anchor" href="#' + esc(id) +
         '" aria-hidden="true">#</a>' + inline(txt) + "</h" + lv + ">");
-      i++; continue;
+      continue;
     }
-    if(RE_HR.test(line)){ out.push("<hr>"); i++; continue; }
+    if(RE_HR.test(line)){ i++; add("<hr>"); continue; }
     if(RE_QUOTE.test(line)){
       const buf = [];
       while(i < lines.length && (RE_QUOTE.test(lines[i]) || (buf.length && lines[i].trim() && !isBlockStart(lines[i]))))
         buf.push(lines[i++].replace(RE_QUOTE, ""));
-      out.push("<blockquote>" + blocks(buf) + "</blockquote>");
+      add("<blockquote>" + blocks(buf) + "</blockquote>");
       continue;
     }
-    if(RE_ITEM.test(line)){ const r = list(lines, i); out.push(r.html); i = r.i; continue; }
-    if(isTable(lines, i)){ const r = table(lines, i); out.push(r.html); i = r.i; continue; }
+    if(RE_ITEM.test(line)){ const r = list(lines, i); i = r.i; add(r.html); continue; }
+    if(isTable(lines, i)){ const r = table(lines, i); i = r.i; add(r.html, "table"); continue; }
 
     const buf = [line];
     i++;
     while(i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !isTable(lines, i)) buf.push(lines[i++]);
-    out.push("<p>" + inline(buf.join("\n")) + "</p>");
+    add("<p>" + inline(buf.join("\n")) + "</p>");
   }
   return out.join("\n");
 }
-const mdToHtml = text => blocks(
-  String(text).replace(/\r\n?/g, "\n").replace(/\u200B/g, "").split(NUL).join("").replace(/\t/g, "    ").split("\n")
+const mdToHtml = (text, map) => blocks(
+  String(text).replace(/\r\n?/g, "\n").replace(/\u200B/g, "").split(NUL).join("").replace(/\t/g, "    ").split("\n"), map
 );
 
 /* =========================================================
@@ -705,7 +758,8 @@ function renderUrlMode(){
 /* --- 描画 --- */
 let raf = 0, dirty = false;
 function renderPreview(){
-  mdEl.innerHTML = mdToHtml(src.value);
+  mdEl.innerHTML = mdToHtml(src.value, []);             // 🤖 [] を渡すと表・図に data-ed が付く
+  blkbtnShow(null);
   tsel = { table: null, rows: new Set(), cols: new Set(), cells: new Set() };   // DOM を作り直すので選択は解除
   tmarks.hidden = true;
   tmarks.innerHTML = "";
@@ -889,7 +943,9 @@ const ACTS = {
             const body = Array.from({ length: size.rows }, () => "|" + " |".repeat(size.cols)).join("\n");
             insertBlock([head, sep, body].join("\n"));
           },
-  hr:     () => insertBlock("---")
+  hr:     () => insertBlock("---"),
+  seq:    () => guiInsertSeq(),
+  gui:    () => guiAtCaret()
 };
 document.querySelectorAll(".tools button").forEach(b => {
   b.addEventListener("mousedown", e => e.preventDefault());   // 編集中の選択を保持
@@ -1270,6 +1326,7 @@ pbtn.addEventListener("click", () => setPreviewEdit(!previewEdit));
 let pRaf = 0;
 function syncFromPreview(){
   cancelAnimationFrame(pRaf);
+  pRaf = 0;                                  // 🤖 0 = 書き戻し待ちなし（GUI エディタ連携で参照）
   const md = blocksOf(mdEl).replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
   src.value = md ? md + "\n" : "";
   schedule(true);
@@ -2247,6 +2304,190 @@ mdEl.addEventListener("keydown", e => {
       }
     }
   }
+});
+
+/* =========================================================
+   6. 🤖 GUI エディタ連携（2026-12-15 追加）
+   表 → table/table.html、シーケンス図 → seqedit/seqedit.html を
+   モーダル内の iframe で開く（?e&mdedit#src=<ブロック本文>）。
+   子は変更毎に postMessage {mdedit:1,type:"src",src} を送り、
+   「反映して閉じる」/ Ctrl+S でブロックの行範囲を置き換える
+   ========================================================= */
+const GUI = {
+  seq:   { url: "seqedit/seqedit.html", title: "シーケンス図エディタ (seqedit)" },
+  table: { url: "table/table.html",     title: "表エディタ (table)" }
+};
+const mdx = $("mdx"), mdxFrame = $("mdx-frame"), blkbtn = $("blkbtn");
+let gui = null;                          // { kind, l0, l1, orig, latest, wait }
+let hoverEl = null;
+
+/* 現在のソースを解析し直して、GUI で編集できるブロックの行範囲を返す */
+function edRanges(){
+  const map = [];
+  mdToHtml(src.value, map);
+  return map.filter(b => b.ed);
+}
+const lineOfOffset = o => src.value.slice(0, o).split("\n").length - 1;
+const edEls = () => Array.from(mdEl.querySelectorAll(":scope > [data-ed]"));
+/* 直接編集中のキャレットを含む、#md 直下の要素 */
+function topElAtCaret(){
+  const sel = getSelection();
+  let n = sel && sel.anchorNode;
+  while(n && n.parentNode !== mdEl) n = n.parentNode;
+  return n && n.nodeType === 1 ? n : null;
+}
+
+function guiOpenEl(el){
+  const k = edEls().indexOf(el);
+  if(k < 0) return;
+  if(previewEdit && pRaf) syncFromPreview();             // 直接編集の書き戻し待ちがあれば先に反映（無ければ文書全体を正規化しない）
+  const r = edRanges()[k];
+  if(!r || r.ed !== el.dataset.ed) return toast("ブロックの位置を特定できませんでした");
+  guiOpen(r);
+}
+function guiAtCaret(){
+  if(previewEdit && lastFocus === "md"){
+    const n = topElAtCaret();
+    if(n && n.dataset.ed) return guiOpenEl(n);
+    return toast("カーソル位置に表・シーケンス図がありません");
+  }
+  const ln = lineOfOffset(src.selectionStart);
+  const r = edRanges().find(b => ln >= b.l0 && ln < b.l1);
+  if(!r) return toast("カーソル位置に表・シーケンス図がありません（ソースのカーソルを表・図の中へ）");
+  guiOpen(r);
+}
+/* 新しいシーケンス図ブロックを、カーソルのあるブロックの直後（無ければカーソル行の後）に挿入して開く */
+function guiInsertSeq(){
+  let at;
+  const map = [];
+  if(previewEdit && lastFocus === "md"){
+    const n = topElAtCaret();
+    const k = n ? Array.from(mdEl.children).indexOf(n) : -1;
+    const cnt = mdEl.children.length;
+    if(pRaf) syncFromPreview();
+    mdToHtml(src.value, map);
+    at = k >= 0 && map.length === cnt ? map[k].l1 : Infinity;
+  }else{
+    const ln = lineOfOffset(src.selectionStart);
+    mdToHtml(src.value, map);
+    const b = map.find(x => ln >= x.l0 && ln < x.l1);
+    at = b ? b.l1 : ln + 1;
+  }
+  const lines = src.value.replace(/\n+$/, "").split("\n");
+  if(lines.length === 1 && lines[0] === "") lines.length = 0;
+  at = Math.min(at, lines.length);
+  const blk = ["```mermaid", "sequenceDiagram", "  participant A", "  participant B", "  A->>B: メッセージ", "```"];
+  const before = lines.slice(0, at), after = lines.slice(at);
+  const pre = before.length && before[before.length - 1].trim() ? [""] : [];
+  const post = after.length && after[0].trim() ? [""] : [];
+  const l0 = before.length + pre.length;
+  src.value = before.concat(pre, blk, post, after).join("\n") + "\n";
+  schedule();
+  render();
+  guiOpen({ l0, l1: l0 + blk.length, ed: "seq" });
+}
+
+function guiOpen(r){
+  const text = src.value.split("\n").slice(r.l0, r.l1).join("\n");
+  gui = { kind: r.ed, l0: r.l0, l1: r.l1, orig: text, latest: text, wait: null };
+  blkbtnShow(null);
+  $("mdx-title").textContent = GUI[r.ed].title + " — " + (r.l0 + 1) + "〜" + r.l1 + " 行";
+  mdxFrame.src = new URL(GUI[r.ed].url, location.href).href.split("#")[0] + "?e&mdedit#src=" + encodeURIComponent(text);
+  mdx.hidden = false;
+  mdxFrame.focus();
+}
+function guiClose(){
+  if(gui && gui.wait){ clearTimeout(gui.wait.timer); gui.wait = null; }
+  gui = null;
+  mdx.hidden = true;
+  mdxFrame.src = "about:blank";
+}
+/* 子に最新の全文を問い合わせる（入力欄の未確定分を確定させるため）。応答が無ければ最後に受け取った内容 */
+function guiFetch(){
+  return new Promise(res => {
+    const g = gui;
+    if(!g) return res(null);
+    if(g.wait){ clearTimeout(g.wait.timer); g.wait = null; }
+    const id = Date.now() + Math.random();
+    const w = { id, timer: 0, done: t => { clearTimeout(w.timer); if(g.wait === w) g.wait = null; res(t); } };
+    w.timer = setTimeout(() => w.done(g.latest), 1500);
+    g.wait = w;
+    try{ mdxFrame.contentWindow.postMessage({ mdedit: 1, type: "get", id }, "*"); }catch(e){ w.done(g.latest); }
+  });
+}
+const normNL = t => String(t).replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+function guiApply(text){
+  const g = gui;
+  if(!g) return;
+  const next = normNL(text == null ? g.latest : text);
+  guiClose();
+  if(next === g.orig) return toast("変更はありません");
+  const lines = src.value.split("\n");
+  let a = g.l0;
+  if(lines.slice(a, g.l1).join("\n") !== g.orig){         // 開いている間にソースが変わった場合は元の本文で探す
+    const pos = src.value.indexOf(g.orig);
+    if(pos < 0){ copy(next, "元のブロックが見つからないため、編集結果をクリップボードへコピーしました"); return; }
+    a = lineOfOffset(pos);
+  }
+  const s0 = a ? lines.slice(0, a).join("\n").length + 1 : 0, s1 = s0 + g.orig.length;
+  let ok = false;
+  if(src.offsetParent){                                    // ソース欄が見えていれば Undo できる形で置換
+    src.focus();
+    src.setSelectionRange(s0, s1);
+    try{ ok = document.execCommand("insertText", false, next); }catch(e){}
+  }
+  if(!ok) src.setRangeText(next, s0, s1, "end");
+  schedule();
+  render();
+  toast((g.kind === "seq" ? "シーケンス図" : "表") + "を反映しました");
+}
+addEventListener("message", e => {
+  const d = e.data;
+  if(!gui || e.source !== mdxFrame.contentWindow || !d || d.mdedit !== 1) return;
+  if(typeof d.src === "string") gui.latest = d.src;
+  if(d.type === "src" && gui.wait && d.id === gui.wait.id) gui.wait.done(d.src);
+  else if(d.type === "commit") guiApply(d.src);
+});
+$("mdx-ok").addEventListener("click", async () => { if(gui) guiApply(await guiFetch()); });
+$("mdx-cancel").addEventListener("click", async () => {
+  if(!gui) return;
+  const t = await guiFetch();
+  if(!gui) return;
+  if(normNL(t) !== gui.orig && !confirm("GUI エディタでの変更を破棄しますか?")) return;
+  guiClose();
+});
+/* フォーカスが iframe の外にある時のキー（iframe 内の Ctrl+S は子から commit が届く） */
+addEventListener("keydown", e => {
+  if(!gui) return;
+  if(e.key === "Escape"){ e.preventDefault(); e.stopImmediatePropagation(); $("mdx-cancel").click(); }
+  else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s"){ e.preventDefault(); e.stopImmediatePropagation(); $("mdx-ok").click(); }
+}, true);
+
+/* プレビュー: 表・シーケンス図にマウスを乗せると「編集」ボタン。直接編集 OFF 時はダブルクリックでも開く */
+function blkbtnShow(el){
+  if(hoverEl && hoverEl !== el) hoverEl.classList.remove("ed-hover");
+  hoverEl = el;
+  if(!el){ blkbtn.hidden = true; return; }
+  el.classList.add("ed-hover");
+  blkbtn.textContent = el.dataset.ed === "seq" ? "✎ 図エディタで編集" : "✎ 表エディタで編集";
+  blkbtn.hidden = false;
+  const o = out.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const gap = el.dataset.ed === "seq" && el.dataset.lang ? 84 : 6;   // コードブロック右上の言語ラベルを避ける
+  blkbtn.style.top = (r.top - o.top + out.scrollTop + 4) + "px";
+  blkbtn.style.left = Math.max(4, r.right - o.left + out.scrollLeft - blkbtn.offsetWidth - gap) + "px";
+}
+out.addEventListener("mousemove", e => {
+  if(e.target === blkbtn) return;
+  const el = e.target.closest ? e.target.closest(".md > [data-ed]") : null;
+  if(el !== hoverEl) blkbtnShow(el);
+});
+out.addEventListener("mouseleave", () => blkbtnShow(null));
+blkbtn.addEventListener("mousedown", e => e.preventDefault());
+blkbtn.addEventListener("click", () => { const el = hoverEl; blkbtnShow(null); if(el) guiOpenEl(el); });
+mdEl.addEventListener("dblclick", e => {
+  if(previewEdit) return;
+  const el = e.target.closest(".md > [data-ed]");
+  if(el){ e.preventDefault(); guiOpenEl(el); }
 });
 
 render();
