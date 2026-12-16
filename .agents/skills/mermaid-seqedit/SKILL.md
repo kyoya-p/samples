@@ -2,10 +2,10 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram / PlantUML シーケンス図の単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-12-14
+update: 2026-12-16
 ---
 
-<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-14 更新。seqedit.html の改修内容およびシーケンス図レンダラ比較表に基づく -->
+<!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-16 更新（seqedit.html・launch-app.mjs 実コードおよび Chrome 実機確認に基づく） -->
 
 # mermaid-seqedit — Mermaid シーケンス図エディタ & レンダラ比較
 
@@ -121,9 +121,9 @@ update: 2026-12-14
 
 16. **スクロール時の上部アクター固定表示 (`#stickyWrap` / `#stickyHdr`)** <!-- 🤖 2026-12-10 実装・検証 -->
     - `#stage` 内で `#view` の兄弟要素として高さ 0・`position:sticky; top:-12px` の `#stickyWrap` → `#stickyHdr` を配置（`view.querySelector('svg')` を汚さず、トグル時のレイアウトずれ 0px・横スクロール・ズーム (`40%`–`300%`) に 1:1 追従）。
-    - `layout(m)` で上部 `box` 見出し (`stickyPbox`)・上部配置アクター/参加者ボックス (`createY[i] == null` の `stickyBoxes`)・接続用ライフライン片 (`stickyLife`) のみを `[hdrY0, hdrY1]` (`hdrY1 = top + BH + 10`) で切り出した `stickySvg` を生成し、`stage.scrollTop > 12 + geo.hdrY0 * zoom - 4` で `.on` 表示。
-    - 下端境界は `#stickyBody`＋`<svg id="stickyWave">`（`24×13` の C1 連続 `<pattern id="stickyWavePat">`）による 2 本の平行波線セパレータとし、2 本の波線の間を `.sw-gap{fill:var(--panel)}` で空白塗り潰し（ライト/ダーク自動追従）。
-    - `applySel()` は `#view` と `#stickyBody` の両方に `.sel` を同期。
+    - `layout(m)` で上部 `box` 見出し (`stickyPbox`)・上部配置アクター/参加者ボックス (`createY[i] == null` の `stickyBoxes`)・接続用ライフライン片 (`stickyLife`) のみを `[hdrY0, hdrY1]`（🤖 2026-12-13 修正: `hdrY0 = hasBox ? top - boxHeaderH - 2 : top - 6` で選択中 `.sel .pbox` 上辺 2px 枠線および `.sel .box` 上側光彩のクリップを防止、`hdrY1 = top + BH + 10 + 6 / zoom` で波線との重なり 6px 分を補填し低ズーム時の参加者箱欠けを防止）で切り出した `stickySvg` を生成し、`stage.scrollTop > 12 + geo.hdrY0 * zoom - 4` で `.on` 表示。
+    - 下端境界は `#stickyBody`＋`<svg id="stickyWave">`（`position:relative; margin-top:-6px` で `#stickyBody` 下端に 6px 重ね、`24×13` の C1 連続 `<pattern id="stickyWavePat">`）による 2 本の平行波線セパレータとし、2 本の波線の間のみ (`M0 3Q6 .5 12 3T24 3V9Q18 11.5 12 9Q6 6.5 0 9Z`) を `.sw-gap{fill:var(--panel)}` で塗り潰し、上の波線より上は透過させてグループ背景・ライフラインが上の波線輪郭まで白欠けなく接する（ライト/ダーク自動追従、🤖 2026-12-13 修正）。
+    - `applySel()` は `#view` と `#stickyBody` の両方に `.sel` を同期。🤖 `VIEW_MODE` 時は `body.view-only #stickyHdr *` に `cursor:default!important; pointer-events:none!important` を適用し、固定 Group ヘッダの `<title>` も出力しない（2026-12-13 修正）。
 
 17. **ブロック上辺ドラッグ開始位置変更・選択中ブロック内部移動・削除メニュー分割** <!-- 🤖 2026-12-10 実装・検証 -->
     - `closeBlock` で全ブロック (`rect` / `alt` / `loop` / `opt` / `par` / `critical` / `break` / `group`) の `bstart` `<g>` 内に `<rect class="bbody">`（非選択時は `pointer-events: none`、`.sel .bbody` のみ `pointer-events: all; cursor: move`）と `<line class="btop">`（`cursor: ns-resize`、`stroke-width="10"`）を追加。
@@ -236,6 +236,13 @@ update: 2026-12-14
 - **セクション4（背景ハイライト・Box の色指定 & 透過仕様サンプル）**:
   - 対応6レンダラ（`mermaid.js`, `Obsidian (内蔵 Mermaid)`, `seqedit.html`, `PlantUML`, `SequenceDiagram.org`, `D2`）の具体的な色指定・透過サンプルコードを収録。
 
+## mdedit.html からの呼び出し (`?e&mdedit`) <!-- 🤖 AI 追記: 2026-12-15 ユーザー指示「mdedit.html fix, seqedit/table機能を呼び出して使えるように」 -->
+
+- mdedit.html がモーダル内 iframe で `<editor>?e&mdedit#src=<ブロック本文 encodeURIComponent>` を開く。対象: seqedit = フェンス付きの ```` ```mermaid ```` (sequenceDiagram) / ```` ```plantuml ```` / ```` ```puml ```` ブロック全体、table = 表の行。
+- 子側 (`IN_MDEDIT` = iframe 内かつ `mdedit` クエリあり) の差分: localStorage (`seqedit.*` / `mdtable.*`) を読み書きしない、開く/再読込/保存/Demo/表示ボタン非表示、ファイルのドロップ無効、変更毎に `parent.postMessage({mdedit:1,type:'src',src})`、Ctrl+S で `{type:'commit',src}`、親の `{mdedit:1,type:'get',id}` に未確定入力を確定して `{type:'src',id,src}` で応答。file:// では origin が null のため targetOrigin は `'*'`、受信側は `e.source` で相手を確認。
+- 親 (mdedit.html) 側: `blocks(lines, map)` が最上位ブロックの行範囲 `{l0,l1,ed}` を返し、表・シーケンス図要素に `data-ed` を付ける。呼び出し口 = プレビューのホバーボタン「✎ … で編集」、ダブルクリック (直接編集 OFF 時)、ツールバー「GUI編集」(カーソル位置) / 「図」(新規 Mermaid ブロック挿入)。反映は元の行範囲を置換 (ソース欄表示中は execCommand insertText で Undo 可)、範囲がずれていれば元本文で検索。
+- 確認 (2026-12-15、Playwright + Chrome、file://): 表/図/PlantUML の起動・反映、iframe 内 Ctrl+S、セル入力直後の反映、直接編集中の呼び出し、カーソル外での通知、localStorage 非汚染、単体起動の回帰 (localStorage・`#z=` 保存) で JS エラー無し。
+
 ## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 / 2026-12-05 確認 -->
 
 - `seqedit` で `mise run app` → `node launch-app.mjs` が Chrome を `--app=file:///…/seqedit.html --window-size=1400,900` で起動。
@@ -243,6 +250,7 @@ update: 2026-12-14
 - file:// で開くため PWA としてのインストールは不可 (manifest/Service Worker は http(s) が必要)。
 - file:// で開いたページでは Chrome メニューの「ショートカットを作成」がグレーで使えない (2026-12-02 ユーザー確認)。ブラウザの操作でアプリ化するには http(s) で配信する必要がある。
 - `mise run shortcut` (`launch-app.mjs --shortcut`) でショートカットを作成: Windows はデスクトップ ([Environment]::GetFolderPath('Desktop')) の `seqedit.lnk` (WScript.Shell)、Linux は `~/.local/share/applications/seqedit.desktop`、mac は `~/Desktop/seqedit.command`。Windows のみ動作確認済み (2026-12-02)。
+- 🤖 ファイル記憶・上書き保存 (2026-12-13 Chrome 158 実機確認): `file://` でも `isSecureContext === true` で `showOpenFilePicker` / `showSaveFilePicker` / `IndexedDB` (`keepHandle` / `loadHandle`) が動作し、同一セッション内は `Ctrl+S` で元ファイルへ直接上書き可能（再起動後の初回書込は権限再確認あり。永続権限やファイル関連付けには `http://localhost` + インストール済み PWA が必要）。現行 `launch-app.mjs` は `?e` 未付与で起動するため初期状態は view モード (`loadHandle()` スキップ)。
 
 ## 動作検証 <!-- 🤖 AI 追記: 2026-12-10 -->
 - Edge headless + Playwright (playwright-core 1.64.1、`file://` 直接、`TEMP`/`TMP` を Temp 外へ変更) で 196 項目 PASS・pageerror なし (ほかに選択系 GUI の一括検査 65 項目 OK)。2026-12-11 の最終版では、本体・スタイル案 A・B のそれぞれで同じ 196 項目 + 65 項目を実行し全 OK (実行は `scratchpad/skins/runreg.sh <base|a|b> <quick|drag|audit>`)。
@@ -328,11 +336,17 @@ update: 2026-12-14
   - 参加者の横ドラッグのガイドは縦破線 1 本のみ (帯 .gb と移動先 Group の枠を廃止。Group への出入りはプレビューで表示) <!-- 🤖 AI 追記: 2026-12-12 ユーザー指示「Actor をドラッグするとき、ガイド多すぎ。縦破線のみでよいのでは?」 -->
   - 図中テキストの簡易 Markdown (layout の lines → mdLine): 各行の行頭の空白は NBSP で保持 (タブは 2)、`- ` (ダッシュ + 空白) で始まる行は `• ` の箇条書き (字下げで階層)。`-x` `--` 等は対象外。ソースは変えず表示だけ。PlantUML 複数行 Note (〜 end note) の本文は trim せず共通の字下げだけ除く。テキスト編集はすべて Ctrl(⌘)+Enter で改行、Enter で確定 (Shift/Alt+Enter も確定、右クリックメニュー入力欄は Enter で閉じる)。Specification.md の Enter / 改行の行も同内容に更新済み <!-- 🤖 AI 追記: 2026-12-12 ユーザー指示「Text は簡単な Markdown にして。'-' でリスト」「テキスト内の行頭スペースは無視しない」「テキスト編集はすべて Ctrl-Enter で改行挿入」、選択「a」「b」 -->
   - ドラッグ中の自動スクロール (autoScroll / autoScrollStep): ポインタが図の欄 #stage の端 40px 以内か外にある間、requestAnimationFrame で縦横にスクロール (端に近いほど速く、最大 24px/フレーム、上端は固定表示の参加者帯の下端を基準)。スクロールごとにガイド・プレビューをマウス位置で更新。Esc でドラッグ取り消し (capture の keydown、endDrag(…, 'esc')。指を離すまで moved を保持し、離した時のクリックを無視) <!-- 🤖 AI 追記: 2026-12-12 ユーザー指示「ドラッグ中に画面から外れる場合自動でスクロール」「ESC でドラッグキャンセル」 -->
-  - 見本 8 色: 色テキスト行の直下に見出し無しの 1 行 (8 色を等間隔、半透明 4 色 → 不透明 4 色の順。ブルー / エメラルド / アンバー / レッド、半透明は `rgba(…, 0.13〜0.16)`、不透明は淡色 `rgba(…, 1)`)。クリックで即適用、現在色と一致する見本は枠表示。PlantUML は半透明 → 8 桁 Hex、不透明 → 6 桁 Hex <!-- 🤖 AI 追記: 2026-12-12 ユーザー指示「サンプルカラーパレットを表示せよ(半透明不透明合わせ計8色)」 -->
+  - 見本 8 色: 色テキスト行の直下に見出し無しの 1 行 (8 色を等間隔、半透明 4 色 → 不透明 4 色の順。ブルー / エメラルド / アンバー / レッド、半透明は `rgba(…, 0.13〜0.16)`、不透明は淡色 `rgba(…, 1)`)。クリックで即適用、現在色と一致する見本は枠表示。🤖 PlantUML では `colToPumlHex` が明示 alpha 付き色 (`colHasAlpha(col)`) に対して `a >= 0.995` でも 8 桁 `#RRGGBBFF` を出力し、`pumlHexToRgba` 経由で `fill-opacity: 1` の不透明描画を維持する (2026-12-13 修正：旧 6 桁出力では `rgb()` 扱いとなり `0.35`/`0.22` の半透明になっていた不具合を解消) <!-- 🤖 AI 追記: 2026-12-12 ユーザー指示「サンプルカラーパレットを表示せよ(半透明不透明合わせ計8色)」 -->
   - 色テキスト欄 (PlantUML): Hex は入力どおり、alpha の無い色 (色名・rgb) は不透明の `#RRGGBB`、alpha 付きは 8 桁 Hex。`colToPumlHex` を通すと alpha 無し色に既定の半透明が付く (実測: rect `#00FF00` → `#00FF0059`、box `#AABBCC` → `#AABBCC38`)ため使わない
   - ピン: 有効時はボタンをアクセント色で塗り、アイコンも塗り、メニュー枠をアクセント色。無効時はアイコンを 45° 傾けた線画
   - メニュー移動: 先頭のヘッダ (`.mhd`、つまみ表示) と見出し・余白をドラッグで移動。ピン留め中に項目を実行して再表示する時はドラッグ後の位置を維持、新しく右クリックで開くと位置は元に戻る
   - 不透明の淡色はダーク配色で図の文字 (明色) が読みにくくなる (文字色は背景に追従しない)
+  - <!-- 🤖 AI 追記: 2026-12-13 実装・検証 (7febb56c / 543e91e6) --> QA 検査・セキュリティ・構文エッジケース修正:
+    - **SVG 色サニタイズ**: `isCssCol` / `isCssColVal` で `url(` / `var(` / `env(` を拒否し、`cleanCol` も `isCssCol(c)` 通過値のみ許可（`style="fill:..."` への外部 URL 注入を遮断）。
+    - **`Esc` 選択維持 & 行頭空白編集**: `#menu`（入力欄非フォーカス時含む）または `#colPop` を `Esc` で閉じた 1 回目は要素選択 (`sel`) を維持し、2 回目の `Esc` で選択解除。メニュー複数行 `textarea` (`s.multi`) は `.trim()` 比較を行わず、箇条書き等の行頭空白編集と `Esc` 復元をそのまま反映。
+    - **URL ハッシュ追従**: `readHashSrc()` を切り出し、初期読込 (`init()`) だけでなく同一タブの `hashchange` でも `#src=` / `#z=` を再読込（`save()` の `replaceState` は非発火）。
+    - **PlantUML 変換・構文対応強化**: `toMermaid()` で PlantUML の `msg`+`destroy` を `destroy`+`msg` へ並び替え（無色 `box` の色語先頭タイトルも `box transparent ...` で保護）、`headEnd()` で `PART_KINDS` 全 8 種 (`database`/`queue` 等) と `pragma`/`!include`/`!theme` を認識、コロン無し複数行 Note (`note ... end note`) を `NOTE`/`noteP`/`noteS`・`blockEnd`/`unwrapBlock`/`depthAt`（内部スキップ）・EOF 未閉鎖エラーに対応、色先頭 `box #color "Title"` の `colRaw()` 色保持、参加者メニューでのライブ ID 変更後の `curIdx()`/`cid`/`ctx.pid` 追従。
+    - **`buildStandaloneHtml()` 初期化補完**: `#ovTop` 除去、`.src.zero` 解除、`#bCompact` の `aria-pressed="false"` リセット、`#hInfo`/`#hPos` の内容・エラークラス消去を追加。
   - <!-- 🤖 AI 追記: 2026-12-14 実装・検証 --> コンパクト表示 (`?c`) の途中生成 (`create`) 箱スカイライン配置: `layout` に描画済み要素 `[左,右,下端]` を記録する `sky` / `skyFloor(l,r)` と `drawMsg(..., minY)` を追加。コンパクト表示時は `fl = max(top+BH+8, skyFloor(bx0-6,bx1+6)+6, 開いているブロックの fl+4)` を下限として `drawMsg(nx, undefined, c, fl+BH/2)` で配置し、他列が空いていれば上へ詰める (PlantUML デモ 2→3 間 41px→20px・Pay 箱 y 204→183、Mermaid デモ 11→12 間 41px→20px。非コンパクト表示は座標差分 0)。`Specification.md` B.4–B.7 同期済
   - <!-- 🤖 AI 追記: 2026-12-14 実装・検証 --> コンパクト表示 (`?c`) の `autonumber` 余白無効化: `compactLbl` 時は `bU = 0`、`sideLbl` 左右余白を `8` 固定、`cb` の番号バッジ下端拡張 (`7.5`) を無効化し、`autonumber` 有効/無効で全座標 (`msg`/`box`/`bar`/`text.t`) が完全一致 (Mermaid デモ #18: y=617→613、#29: 1495→1488。非コンパクト表示は座標差分 0)。`Specification.md` B.5 同期済
   - <!-- 🤖 AI 追記: 2026-12-14 実装・検証 --> 表示モード (`body.view-only`) で活性バーが消える不具合修正: `seqedit.html` L60・L150 の `.bar` セレクタが SVG の `<rect class="bar">` にも掛かり `display:contents` で非表示になっていたため、`div.bar` に限定 (表示モード 2x スクショで矢印 14〜18 周辺の活性バー表示を確認済)
