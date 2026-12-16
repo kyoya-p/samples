@@ -2,7 +2,7 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram / PlantUML シーケンス図の単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-12-16
+update: 2026-12-17
 ---
 
 <!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-16 更新（seqedit.html・launch-app.mjs 実コードおよび Chrome 実機確認に基づく） -->
@@ -242,6 +242,13 @@ update: 2026-12-16
 - 子側 (`IN_MDEDIT` = iframe 内かつ `mdedit` クエリあり) の差分: localStorage (`seqedit.*` / `mdtable.*`) を読み書きしない、開く/再読込/保存/Demo/表示ボタン非表示、ファイルのドロップ無効、変更毎に `parent.postMessage({mdedit:1,type:'src',src})`、Ctrl+S で `{type:'commit',src}`、親の `{mdedit:1,type:'get',id}` に未確定入力を確定して `{type:'src',id,src}` で応答。file:// では origin が null のため targetOrigin は `'*'`、受信側は `e.source` で相手を確認。
 - 親 (mdedit.html) 側: `blocks(lines, map)` が最上位ブロックの行範囲 `{l0,l1,ed}` を返し、表・シーケンス図要素に `data-ed` を付ける。呼び出し口 = プレビューのホバーボタン「✎ … で編集」、ダブルクリック (直接編集 OFF 時)、ツールバー「GUI編集」(カーソル位置) / 「図」(新規 Mermaid ブロック挿入)。反映は元の行範囲を置換 (ソース欄表示中は execCommand insertText で Undo 可)、範囲がずれていれば元本文で検索。
 - 確認 (2026-12-15、Playwright + Chrome、file://): 表/図/PlantUML の起動・反映、iframe 内 Ctrl+S、セル入力直後の反映、直接編集中の呼び出し、カーソル外での通知、localStorage 非汚染、単体起動の回帰 (localStorage・`#z=` 保存) で JS エラー無し。
+
+## mdedit 再構成案からのインライン埋め込み (`?mdedit&inline`) <!-- 🤖 AI 追記: 2026-12-17 ユーザー指示「mdedit を再構成せよ。seqedit と table を組み込むように」(a,b,c すべて試せ) -->
+
+- mdedit_a.html / mdedit_b.html がプレビュー内に `?mdedit&inline` (編集状態は `?e` 付き) で埋め込む。詳細・プロトコル・検証は `.agents/skills/mdedit/SKILL.md`
+- seqedit.html 側の変更 (追加・既存行の書換え。各箇所に 🤖 コメント): `mdInline()` (レール・ソース欄・分割バーを隠す、表示モードはヘッダー非表示、編集モードは文書バー (記法) とドックをホバー時に図の下へ、`size` 通知に `#menu` / `#colPop` / `#pumlPop .pm-card` の高さを含める、`set` → `loadText(src,,null,null,true)`、`theme` → `data-theme` を付けて `render()`)、`QS` = `window.MDEDIT_QS || location.search` (`VIEW_MODE` / `IN_MDEDIT` / `compactLbl`)、`readHashSrc` は `window.MDEDIT_HASH || location.hash` (mdedit_b の srcdoc 用)
+- 注意: 図の色は描画時に `cv()` (getComputedStyle の CSS 変数) で SVG に書き込む。`data-theme` を後から変えたら `render()` が要る (変えないと OS ライト + data-theme=dark で参加者の箱が白・ラベルが崩れる。2026-12-17 単体でも再現・確認)
+- 2026-12-17 追加 (mdedit 全幅表示に伴う): 高さ通知を `requestAnimationFrame` → `setTimeout` に変更、親からの `{type:'measure'}` で再計測 (画面外の iframe では rAF・ResizeObserver が呼ばれないため。file:// で開く mdedit_a で確認。詳細は `.agents/skills/mdedit/SKILL.md`)。図は原寸・中央寄せのまま (拡大縮小なし)
 
 ## アプリモードでの起動 <!-- 🤖 AI 追記: 2026-12-02 / 2026-12-05 確認 -->
 

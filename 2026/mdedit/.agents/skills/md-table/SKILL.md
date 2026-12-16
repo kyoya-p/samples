@@ -2,7 +2,7 @@
 name: md-table
 description: Markdown (GFM) 表の単一HTMLエディタ (table/table.html) の構成・仕様リファレンス。表エディタの改修時に参照。
 generated: AI
-update: 2026-12-13 (末尾追加ボタン撤去・コード構成・GFM との差異)
+update: 2026-12-17 (mdedit インライン埋め込み・data-theme・メニュー Esc 修正・埋め込み時の全幅描画)
 ---
 
 <!-- 🤖 AI 生成: 2026-12-12 作成、2026-12-13 改訂。table/table.html の実装内容に基づく -->
@@ -56,6 +56,15 @@ update: 2026-12-13 (末尾追加ボタン撤去・コード構成・GFM との�
 - 子側 (`IN_MDEDIT` = iframe 内かつ `mdedit` クエリあり) の差分: localStorage (`seqedit.*` / `mdtable.*`) を読み書きしない、開く/再読込/保存/Demo/表示ボタン非表示、ファイルのドロップ無効、変更毎に `parent.postMessage({mdedit:1,type:'src',src})`、Ctrl+S で `{type:'commit',src}`、親の `{mdedit:1,type:'get',id}` に未確定入力を確定して `{type:'src',id,src}` で応答。file:// では origin が null のため targetOrigin は `'*'`、受信側は `e.source` で相手を確認。
 - 親 (mdedit.html) 側: `blocks(lines, map)` が最上位ブロックの行範囲 `{l0,l1,ed}` を返し、表・シーケンス図要素に `data-ed` を付ける。呼び出し口 = プレビューのホバーボタン「✎ … で編集」、ダブルクリック (直接編集 OFF 時)、ツールバー「GUI編集」(カーソル位置) / 「図」(新規 Mermaid ブロック挿入)。反映は元の行範囲を置換 (ソース欄表示中は execCommand insertText で Undo 可)、範囲がずれていれば元本文で検索。
 - 確認 (2026-12-15、Playwright + Chrome、file://): 表/図/PlantUML の起動・反映、iframe 内 Ctrl+S、セル入力直後の反映、直接編集中の呼び出し、カーソル外での通知、localStorage 非汚染、単体起動の回帰 (localStorage・`#z=` 保存) で JS エラー無し。
+
+## mdedit 再構成案からのインライン埋め込み (`?mdedit&inline`) <!-- 🤖 AI 追記: 2026-12-17 ユーザー指示「mdedit を再構成せよ。seqedit と table を組み込むように」(a,b,c すべて試せ) -->
+
+- mdedit_a.html / mdedit_b.html がプレビュー内に `?mdedit&inline` (編集状態は `?e` 付き) で埋め込む。詳細・プロトコル・検証は `.agents/skills/mdedit/SKILL.md`
+- table.html 側の変更 (追加・既存行の書換え。各箇所に 🤖 コメント): `mdInline()` (レール・ソース欄・キャプション `#view .cap`・表示モードの表名 `.vt h3` を隠す、文書バーはホバー時に表の下へ、`size` 通知に `#menu` / `#dlg form` の高さを含める、`set` → `setSrc(src,mdedit)`、`theme` → `data-theme`)、`QS` = `window.MDEDIT_QS || location.search` / 初期本文 `window.MDEDIT_HASH || location.hash` (mdedit_b の srcdoc 用)、CSS に `:root[data-theme="dark"]` を追加し OS ダーク時も `data-theme="light"` を優先
+- 不具合修正 (2026-12-17): セルにフォーカスがあると右クリックメニューが Esc で閉じなかった (セルの keydown が Esc で伝播を止めるため)。セルの keydown 冒頭でメニューを閉じる
+- 全幅描画 (2026-12-17、ユーザー指示「画面幅すべてで描画せよ。a,b,cすべてそれぞれについて」に伴う。`mdInline()` 内のみ・🤖 付き): `#view{min-width:0}`、`table.grid` / `table.md` に `width:100%`、セル `.ce` に `width:100%;max-width:none;min-width:max(5em,min-content);word-break:normal;overflow-wrap:break-word`。埋め込み幅が変わると `syncTableVars()` で挿入ガイド線の長さ (`--tw`/`--th`) を再計算。高さ通知は `requestAnimationFrame` → `setTimeout` に変更し、親からの `{type:'measure'}` でも再計測 (画面外の iframe では rAF・ResizeObserver が呼ばれないため。file:// で開く mdedit_a で確認。詳細は `.agents/skills/mdedit/SKILL.md`)。単体起動・モーダル用 (`?e&mdedit`) の表示は従来どおり (表は自然幅、セル最大 34em)
+- 表の幅についての知見 (2026-12-17 Chrome で確認): `#view{min-width:max-content}` があると表は折り返さず自然幅になる (表示状態の `table.md` も)。セルの textarea (`field-sizing:content`) を `width:100%` にすると列幅の計算に最長語の幅が入らず「15:10:00」が語の途中で折り返す。`word-break:break-word` のままでは `min-width:min-content` を足しても効かない (計測で列幅 38〜45px まで縮み、「15:10:00」が 3 行)。`word-break:normal;overflow-wrap:break-word` にすると min-content = 最長語となり、`min-width:max(5em,min-content)` が列幅の下限として効く
+- 注意: `localStorage` を try 無しで参照する箇所がある (`fmt` 初期化・`init` の `mdtable.w`)。file:// 由来の blob URL で開くと SecurityError で停止する (2026-12-17 確認)。埋め込みは srcdoc か通常 URL で
 
 ## 動作確認
 

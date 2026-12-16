@@ -21,13 +21,21 @@
   --mono-src:Consolas,"SrcCJK",var(--mono);
 }
 @media (prefers-color-scheme:dark){
-  :root{
+  :root:not([data-theme="light"]){   /* 🤖 2026-12-17: :root → data-theme="light" 指定時は除外 */
     --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;
     --accent:#2dd4bf;--accent-ink:#06211e;--accent-soft:rgba(45,212,191,.16);--accent-mid:rgba(45,212,191,.28);
     --tab:#232a34;--head:#1e252f;--err:#ff7b6b;--hover:#222934;--blk:rgba(45,212,191,.08);
     --rail:#181d25;--rail-ink:#b4bdca;--rail-hover:#22303a;--rail-mark:#2dd4bf;
     --shadow:0 10px 30px rgba(0,0,0,.6);
   }
+}
+/* 🤖 data-theme: mdedit のインライン埋め込みで親の配色に合わせる (2026-12-17 追加) */
+:root[data-theme="dark"]{
+  --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;
+  --accent:#2dd4bf;--accent-ink:#06211e;--accent-soft:rgba(45,212,191,.16);--accent-mid:rgba(45,212,191,.28);
+  --tab:#232a34;--head:#1e252f;--err:#ff7b6b;--hover:#222934;--blk:rgba(45,212,191,.08);
+  --rail:#181d25;--rail-ink:#b4bdca;--rail-hover:#22303a;--rail-mark:#2dd4bf;
+  --shadow:0 10px 30px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -241,8 +249,9 @@ body.view-only #stage{padding:24px 28px}
  * =================================================================== */
 const $=s=>document.querySelector(s);
 const ta=$('#src'),view=$('#view'),stage=$('#stage'),st=$('#st'),menu=$('#menu');
-const VIEW_MODE=!new URLSearchParams(location.search).has('e');
-const IN_MDEDIT=(()=>{try{return window.parent!==window&&new URLSearchParams(location.search).has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
+const QS=new URLSearchParams(window.MDEDIT_QS||location.search);   // 🤖 MDEDIT_QS / MDEDIT_HASH: mdedit_b が srcdoc で開く時にクエリ・ハッシュの代わりに渡す (2026-12-17)
+const VIEW_MODE=!QS.has('e');   // 🤖 2026-12-17: location.search → QS
+const IN_MDEDIT=(()=>{try{return window.parent!==window&&QS.has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
 const LH=20,PAD=8;
 const FS_CSS=typeof CSS!=='undefined'&&CSS.supports&&CSS.supports('field-sizing','content');
 const WIDE=/[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|[\u{1F300}-\u{1F64F}\u{1F900}-\u{1F9FF}\u{20000}-\u{3FFFD}]/u;
@@ -1075,6 +1084,7 @@ view.addEventListener('keydown',e=>{
   const t=e.target;if(!t.classList||!t.classList.contains('ce')) return;
   if(e.isComposing||e.keyCode===229) return;
   const mod=e.ctrlKey||e.metaKey,k=e.key,done=()=>{e.preventDefault();e.stopPropagation();};
+  if(!menu.hidden&&k==='Escape'){done();hideMenu();return;}   // 🤖 2026-12-17: セルにフォーカスがあるとメニューが Esc で閉じなかった (セル側の Esc 処理が先に伝播を止めるため)
   if(mode==='edit'){
     if(k==='Escape'){done();cancelEdit();return;}
     if(k==='Enter'&&(e.altKey||e.shiftKey)){done();document.execCommand('insertText',false,'\n');return;}
@@ -1527,7 +1537,7 @@ function persist(){
   const w=+localStorage.getItem('mdtable.w');if(w) $('.src').style.width=w+'px';
   $('#cFmt').checked=fmt;
   if(document.fonts&&!VIEW_MODE) try{await Promise.race([document.fonts.load(`13px ${getComputedStyle(ta).fontFamily}`,'あ漢Aa|-'),new Promise(r=>setTimeout(r,800))]);}catch(e){}   // 整形の実測前にソース欄フォントを読込
-  let src=null;const h=location.hash;
+  let src=null;const h=window.MDEDIT_HASH||location.hash;   // 🤖 2026-12-17: MDEDIT_HASH (mdedit_b の srcdoc 用) を優先
   try{ if(h.startsWith('#z=')) src=await unpack(h.slice(3)); else if(h.startsWith('#src=')) src=decodeURIComponent(h.slice(5)); }catch(e){}
   let ls=null,meta=null;
   if(!IN_MDEDIT) try{ls=localStorage.getItem('mdtable.src');meta=JSON.parse(localStorage.getItem('mdtable.doc')||'null');}catch(e){}
@@ -1571,8 +1581,63 @@ if(IN_MDEDIT){
     }
   },true);
   for(const t of ['dragover','drop'])window.addEventListener(t,e=>{e.preventDefault();e.stopImmediatePropagation();},true);
+  if(QS.has('inline')) mdInline();   // 🤖 2026-12-17: mdedit_a / mdedit_b のインライン埋め込み
   mdPost({type:'ready'});
 }
+/* ---- 🤖 mdedit インライン埋め込み (?mdedit&inline。2026-12-17 追加) ----
+   mdedit_a / mdedit_b のプレビュー内に表だけを置く。レール・ソース欄・表名は非表示、文書バー (元に戻す/やり直し/整形) はホバー時に表の下へ浮かせる。
+   高さを {type:'size',h} で親へ通知 (メニュー・ダイアログ表示中はその高さを含める)。親から {type:'set',src} で本文差し替え、
+   {type:'theme',theme} で配色。表示モード (?e 無し) ではダブルクリックで {type:'wantEdit'}
+   🤖 2026-12-17 追記: 表は埋め込み幅いっぱいに描画。{type:'measure'} で高さを再計測して通知 (親の本文幅が変わった時) */
+function mdInline(){
+  document.documentElement.classList.add('mdx-inline');
+  const css=document.createElement('style');
+  css.textContent=[
+    'html.mdx-inline,html.mdx-inline body{height:auto;overflow:hidden;background:transparent}',
+    'html.mdx-inline body{display:block;position:relative}',
+    'html.mdx-inline .rail,html.mdx-inline .src,html.mdx-inline #split{display:none!important}',
+    'html.mdx-inline main{display:block;height:auto!important;background:transparent}',
+    'html.mdx-inline #stage{overflow-x:auto;overflow-y:hidden;padding:8px 10px 10px;background:transparent}',
+    'html.mdx-inline body:not(.view-only) #stage{padding-bottom:42px}',
+    'html.mdx-inline body.view-only #stage{padding:0}',
+    'html.mdx-inline .vt{margin:0}',
+    'html.mdx-inline .vt h3{display:none}',
+    'html.mdx-inline #view .cap{display:none}',
+    'html.mdx-inline .bar{position:absolute;right:8px;bottom:6px;z-index:20;min-height:0;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow);opacity:0;transition:opacity .15s}',
+    'html.mdx-inline .bar .sp,html.mdx-inline #fn{display:none}',
+    'html.mdx-inline body:hover .bar,html.mdx-inline .bar:focus-within{opacity:1}',
+    'html.mdx-inline body.view-only .bar{display:none!important}',
+    'html.mdx-inline footer{display:block!important;position:fixed;left:50%;top:8px;z-index:70;min-height:0;padding:0;border:0;overflow:visible;transform:translateX(-50%);pointer-events:none}',
+    'html.mdx-inline footer>:not(#st){display:none}',
+    // 🤖 2026-12-17: 表を埋め込み幅いっぱいに描画 (mdedit 側の全幅表示に合わせる。列幅は内容に応じて配分、長いセルは語の切れ目で折り返す)
+    'html.mdx-inline #view{min-width:0}',   // 🤖 全幅描画
+    'html.mdx-inline table.grid,html.mdx-inline table.md{width:100%}',   // 🤖 全幅描画
+    'html.mdx-inline .grid .ce{width:100%;max-width:none;min-width:max(5em,min-content);word-break:normal;overflow-wrap:break-word}',   // 🤖 全幅描画: 最長語の幅を列幅の下限にする (語の途中で折り返さない)
+    'html.mdx-inline #st.on{padding:5px 12px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow)}'
+  ].join('\n');
+  document.head.appendChild(css);
+  const POPS=[['#menu',12],['#dlg form',40]];
+  let lastH=-1,raf=0;
+  const need=()=>{
+    let h=Math.ceil(stage.getBoundingClientRect().height);
+    for(const[s,m]of POPS){const el=document.querySelector(s);if(el&&el.getClientRects().length)h=Math.max(h,Math.ceil(el.scrollHeight+m));}
+    return h;
+  };
+  const report=()=>{raf=0;const h=need();if(h!==lastH){lastH=h;mdPost({type:'size',h});}};
+  const sched=()=>{if(!raf)raf=setTimeout(report,0);};   // 🤖 2026-12-17: requestAnimationFrame → setTimeout (画面外の iframe では rAF が呼ばれない。file:// で開く mdedit_a で確認。変数名 raf はそのまま)
+  let lastW=-1;   // 🤖 2026-12-17: 幅が変わったら行・列挿入ガイド線の長さ (--tw/--th) を再計算 (表が埋め込み幅に追従するため)
+  new ResizeObserver(()=>{const w=stage.clientWidth;if(w!==lastW){lastW=w;syncTableVars();}sched();}).observe(stage);   // 🤖 同上 (旧: new ResizeObserver(sched).observe(stage))
+  new MutationObserver(sched).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style','class']});
+  window.addEventListener('message',e=>{
+    const d=e.data;
+    if(e.source!==parent||!d||d.mdedit!==1)return;
+    if(d.type==='theme'){if(d.theme)document.documentElement.dataset.theme=d.theme;else delete document.documentElement.dataset.theme;}
+    else if(d.type==='set'&&typeof d.src==='string'&&d.src!==ta.value) setSrc(d.src,'mdedit');
+    else if(d.type==='measure') sched();   // 🤖 2026-12-17: 親の本文幅が変わった時の再計測要求 (画面外では ResizeObserver も動かないため)
+  });
+  if(VIEW_MODE) document.addEventListener('dblclick',()=>mdPost({type:'wantEdit'}));
+  sched();
+}   // 🤖 mdInline ここまで
 </script>
 </body>
 </html>

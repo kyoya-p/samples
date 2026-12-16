@@ -315,9 +315,10 @@ body.view-only #stickyHdr *{pointer-events:none!important}
  * =================================================================== */
 const $=s=>document.querySelector(s);
 const ta=$('#src'),view=$('#view'),stage=$('#stage'),hl=$('#hl'),st=$('#st'),stickyHdr=$('#stickyHdr'),stickyBody=$('#stickyBody');
-const VIEW_MODE=!new URLSearchParams(location.search).has('e');
-const IN_MDEDIT=(()=>{try{return window.parent!==window&&new URLSearchParams(location.search).has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
-let compactLbl=new URLSearchParams(location.search).has('c');
+const QS=new URLSearchParams(window.MDEDIT_QS||location.search);   // 🤖 MDEDIT_QS / MDEDIT_HASH: mdedit_b が srcdoc で開く時にクエリ・ハッシュの代わりに渡す (2026-12-17)
+const VIEW_MODE=!QS.has('e');   // 🤖 2026-12-17: location.search → QS
+const IN_MDEDIT=(()=>{try{return window.parent!==window&&QS.has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
+let compactLbl=QS.has('c');   // 🤖 2026-12-17: location.search → QS
 const bCompact=$('#bCompact');
 const FONT='"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif';
 const LH=20,PAD=8;
@@ -4385,7 +4386,7 @@ function update(){
 
 /* ---- 起動 ---- */
 async function readHashSrc(){
-  const hash=location.hash;
+  const hash=window.MDEDIT_HASH||location.hash;   // 🤖 2026-12-17: MDEDIT_HASH (mdedit_b の srcdoc 用) を優先
   try{
     if(hash.startsWith('#src='))return decodeURIComponent(hash.slice(5));
     if(hash.startsWith('#z='))return await unpack(hash.slice(3));
@@ -4464,8 +4465,56 @@ if(IN_MDEDIT){
     }
   },true);
   for(const t of ['dragover','drop'])window.addEventListener(t,e=>{e.preventDefault();e.stopImmediatePropagation();},true);
+  if(QS.has('inline'))mdInline();   // 🤖 2026-12-17: mdedit_a / mdedit_b のインライン埋め込み
   mdPost({type:'ready'});
 }
+/* ---- 🤖 mdedit インライン埋め込み (?mdedit&inline。2026-12-17 追加) ----
+   mdedit_a / mdedit_b のプレビュー内に図だけを置く。レール・ソース欄は非表示、文書バー (記法) とドックはホバー時に図の下へ浮かせる。
+   高さを {type:'size',h} で親へ通知 (メニュー等のポップアップ表示中はその高さを含める)。親から {type:'set',src} で本文差し替え、
+   {type:'theme',theme} で配色。表示モード (?e 無し) ではダブルクリックで {type:'wantEdit'}
+   🤖 2026-12-17 追記: {type:'measure'} で高さを再計測して通知 (親の本文幅が変わった時) */
+function mdInline(){
+  document.documentElement.classList.add('mdx-inline');
+  const css=document.createElement('style');
+  css.textContent=[
+    'html.mdx-inline,html.mdx-inline body{height:auto;overflow:hidden;background:transparent}',
+    'html.mdx-inline body{display:block;position:relative}',
+    'html.mdx-inline .rail,html.mdx-inline .src,html.mdx-inline #split{display:none!important}',
+    'html.mdx-inline main{display:block;height:auto!important;background:transparent}',
+    'html.mdx-inline #stage{overflow-x:auto;overflow-y:hidden;padding:10px;background:transparent}',
+    'html.mdx-inline body:not(.view-only) #stage{padding-bottom:46px}',
+    'html.mdx-inline div.bar,html.mdx-inline .dock{position:absolute;bottom:6px;z-index:20;margin:0;min-height:0;opacity:0;transition:opacity .15s}',
+    'html.mdx-inline div.bar{right:8px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow)}',
+    'html.mdx-inline div.bar .sp,html.mdx-inline #fn{display:none}',
+    'html.mdx-inline .dock{left:8px}',
+    'html.mdx-inline body:hover div.bar,html.mdx-inline body:hover .dock,html.mdx-inline div.bar:focus-within,html.mdx-inline .dock:focus-within{opacity:1}',
+    'html.mdx-inline body.view-only header{display:none!important}',
+    'html.mdx-inline footer{display:block!important;position:fixed;left:50%;top:8px;z-index:70;min-height:0;padding:0;border:0;overflow:visible;transform:translateX(-50%);pointer-events:none}',
+    'html.mdx-inline footer>:not(#st){display:none}',
+    'html.mdx-inline #st.on{padding:5px 12px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow)}'
+  ].join('\n');
+  document.head.appendChild(css);
+  const POPS=[['#menu',12],['#colPop',12],['#pumlPop .pm-card',40]];
+  let lastH=-1,raf=0;
+  const need=()=>{
+    let h=Math.ceil(stage.getBoundingClientRect().height);
+    for(const[s,m]of POPS){const el=document.querySelector(s);if(el&&el.getClientRects().length)h=Math.max(h,Math.ceil(el.scrollHeight+m));}
+    return h;
+  };
+  const report=()=>{raf=0;const h=need();if(h!==lastH){lastH=h;mdPost({type:'size',h});}};
+  const sched=()=>{if(!raf)raf=setTimeout(report,0);};   // 🤖 2026-12-17: requestAnimationFrame → setTimeout (画面外の iframe では rAF が呼ばれない。file:// で開く mdedit_a で確認。変数名 raf はそのまま)
+  new ResizeObserver(sched).observe(stage);
+  new MutationObserver(sched).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style','class']});
+  window.addEventListener('message',e=>{
+    const d=e.data;
+    if(e.source!==parent||!d||d.mdedit!==1)return;
+    if(d.type==='theme'){if(d.theme)document.documentElement.dataset.theme=d.theme;else delete document.documentElement.dataset.theme;render();}   // 🤖 図の色は描画時に CSS 変数から読むので描き直す
+    else if(d.type==='set'&&typeof d.src==='string'&&d.src!==ta.value)loadText(d.src,'',null,null,true);
+    else if(d.type==='measure')sched();   // 🤖 2026-12-17: 親の本文幅が変わった時の再計測要求 (画面外では ResizeObserver も動かないため)
+  });
+  if(VIEW_MODE)document.addEventListener('dblclick',()=>mdPost({type:'wantEdit'}));
+  sched();
+}   // 🤖 mdInline ここまで
 /* ---- H: ステータスバー表示 (GUI 変更版のみ) ---- */
 (()=>{
   const info=$('#hInfo'),pos=$('#hPos');
