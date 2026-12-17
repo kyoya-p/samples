@@ -967,7 +967,7 @@ src.addEventListener("keydown", e => {
     if(k === "k"){ e.preventDefault(); return ACTS.link(); }
     if(k === "e"){ e.preventDefault(); return ACTS.code(); }
     if(/^[1-6]$/.test(e.key)){ e.preventDefault(); return headingCycle(+e.key); }
-    if(k === "s" && !embedded){ e.preventDefault(); return download(); }
+    if(k === "s" && !embedded){ e.preventDefault(); return save(); }   // 🤖 2026-12-18: download → save (開いたファイルへ上書き)
   }
   if(e.key === "Tab"){
     e.preventDefault();
@@ -1145,15 +1145,83 @@ function download(){
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   toast(name + " を保存しました");
 }
+/* 🤖 2026-12-18: 開いたファイルへの上書き保存 (File System Access API)。ユーザー指示「Ctrl-S で開いたファイルに上書き保存する」
+   🤖 「開く」・ドロップで得たファイルハンドルを保持し、Ctrl+S (ソース欄・プレビュー直接編集・埋め込みの表/図エディタ内) はそのファイルへ書き込む。開いていない時は従来どおりダウンロード
+   🤖 BOM・改行 (CRLF) は開いた時の形式で書き戻す。ハンドルは IndexedDB に置き、再読み込み後も本文が前回の下書きと同じなら引き継ぐ */
+let file = null;   // 🤖 { h: FileSystemFileHandle, bom, crlf, mtime, size }。開いたファイルが無い時は null
+function fileDb(){   // 🤖
+  return new Promise((res, rej) => {   // 🤖
+    const r = indexedDB.open("mdedit", 1);   // 🤖
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");   // 🤖
+    r.onsuccess = () => res(r.result);   // 🤖
+    r.onerror = () => rej(r.error);   // 🤖
+  });   // 🤖
+}   // 🤖
+async function fileKeep(){   // 🤖 今の対応 (file) を IndexedDB へ。null なら消す
+  try{   // 🤖
+    const db = await fileDb(), f = file;   // 🤖
+    await new Promise((res, rej) => {   // 🤖
+      const tx = db.transaction("kv", "readwrite"), s = tx.objectStore("kv");   // 🤖
+      if(f) s.put(f, "file"); else s.delete("file");   // 🤖
+      tx.oncomplete = () => res(); tx.onerror = tx.onabort = () => rej(tx.error);   // 🤖
+    });   // 🤖
+    db.close();   // 🤖
+  }catch(e){}   // 🤖
+}   // 🤖
+async function fileLoad(){   // 🤖
+  try{   // 🤖
+    const db = await fileDb();   // 🤖
+    const f = await new Promise((res, rej) => { const r = db.transaction("kv").objectStore("kv").get("file"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });   // 🤖
+    db.close();   // 🤖
+    return f && f.h ? f : null;   // 🤖
+  }catch(e){ return null; }   // 🤖
+}   // 🤖
+function fileSet(f, noKeep){   // 🤖
+  file = f || null;   // 🤖
+  if(!noKeep) fileKeep();   // 🤖
+}   // 🤖
+async function openText(f, h){   // 🤖 File を読み込む。h (ハンドル) があれば上書き保存の対象にする
+  const b = new Uint8Array(await f.arrayBuffer()), t = new TextDecoder().decode(b);   // 🤖 TextDecoder は先頭の BOM を除く
+  src.value = t.replace(/\r\n?/g, "\n");   // 🤖
+  fileSet(h ? { h, bom: b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF, crlf: /\r\n/.test(t), mtime: f.lastModified, size: f.size } : null);   // 🤖
+  schedule();   // 🤖
+  toast(f.name + " を読み込みました" + (h ? "（Ctrl+S で上書き保存）" : ""));   // 🤖
+}   // 🤖
+async function save(){   // 🤖 Ctrl+S (ソース欄・プレビュー直接編集・埋め込みエディタ内)
+  if(embedded) return;   // 🤖
+  if(previewEdit && pRaf) syncFromPreview();   // 🤖 直接編集の書き戻し待ちを先に反映 (直後の Ctrl+S で最後の入力が抜けないように)
+  const f = file;   // 🤖
+  if(!f) return download();   // 🤖 開いたファイルが無い時は従来どおり
+  const h = f.h;   // 🤖
+  try{   // 🤖
+    if(await h.requestPermission({ mode: "readwrite" }) !== "granted") throw new Error("書き込みが許可されていません");   // 🤖 初回はブラウザが許可を求める
+    const cur = await h.getFile();   // 🤖
+    if((cur.lastModified !== f.mtime || cur.size !== f.size) && !confirm(h.name + " は読み込み後に外部で変更されています。上書きしますか?")) return;   // 🤖
+    const w = await h.createWritable();   // 🤖
+    await w.write((f.bom ? "﻿" : "") + (f.crlf ? src.value.replace(/\n/g, "\r\n") : src.value));   // 🤖
+    await w.close();   // 🤖
+    const nf = await h.getFile();   // 🤖
+    f.mtime = nf.lastModified; f.size = nf.size;   // 🤖
+    if(file === f) fileKeep();   // 🤖
+    toast(h.name + " に上書き保存しました");   // 🤖
+  }catch(e){   // 🤖 書けない時 (権限なし・ファイルが無い等) はダウンロードで残す
+    download();   // 🤖
+    toast("上書き保存できず、ダウンロードで保存しました（" + ((e && e.message) || e) + "）");   // 🤖
+  }   // 🤖
+}   // 🤖
 $("btn-dl").addEventListener("click", download);
 $("btn-print").addEventListener("click", () => window.print());
-$("btn-open").addEventListener("click", () => $("file").click());
+$("btn-open").addEventListener("click", async () => {   // 🤖 2026-12-18: ハンドルを得るため showOpenFilePicker を使う (無いブラウザは従来の file input)
+  if(!window.showOpenFilePicker) return $("file").click();   // 🤖
+  try{   // 🤖
+    const [h] = await window.showOpenFilePicker({ id: "mdedit-md", types: [{ description: "Markdown / テキスト", accept: { "text/plain": [".md", ".markdown", ".txt"] } }] });   // 🤖
+    await openText(await h.getFile(), h);   // 🤖
+  }catch(e){ if(!e || e.name !== "AbortError") toast("開けませんでした（" + ((e && e.message) || e) + "）"); }   // 🤖
+});   // 🤖
 $("file").addEventListener("change", async e => {
   const f = e.target.files[0];
   if(!f) return;
-  src.value = await f.text();
-  schedule();
-  toast(f.name + " を読み込みました");
+  await openText(f, null);   // 🤖 2026-12-18: ハンドルが無いので上書き保存の対象は外す
   e.target.value = "";
 });
 document.addEventListener("dragover", e => e.preventDefault());
@@ -1161,14 +1229,21 @@ document.addEventListener("drop", async e => {
   e.preventDefault();
   const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   if(!f) return;
-  src.value = await f.text();
-  schedule();
-  toast(f.name + " を読み込みました");
+  let hp = null, h = null;   // 🤖 2026-12-18: ユーザー指示「Dropしたファイルも上書き保存したい」
+  try{ const it = e.dataTransfer.items && e.dataTransfer.items[0]; if(it && it.getAsFileSystemHandle) hp = it.getAsFileSystemHandle(); }catch(err){}   // 🤖 drop の処理中に同期で呼ぶ (await の後では取れない)
+  try{ const x = hp ? await hp : null; if(x && x.kind === "file") h = x; }catch(err){}   // 🤖
+  await openText(f, h);   // 🤖 ハンドルが取れなければ上書き保存の対象から外す (前に開いたファイルへ別の本文を書かないように)
 });
+if(!embedded){   // 🤖 2026-12-18: 起動時、本文が前回の下書きと同じなら前回のファイルとの対応を戻す (別の本文の URL で開いた時は外す)
+  const t0 = src.value, d0 = draft === null ? null : draft.replace(/​/g, "").replace(/\n{3,}/g, "\n\n");   // 🤖
+  if(d0 !== null && d0 === t0) fileLoad().then(f => { if(f && !file && src.value === t0) fileSet(f, true); });   // 🤖
+  else fileSet(null);   // 🤖
+}   // 🤖
 addEventListener("hashchange", () => {
   const p = readParams();
   const cleaned = p ? p.text.replace(/\u200B/g, "").replace(/\n{3,}/g, "\n\n") : null;
   if(cleaned !== null && cleaned !== src.value){
+    if(p.text !== src.value) fileSet(null);   // 🤖 2026-12-18: 別の本文の URL に替わったら上書き保存の対象を外す (自分の URL 反映で空行を詰めただけの時は外さない)
     src.value = cleaned;
     schedule();
     toast("URL から読み込みました");
@@ -1474,7 +1549,7 @@ mdEl.addEventListener("keydown", e => {
     const map = { b: "bold", i: "italic", k: "link", e: "code" };
     if(map[k]){ e.preventDefault(); Promise.resolve(PACTS[map[k]]()).then(syncFromPreview); return; }
     if(/^[1-6]$/.test(e.key)){ e.preventDefault(); cmd("formatBlock", "h" + e.key); return syncFromPreview(); }
-    if(k === "s" && !embedded){ e.preventDefault(); return download(); }
+    if(k === "s" && !embedded){ e.preventDefault(); return save(); }   // 🤖 2026-12-18: download → save (開いたファイルへ上書き)
   }
   if(e.key === "Tab"){
     if(blockAtCaret() === "li"){
@@ -1681,7 +1756,7 @@ addEventListener("message", e => {
     embFromChild(box, d.src);
   }else if(d.type === "commit" && typeof d.src === "string"){
     embFromChild(box, d.src);
-    if(!embedded) download();
+    if(!embedded) save();   // 🤖 2026-12-18: ユーザー選択「埋め込みの表・図エディタ内での Ctrl+S も上書き保存にする」(開いたファイルが無ければ save() 内で従来どおりダウンロード)
   }else if(d.type === "wantEdit"){
     embForce(box, true);
   }

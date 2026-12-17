@@ -2,7 +2,7 @@
 name: mdedit
 description: Markdown エディタ mdedit.html (seqedit (シーケンス図)・table (表) をプレビュー内に組み込んだ再構成案 a。2026-12-18 にユーザーが mdedit_a.html から改名、改名前の mdedit.html は mdedit.261218.html。案 b/c は同日削除) の構成・連携プロトコル・検証手順のリファレンス。mdedit の改修時に参照。 # 🤖 2026-12-18 更新
 generated: AI
-update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html) # 🤖 2026-12-18
+update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html、上書き保存) # 🤖 2026-12-18
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。mdedit.html / mdedit_a.html / mdedit_c.html / build-b.mjs の実装と Playwright + Chrome の操作結果に基づく -->
@@ -41,6 +41,18 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 - 🤖 狭い画面の不具合と修正: プレビューが上になったことで、`.out` の下余白 45vh (padding のため縮まない) と `position:relative` によりセパレータに重なり、ドラッグできなかった (elementFromPoint が `#md`)。下余白を `.out::after` へ移した。ソース欄は低い時に textarea (下余白 40vh) がはみ出さないよう `overflow:hidden`
 - 🤖 単一ペインの行指定: 非表示のペインはグリッドから外れ、残る要素が 1 行目に入る。狭い画面のソースのみ表示は `grid-template-rows:1fr`、閉じた状態は `1fr 7px`
 - 🤖 検証 (2026-12-18、Playwright channel chrome・ヘッドレス Chrome 159): 配置、ドラッグで幅、キー、ボタンで閉じる、ダブルクリックで開閉 (幅は保持)、閉じた状態からドラッグで開く、再読込で保持、表示メニュー、埋め込み描画、狭い画面の配置・ドラッグ・開閉・ソースのみの計 13 項目 OK。つまみはライト / ダーク / 狭い画面で表示とホバー色を確認。JS エラーなし
+
+## 上書き保存 (2026-12-18、mdedit.html) <!-- 🤖 AI 追記: ユーザー指示「Ctrl-S で開いたファイルに上書き保存する」の実装と Playwright (channel: 'chrome') の操作結果 -->
+
+- 🤖 「開く」は `showOpenFilePicker` (無いブラウザは従来の file input)。ドロップは `DataTransferItem.getAsFileSystemHandle()` を drop の処理中に同期で呼ぶ (await の後では取れない。2026-12-18 ユーザー指示「Dropしたファイルも上書き保存したい」)。得たハンドルが上書き保存の対象 (`file` = {h, bom, crlf, mtime, size})。ハンドルが取れないドロップ・file input で開いた時は対象から外す (前に開いたファイルへ別の本文を書かないため)
+- 🤖 `save()` を呼ぶのはソース欄とプレビュー直接編集の Ctrl+S、埋め込みエディタの `commit` (子の Ctrl+S。2026-12-18 ユーザー選択「埋め込みの表・図エディタ内での Ctrl+S も上書き保存にする」)。保存ボタンと、その他にフォーカスがある時の Ctrl+S は従来どおり (2026-12-18 に一度広げたが依頼外として Stop hook で NG となり戻した)。対象が無ければ `download()`
+- 🤖 `save()` の手順: 直接編集の書き戻し待ち (`pRaf`) を反映 → `requestPermission({mode:"readwrite"})` → `getFile()` の lastModified / size が読込・前回保存時と違えば confirm → `createWritable()` で書く。BOM と CRLF は開いた時の形式に戻して書く。書けない時は `download()` で残す
+- 🤖 対象は IndexedDB (DB `mdedit` / store `kv` / key `file`) に保存。起動時、本文 (URL または下書き) が前回の下書きと同じなら復元し、違えば消す。hashchange で別の本文 (`p.text !== src.value`) に替わったら外す
+- 🤖 file:// (2026-12-18、ヘッドレス Chrome 159): `isSecureContext` = true、`showOpenFilePicker` あり、IndexedDB 可、OPFS (`navigator.storage.getDirectory()`) は SecurityError。テストは 127.0.0.1 の一時サーバーで開き、OPFS のファイルハンドルを `showOpenFilePicker` の代わりに渡す (12 項目 OK)。file:// は偽ハンドルで書き込み内容 (BOM・CRLF) を確認
+- 🤖 子の Ctrl+S で届く `commit` の処理中も、親の `navigator.userActivation.isActive` は true (2026-12-18 確認)。そのため親で `requestPermission` を呼べる
+- 🤖 実ファイル (2026-12-18、file://): CDP `Input.dispatchDragEvent` の `data.files` に実パスを渡してドロップするとハンドルが取れる (read = granted、readwrite = prompt)。ヘッドレスでは書き込み許可を出せず、`requestPermission` が granted にならないため `download()` に落ちる。実ファイルへの書き込みは自動テストでは確かめられない
+- 🤖 ファイルの絶対パスは取得できない: `FileSystemHandle` のプロパティは kind と name だけ (MDN https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle)。`--app` のウィンドウでは `(display-mode: standalone)` が真、通常のタブでは偽 (2026-12-18、`--headless=new` の Chrome 159 で確認)
+- 🤖 既存の動作 (変更前の版でも同じ、2026-12-18 確認): `syncUrl` の `location.replace("#md=…")` が hashchange を起こし、ハンドラが本文の 3 行以上続く改行を 2 行に詰めて「URL から読み込みました」と通知する。読み込みの約 1.5 秒後に本文が変わり、その内容が上書き保存される (未修正)
 
 ## 案 b: 1 ファイル統合 (`mdedit_b.html`, `build-b.mjs`) — 2026-12-18 削除、経緯として残す <!-- 🤖 2026-12-18 -->
 
