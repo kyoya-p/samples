@@ -1,0 +1,1930 @@
+<!-- 🤖 AI 生成 (2026-12-17): Mermaid stateDiagram-v2 の状態遷移図エディタ。ユーザー指示「statediagram-v2 を実装して」。seqedit/seqedit.html・table/table.html と同じ形 (単一 HTML・外部ライブラリなし・?e で編集モード・mdedit 埋め込み ?mdedit / ?mdedit&inline) で新規作成 -->
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>状態遷移図エディタ (stateDiagram-v2)</title>
+<style>
+:root{
+  --bg:#ffffff;--panel:#ffffff;--ink:#1c2430;--muted:#5f6876;--line:#dde2e7;--line-2:#7c8591;
+  --accent:#0f766e;--accent-ink:#ffffff;--accent-soft:rgba(15,118,110,.12);
+  --tab:#eef4f3;--hover:#e9f3f1;--note:#fff6cf;--note-line:#bf9a34;
+  --err:#c2321f;--err-soft:rgba(194,50,31,.10);--warn:#b45309;--warn-soft:rgba(217,119,6,.12);
+  --st-fill:#dff1ee;--st-line:#5d6b78;--comp-fill:#f7fbfa;--comp-head:#e4f1ee;--dark:#1c2430;--edge:#3d4754;
+  --shadow:0 10px 30px rgba(28,36,48,.20);
+  --mono:"Cascadia Mono",Consolas,"BIZ UDGothic","MS Gothic",ui-monospace,monospace;
+  --ui:"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;
+    --accent:#2dd4bf;--accent-ink:#06211e;--accent-soft:rgba(45,212,191,.16);
+    --tab:#232a34;--hover:#222934;--note:#3b3622;--note-line:#a38d3c;
+    --err:#ff7b6b;--err-soft:rgba(255,123,107,.14);--warn:#f0a44b;--warn-soft:rgba(240,164,75,.14);
+    --st-fill:#1e3837;--st-line:#8e98a6;--comp-fill:#151c24;--comp-head:#1d2a31;--dark:#e6e9ee;--edge:#b4bdca;
+    --shadow:0 10px 30px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;
+  --accent:#2dd4bf;--accent-ink:#06211e;--accent-soft:rgba(45,212,191,.16);
+  --tab:#232a34;--hover:#222934;--note:#3b3622;--note-line:#a38d3c;
+  --err:#ff7b6b;--err-soft:rgba(255,123,107,.14);--warn:#f0a44b;--warn-soft:rgba(240,164,75,.14);
+  --st-fill:#1e3837;--st-line:#8e98a6;--comp-fill:#151c24;--comp-head:#1d2a31;--dark:#e6e9ee;--edge:#b4bdca;
+  --shadow:0 10px 30px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+/* 画面構成: 上=操作バー / 中央=図 (左) + ソース (右) / 下=ステータスバー */
+body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:13px/1.45 var(--ui);overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+button:hover:not(:disabled),select:hover:not(:disabled){background:var(--hover)}
+button:disabled,select:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+header.bar{display:flex;align-items:center;gap:8px;min-height:44px;padding:7px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header.bar svg{display:block}
+.brand{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--accent);white-space:nowrap}
+#fn{max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#fn:empty{display:none}
+#sBlk{max-width:280px}
+.grp{display:inline-flex;align-items:center;gap:6px}
+.dirl{display:inline-flex;align-items:center;gap:4px;color:var(--muted);cursor:pointer}
+#bAdd{border-color:var(--accent);color:var(--accent);font-weight:600}
+#bView,#bEdit{width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.sp{flex:1}
+main{display:flex;min-width:0;min-height:0;background:var(--panel)}
+#stage{position:relative;flex:1 1 0;min-width:0;overflow:auto;padding:16px 16px 72px;background:var(--panel);outline:0}
+#view{min-width:max-content;user-select:none;-webkit-user-select:none;touch-action:none}
+#view svg{display:block;margin:0 auto}
+#view p.empty{margin:48px 16px;text-align:center;color:var(--muted)}
+#split{position:relative;flex:0 0 9px;cursor:col-resize;background:var(--tab);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+#split::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:34px;margin:-17px 0 0 -1.5px;border-radius:2px;background:var(--line-2);opacity:.55}
+#split:hover,#split.on{background:var(--accent-soft)}
+#split:hover::after,#split.on::after{background:var(--accent);opacity:1}
+.src{position:relative;flex:0 0 auto;width:36%;min-width:160px;overflow:hidden;background:var(--panel)}
+#src{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;border:0;outline:0;resize:none;background:transparent;color:var(--ink);
+  font:13px/20px var(--mono);font-variant-ligatures:none;padding:8px 8px 8px 52px;white-space:pre;tab-size:4;overflow:auto}
+#ln{position:absolute;left:0;top:0;bottom:0;width:44px;overflow:hidden;pointer-events:none;z-index:2;background:var(--tab);border-right:1px solid var(--line)}
+#lnI{padding-top:8px}
+#lnI div{height:20px;padding-right:6px;text-align:right;font:11px/20px var(--mono);color:var(--muted)}
+#lnI div.w{background:var(--warn);color:#fff}
+#lnI div.e{background:var(--err);color:#fff}
+#lnI div.s{background:var(--accent);color:var(--accent-ink)}
+#hl{position:absolute;left:0;right:0;z-index:0;display:none;pointer-events:none;background:var(--accent-soft)}
+#errs{position:absolute;left:0;right:0;top:0;height:0;z-index:0;overflow:visible;pointer-events:none}
+.errl{position:absolute;left:0;right:0;height:20px;background:var(--err-soft);border-bottom:1px dashed var(--err)}
+.errl.w{background:var(--warn-soft);border-bottom-color:var(--warn)}
+.errl span{position:absolute;right:10px;top:0;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:19px;color:var(--err)}
+.errl.w span{color:var(--warn)}
+.dock{position:fixed;left:18px;bottom:38px;z-index:8;display:inline-flex;align-items:center;gap:2px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow)}
+.dock button{border:0;border-radius:999px;background:transparent;min-width:28px;padding:0 8px}
+#bZv{min-width:58px;font-variant-numeric:tabular-nums;font-weight:600}
+footer{display:flex;align-items:center;gap:14px;min-height:26px;padding:0 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden}
+#st{max-width:0;overflow:hidden;opacity:0;text-overflow:ellipsis;font-weight:600;color:var(--ink);transition:opacity .18s}
+#st.on{max-width:70vw;opacity:1;padding:2px 10px;border-radius:999px;background:var(--accent-soft)}
+#info.err{color:var(--err)}
+.hint{overflow:hidden;text-overflow:ellipsis}
+#menu{position:fixed;z-index:60;min-width:210px;max-width:340px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);font-size:12.5px}
+#menu .h{padding:4px 10px 3px;color:var(--muted);font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu button{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;text-align:left;white-space:nowrap}
+#menu button:hover:not(:disabled){background:var(--hover)}
+#menu button.danger{color:var(--err)}
+#menu button .k{margin-left:auto;padding-left:16px;color:var(--muted);font-size:11px}
+#menu hr{margin:4px 2px;border:0;border-top:1px solid var(--line)}
+#menu .row{display:flex;gap:4px;padding:2px 4px 4px}
+#menu .row button{flex:1;justify-content:center;width:auto;height:26px;padding:0 6px;border:1px solid var(--line)}
+#menu .row button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#ied,#ied2{position:absolute;z-index:30;margin:0;padding:3px 6px;border:2px solid var(--accent);border-radius:6px;background:var(--panel);color:var(--ink);font:13px/1.4 var(--ui);box-shadow:var(--shadow);outline:0;text-align:center}
+#ied2{resize:none;white-space:pre;overflow:auto;text-align:left;font-size:12px}
+/* 表示モード (?e なし) */
+body.view-only{grid-template-rows:minmax(0,1fr)}
+body.view-only .edit-only,body.view-only footer{display:none!important}
+body:not(.view-only) .view-only-only{display:none!important}
+body.view-only header.bar{position:fixed;top:6px;right:16px;z-index:9;min-height:0;padding:0;border:0;background:transparent}
+body.view-only header.bar .brand,body.view-only #fn{display:none}
+body.view-only .dock{bottom:16px}
+/* 図: 選択・ドラッグ・カーソル (書き出す SVG には含めない) */
+.sd .sel .box,.sd .sel .ch,.sd .sel .cb{stroke:var(--accent)!important;stroke-width:2.6!important}
+.sd .sel .ps,.sd .sel .pei,.sd .sel .fj{fill:var(--accent)!important}
+.sd .sel .pe{stroke:var(--accent)!important}
+.sd .sel .ln{stroke:var(--accent);stroke-width:2.4}
+.sd .sel .lbg{stroke:var(--accent);stroke-width:1}
+.sd .sel .nt{stroke:var(--accent);stroke-width:2}
+.sd .drop .box,.sd .drop .ch,.sd .drop .cb{stroke:var(--accent)!important;stroke-width:3!important;stroke-dasharray:5 3}
+.sd .drop .ps,.sd .drop .pei,.sd .drop .fj{fill:var(--accent)!important}
+.sd .drop .pe{stroke:var(--accent)!important}
+body:not(.view-only) .sd .el{cursor:pointer}
+body:not(.view-only) .sd .el:hover .box,body:not(.view-only) .sd .el:hover .ch,body:not(.view-only) .sd .el:hover>.cb,body:not(.view-only) .sd .el:hover .nt{stroke:var(--accent)}
+body:not(.view-only) .sd .el.ed:hover .ln{stroke:var(--accent)}
+.sd .conn{opacity:0;cursor:crosshair;transition:opacity .12s}
+.sd .el:hover>.conn,.sd .sel>.conn{opacity:1}
+.sd .conn circle{fill:var(--accent)}
+.sd .conn path{stroke:var(--accent-ink);stroke-width:1.6}
+.sd .eh{cursor:move}
+.sd .eh circle{fill:var(--panel);stroke:var(--accent);stroke-width:2}
+.sd .rb{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:5 4;pointer-events:none}
+#stage.connecting,#stage.connecting *{cursor:crosshair!important}
+body.view-only .sd,body.view-only .sd *{cursor:default}
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="brand" title="Mermaid stateDiagram-v2 の状態遷移図エディタ"><svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><rect x="1" y="1" width="8" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="10" width="8" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4.5H15V9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.6 8.2L15 10.6L17.4 8.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>状態遷移図</span>
+  <span id="fn"></span>
+  <select id="sBlk" hidden title="編集する図 (Markdown 内の mermaid ブロック)"></select>
+  <span class="grp edit-only">
+    <button id="bAdd" type="button" title="状態を追加 (図の空き領域のダブルクリックでも追加)">＋ 状態</button>
+    <label class="dirl" title="図の向き (direction)">向き <select id="sDir"><option value="TB">TB ↓</option><option value="LR">LR →</option><option value="BT">BT ↑</option><option value="RL">RL ←</option></select></label>
+  </span>
+  <span class="sp"></span>
+  <span class="grp edit-only fileops">
+    <button id="bSample" type="button" title="デモ図を読み込む (Ctrl+Z で戻せる)">Demo</button>
+    <button id="bOpen" type="button" title="ファイルを開く (.mmd / .md)。ウィンドウへのドロップでも開ける">開く</button>
+    <button id="bSave" type="button" title="保存メニュー (Ctrl+S: ソースを保存)">保存 ▾</button>
+  </span>
+  <button id="bView" class="edit-only fileops" type="button" title="表示モードへ (図のみ表示)"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+  <button id="bEdit" class="view-only-only fileops" type="button" title="編集モードへ (?e)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8"/></svg></button>
+</header>
+<main>
+  <section id="stage" tabindex="0" aria-label="状態遷移図">
+    <div id="view"></div>
+    <input id="ied" hidden autocomplete="off" spellcheck="false" aria-label="名前・ラベルの編集">
+    <textarea id="ied2" hidden spellcheck="false" aria-label="ノートの編集 (Ctrl+Enter で確定)"></textarea>
+  </section>
+  <div id="split" class="edit-only" title="ドラッグでソース欄の幅を変更"></div>
+  <section class="src edit-only">
+    <div id="ln"><div id="lnI"></div></div>
+    <div id="hl"></div>
+    <div id="errs"></div>
+    <textarea id="src" spellcheck="false" wrap="off" aria-label="Mermaid ソース"></textarea>
+  </section>
+</main>
+<div class="dock">
+  <button id="bZm" type="button" title="縮小">−</button>
+  <button id="bZv" type="button" title="クリック: 100% ⇄ 全体表示 (Ctrl+ホイールで拡大縮小)">100%</button>
+  <button id="bZp" type="button" title="拡大">＋</button>
+</div>
+<footer><span id="st" role="status" aria-live="polite"></span><span id="info"></span><span class="sp"></span><span class="hint">ダブルクリック: 状態を追加・名前を編集 · 状態からドラッグ: 遷移を作成 · 右クリック: メニュー · Delete: 削除 · Ctrl+Z: 元に戻す</span></footer>
+<div id="menu" hidden role="menu"></div>
+<input type="file" id="fileIn" accept=".mmd,.mermaid,.md,.markdown,.txt" hidden>
+<script>
+'use strict';
+/* ================= 定数 ================= */
+const SAMPLE = `---
+title: 注文処理の状態遷移
+---
+stateDiagram-v2
+    direction TB
+    classDef alert fill:#fde2e1,stroke:#c2321f,color:#8a1c10
+    classDef done fill:#e3f4ea,stroke:#2f8f5b
+
+    state "受付" as Received
+    state "審査中" as Review
+    state "出荷準備" as Prepare
+    state "配送中" as Shipping
+    state "完了" as Done
+    state "取消" as Canceled
+
+    [*] --> Received
+    Received --> Review : 注文確定
+    state Review {
+        [*] --> Stock
+        Stock --> Credit : 在庫あり
+        Credit --> [*]
+        Stock : 在庫確認
+        Credit : 与信確認
+    }
+    state Judge <<choice>>
+    Review --> Judge
+    Judge --> Prepare : 承認
+    Judge --> Canceled : 否認
+    state Fork1 <<fork>>
+    state Join1 <<join>>
+    Prepare --> Fork1
+    Fork1 --> Pack
+    Fork1 --> Invoice
+    Pack --> Join1
+    Invoice --> Join1
+    Join1 --> Shipping
+    Pack : 梱包
+    Invoice : 請求書発行
+    state Shipping {
+        [*] --> Transit
+        Transit --> Delivered : 拠点到着
+        Transit : 輸送中
+        Delivered : 配達済
+        --
+        [*] --> Tracking
+        Tracking --> Tracking : 位置通知
+        Tracking : 追跡
+    }
+    Shipping --> Done : 受領
+    Done --> [*]
+    Canceled --> [*]
+    class Canceled alert
+    class Done done
+    note right of Judge : 与信 NG は否認
+    note left of Canceled
+        在庫引当を解除し
+        顧客へ通知する
+    end note
+`;
+/* 図の配色・字体 (SVG 書き出し時は var() を実際の値に置き換えて埋め込む) */
+const SVG_CSS = `
+.sd text{font-family:var(--ui);fill:var(--ink)}
+.sd .ttl{font-size:16px;font-weight:700}
+.sd .box{fill:var(--st-fill);stroke:var(--st-line);stroke-width:1.3}
+.sd .dv{stroke:var(--st-line);stroke-width:1}
+.sd .nm{font-size:13px}
+.sd .ds{font-size:12px}
+.sd .ps{fill:var(--dark)}
+.sd .pe{fill:none;stroke:var(--dark);stroke-width:1.6}
+.sd .pei{fill:var(--dark)}
+.sd .ch{fill:var(--st-fill);stroke:var(--st-line);stroke-width:1.3}
+.sd .fj{fill:var(--dark)}
+.sd .cb{fill:var(--comp-fill);stroke:var(--st-line);stroke-width:1.3}
+.sd .chd{fill:var(--comp-head)}
+.sd .ct{font-size:13px;font-weight:600}
+.sd .sep{stroke:var(--st-line);stroke-width:1;stroke-dasharray:6 4}
+.sd .ln{fill:none;stroke:var(--edge);stroke-width:1.4}
+.sd .xe .ln{stroke-dasharray:5 4}
+.sd .ah{fill:var(--edge)}
+.sd .ah2{fill:var(--accent)}
+.sd .hit{fill:none;stroke:transparent;stroke-width:14}
+.sd .lbg{fill:var(--panel);fill-opacity:.94}
+.sd .lb{font-size:12px}
+.sd .nt{fill:var(--note);stroke:var(--note-line);stroke-width:1.1}
+.sd .ntf{fill:none;stroke:var(--note-line);stroke-width:1.1}
+.sd .ntl{stroke:var(--note-line);stroke-width:1;stroke-dasharray:3 3}
+.sd .ntx{font-size:12px}
+`;
+document.head.insertAdjacentHTML('beforeend', '<style id="svgCss">' + SVG_CSS + '</style>');
+
+/* ================= 基本 ================= */
+const $ = s => document.querySelector(s);
+const QS = new URLSearchParams(window.MDEDIT_QS || location.search);   // MDEDIT_QS / MDEDIT_HASH: mdedit_b が srcdoc で開く時の代わり
+const VIEW_MODE = !QS.has('e');
+const IN_MDEDIT = (() => { try { return window.parent !== window && QS.has('mdedit'); } catch (e) { return false; } })();
+const ta = $('#src'), stage = $('#stage'), view = $('#view'), ied = $('#ied'), ied2 = $('#ied2'), menu = $('#menu');
+const lnI = $('#lnI'), errsEl = $('#errs'), hl = $('#hl'), srcBox = $('.src');
+const LS = {
+  get(k) { try { return localStorage.getItem('statediagram.' + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('statediagram.' + k, v); } catch (e) {} }
+};
+document.body.classList.toggle('view-only', VIEW_MODE);
+ta.readOnly = VIEW_MODE;
+const r1 = v => Math.round(v * 10) / 10;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const leadOf = s => s.length - s.trimStart().length;
+const ind = n => ' '.repeat(Math.max(0, n));
+const splitLab = s => String(s).split(/<br\s*\/?>|\\n/i);
+const qk = k => view.querySelector(`[data-key="${CSS.escape(k)}"]`);
+let stT = 0;
+function toast(msg) { const s = $('#st'); s.textContent = msg; s.classList.add('on'); clearTimeout(stT); stT = setTimeout(() => s.classList.remove('on'), 2600); }
+
+/* 文字幅 (SVG と同じ字体で測る) */
+const cvs = document.createElement('canvas').getContext('2d');
+let UIF = '';
+const twc = new Map();
+function tw(s, size = 13, wt = 400) {
+  if (!UIF) UIF = getComputedStyle(document.documentElement).getPropertyValue('--ui').trim() || 'sans-serif';
+  const k = size + '|' + wt + '|' + s;
+  let v = twc.get(k);
+  if (v === undefined) { cvs.font = `${wt} ${size}px ${UIF}`; v = cvs.measureText(s).width; twc.set(k, v); }
+  return v;
+}
+
+/* ================= 解析 (Mermaid stateDiagram-v2) =================
+   行単位で読む。状態 ID の出現位置 (refs) を列単位で記録し、ID 変更・削除・書き換えに使う。
+   状態は最初に現れた領域 (複合状態・並行領域) に属する。[*] は領域ごとに開始・終了の 2 つ */
+const ID_OK = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const KW = new Set(['state', 'note', 'end', 'class', 'classDef', 'style', 'direction', 'as', 'click', 'accTitle', 'accDescr', 'left', 'right', 'of', 'stateDiagram', 'stateDiagram-v2']);
+const IDC = '[^\\s:\\-\\[\\]"{}<>][^\\s:\\[\\]"{}<>]*?';
+const RX = {
+  header: /^stateDiagram(?:-v2)?\s*$/,
+  dir: /^direction\s+(TB|TD|BT|LR|RL)\s*$/,
+  classDef: /^classDef\s+(\S+)\s+(.+?)\s*;?\s*$/,
+  klass: /^class\s+(.+?)\s+([^\s,;]+)\s*;?\s*$/d,
+  style: /^style\s+(\S+)\s+(.+?)\s*;?\s*$/d,
+  note1: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*:\s?(.*)$/d,
+  noteB: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*$/d,
+  noteEnd: /^end\s+note\s*$/,
+  alias: /^state\s+"([^"]*)"\s+as\s+([^\s{<":]+)\s*(<<\s*(choice|fork|join)\s*>>)?\s*(\{)?\s*$/d,
+  decl: /^state\s+([^\s{<":]+)\s*(<<\s*(choice|fork|join)\s*>>)?\s*(\{)?\s*$/d,
+  trans: new RegExp('^(\\[\\*\\]|' + IDC + ')(?::::([\\w-]+))?\\s*-->\\s*(\\[\\*\\]|' + IDC + ')(?::::([\\w-]+))?(?:\\s*:\\s?(.*?))?\\s*$', 'd'),
+  desc: new RegExp('^(' + IDC + ')(?::::([\\w-]+))?\\s*:\\s?(.*?)\\s*$', 'd'),
+  bare: new RegExp('^(' + IDC + ')(?::::([\\w-]+))?\\s*$', 'd')
+};
+function newScope(M, id, line0, parent) {
+  const S = { key: id == null ? '#root' : id, id, parent, line0, line1: -1, dir: null, dirLine: -1, regions: [] };
+  M.scopes.push(S); newRegion(M, S, -1); return S;
+}
+function newRegion(M, S, sepLine) {
+  const R = { key: S.key + '#' + S.regions.length, scope: S, idx: S.regions.length, sepLine, nodes: [], first: -1, last: -1, indent: -1, lastEdge: -1 };
+  S.regions.push(R); M.regions.push(R); return R;
+}
+const inComp = s => !!s.comp || s.R.scope.id != null;   // 複合状態、または複合状態の内部
+function parse(lines, b0, b1) {
+  const M = { lines, b0, b1, dir: 'TB', dirLine: -1, title: '', header: -1, states: new Map(), edges: [], notes: [], classDefs: new Map(), classStmts: [],
+    refs: [], errors: [], warns: [], byLine: new Map(), scopes: [], regions: [], unit: 4, accTitle: '', accDescr: '' };
+  const root = M.root = newScope(M, null, b0 - 1, null);
+  const err = (line, msg) => M.errors.push({ line, msg });
+  let i = b0;
+  while (i < b1 && !lines[i].trim()) i++;
+  if (i < b1 && lines[i].trim() === '---') {   // フロントマター (title のみ使う)
+    let j = i + 1;
+    for (; j < b1 && lines[j].trim() !== '---'; j++) { const m = /^\s*title\s*:\s*(.*?)\s*$/.exec(lines[j]); if (m) M.title = m[1].replace(/^(["'])(.*)\1$/, '$2'); }
+    if (j < b1) i = j + 1; else { err(i, 'フロントマターを閉じる --- がない'); i = b1; }
+  }
+  while (i < b1 && (!lines[i].trim() || lines[i].trim().startsWith('%%'))) i++;
+  if (i < b1 && RX.header.test(lines[i].trim())) { M.header = i; M.byLine.set(i, { k: 'header' }); i++; }
+  else if (i < b1) err(i, '先頭に stateDiagram (または stateDiagram-v2) が必要');
+  const stack = [{ S: root, R: root.regions[0] }];
+  const touch = (R, ln, lead) => { if (R.first < 0) { R.first = ln; R.indent = lead; } R.last = ln; };
+  const getS = (id, R, ln, c0, c1, how) => {
+    let s = M.states.get(id);
+    if (!s) { s = { id, kind: 'state', labels: [], classes: [], style: [], R, comp: null, first: ln, declLine: -1, kindSpan: null }; M.states.set(id, s); R.nodes.push(id); }
+    M.refs.push({ id, line: ln, c0, c1, how });
+    return s;
+  };
+  const pseudo = (R, kind) => {
+    const id = '[*]' + kind + '@' + R.key;
+    let s = M.states.get(id);
+    if (!s) { s = { id, kind, labels: [], classes: [], style: [], R, comp: null, first: -1, declLine: -1, kindSpan: null, pseudo: true }; M.states.set(id, s); R.nodes.push(id); }
+    return s;
+  };
+  const addCls = (s, c, ln) => { if (!c || s.pseudo) return; if (!s.classes.includes(c)) s.classes.push(c); (s.clsLines || (s.clsLines = [])).push(ln); };
+  let note = null, acc = false;
+  if (M.header < 0) i = b1;   // ヘッダが無ければ中身は読まない
+  for (; i < b1; i++) {
+    const raw = lines[i], t = raw.trim(), lead = leadOf(raw);
+    const top = stack[stack.length - 1];
+    if (note) {
+      M.byLine.set(i, { k: 'note', key: 'n:' + note.idx });
+      if (RX.noteEnd.test(t)) { note.line1 = i; touch(note.R, i, note.lead); note = null; }
+      else note.text.push(t);
+      continue;
+    }
+    if (acc) { if (/\}\s*$/.test(t)) acc = false; continue; }
+    if (!t || t.startsWith('%%')) continue;
+    const R = top.R, S = top.S;
+    let m;
+    if (t === '}') {
+      if (stack.length > 1) { stack.pop(); S.line1 = i; touch(stack[stack.length - 1].R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + S.id }); }
+      else err(i, '対応する { がない');
+      continue;
+    }
+    if (t === '--') { top.R = newRegion(M, S, i); M.byLine.set(i, { k: 'sep', key: S.id != null ? 's:' + S.id : null }); continue; }
+    if ((m = RX.dir.exec(t))) {
+      const d = m[1] === 'TD' ? 'TB' : m[1];
+      if (S === root) { M.dir = d; M.dirLine = i; } else { S.dir = d; S.dirLine = i; }
+      M.byLine.set(i, { k: 'dir', key: S.id != null ? 's:' + S.id : null }); touch(R, i, lead);
+      continue;
+    }
+    if (/^accTitle\s*:/.test(t)) { M.accTitle = t.replace(/^accTitle\s*:\s*/, ''); continue; }
+    if (/^accDescr\s*:/.test(t)) { M.accDescr = t.replace(/^accDescr\s*:\s*/, ''); continue; }
+    if (/^accDescr\s*\{/.test(t)) { acc = !/\}\s*$/.test(t); continue; }
+    if ((m = RX.classDef.exec(t))) { for (const nm of m[1].split(',')) if (nm) M.classDefs.set(nm, m[2]); M.byLine.set(i, { k: 'classDef' }); touch(R, i, lead); continue; }
+    if (/^class\s/.test(t)) {
+      if ((m = RX.klass.exec(t))) {
+        const off = lead + m.indices[1][0], st = { line: i, lead, cls: m[2], ids: [] };
+        for (const mm of m[1].matchAll(/[^\s,]+/g)) { const s = getS(mm[0], R, i, off + mm.index, off + mm.index + mm[0].length, 'class'); addCls(s, m[2], i); st.ids.push(mm[0]); }
+        M.classStmts.push(st); M.byLine.set(i, { k: 'class', key: st.ids.length === 1 ? 's:' + st.ids[0] : null }); touch(R, i, lead);
+      } else err(i, 'class 文の形式: class 状態ID[,状態ID] クラス名');
+      continue;
+    }
+    if (/^style\s/.test(t)) {
+      if ((m = RX.style.exec(t))) {
+        const off = lead + m.indices[1][0];
+        for (const mm of m[1].matchAll(/[^,]+/g)) { const s = getS(mm[0], R, i, off + mm.index, off + mm.index + mm[0].length, 'style'); s.style.push(m[2]); }
+        M.byLine.set(i, { k: 'style' }); touch(R, i, lead);
+        M.warns.push({ line: i, msg: 'style 文は Mermaid の stateDiagram 文書に記載なし' });
+      } else err(i, 'style 文の形式: style 状態ID 属性:値,...');
+      continue;
+    }
+    if (/^note\s/.test(t)) {
+      let single = true;
+      if (!(m = RX.note1.exec(t))) { m = RX.noteB.exec(t); single = false; }
+      if (m) {
+        const s = getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'note');
+        const n = { idx: M.notes.length, target: s.id, tok: m[2], side: m[1], text: single ? [m[3]] : [], line0: i, line1: single ? i : -1, R, lead,
+          sideSpan: [lead + m.indices[1][0], lead + m.indices[1][1]] };
+        M.notes.push(n); M.byLine.set(i, { k: 'note', key: 'n:' + n.idx });
+        if (single) touch(R, i, lead); else { note = n; if (R.first < 0) { R.first = i; R.indent = lead; } }
+      } else err(i, 'note の形式: note left of 状態 : 文 / note right of 状態 ～ end note');
+      continue;
+    }
+    if (/^state\s/.test(t)) {
+      let s = null, gk = 0;
+      if ((m = RX.alias.exec(t))) {
+        s = getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'alias');
+        s.labels.push({ text: m[1], line: i, c0: lead + m.indices[1][0], c1: lead + m.indices[1][1], t: 'alias' });
+        gk = 3;
+      } else if ((m = RX.decl.exec(t))) { s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'decl'); gk = 2; }
+      if (!s) { err(i, 'state 文の形式: state ID / state "名前" as ID / state ID <<choice>> / state ID {'); continue; }
+      touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
+      if (s.declLine < 0) s.declLine = i;
+      if (m[gk]) { s.kind = m[gk + 1]; s.kindSpan = { line: i, c0: lead + m.indices[gk][0], c1: lead + m.indices[gk][1] }; }
+      if (m[gk + 2]) {
+        if (s.comp) err(i, `複合状態 ${s.id} を重ねて定義している`);
+        else if (s.kind !== 'state') err(i, `${s.kind} は複合状態にできない`);
+        else { s.comp = newScope(M, s.id, i, S); stack.push({ S: s.comp, R: s.comp.regions[0] }); }
+      }
+      continue;
+    }
+    if ((m = RX.trans.exec(t))) {
+      const I = m.indices;
+      const sa = m[1] === '[*]' ? pseudo(R, 'start') : getS(m[1], R, i, lead + I[1][0], lead + I[1][1], 'edge');
+      const sb = m[3] === '[*]' ? pseudo(R, 'end') : getS(m[3], R, i, lead + I[3][0], lead + I[3][1], 'edge');
+      addCls(sa, m[2], i); addCls(sb, m[4], i);
+      const e = { idx: M.edges.length, from: sa.id, to: sb.id, label: m[5] != null ? m[5] : '', line: i, R, lead,
+        fs: [lead + I[1][0], lead + I[1][1]], fsF: [lead + I[1][0], lead + (I[2] ? I[2][1] : I[1][1])],
+        ts: [lead + I[3][0], lead + I[3][1]], tsF: [lead + I[3][0], lead + (I[4] ? I[4][1] : I[3][1])],
+        ls: m[5] != null ? [lead + I[5][0], lead + I[5][1]] : null };
+      M.edges.push(e); R.lastEdge = i; touch(R, i, lead); M.byLine.set(i, { k: 'edge', key: 'e:' + e.idx });
+      continue;
+    }
+    if ((m = RX.desc.exec(t)) && !KW.has(m[1])) {
+      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'desc'); addCls(s, m[2], i);
+      if (m[3]) s.labels.push({ text: m[3], line: i, c0: lead + m.indices[3][0], c1: lead + m.indices[3][1], t: 'desc' });
+      touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
+      continue;
+    }
+    if ((m = RX.bare.exec(t)) && !KW.has(m[1])) {
+      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'bare'); addCls(s, m[2], i);
+      touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
+      continue;
+    }
+    err(i, '解釈できない行');
+  }
+  if (note) err(note.line0, 'end note がない');
+  while (stack.length > 1) { const { S } = stack.pop(); err(S.line0, `state ${S.id} { を閉じる } がない`); S.line1 = b1 - 1; }
+  for (const e of M.edges) {
+    const a = M.states.get(e.from), b = M.states.get(e.to);
+    e.cross = a.R !== b.R;
+    if (e.cross) M.warns.push({ line: e.line, msg: '領域 (複合状態・並行領域) をまたぐ遷移。Mermaid 文書: 異なる複合状態の内部状態間の遷移は定義できない' });
+  }
+  for (const s of M.states.values()) if (s.clsLines && inComp(s)) for (const ln of new Set(s.clsLines)) M.warns.push({ line: ln, msg: 'classDef は複合状態とその内部には適用されない (Mermaid 文書の制約)' });
+  let unit = 0;
+  outer: for (const S of M.scopes) {
+    if (S.id == null) continue;
+    const base = leadOf(lines[S.line0] || '');
+    for (const R of S.regions) if (R.indent > base) { unit = R.indent - base; break outer; }
+  }
+  M.unit = Math.min(unit || (root.regions[0].indent > 0 ? root.regions[0].indent : 4), 8);
+  M.edgesIn = new Map();
+  for (const e of M.edges) if (!e.cross) { const R = M.states.get(e.from).R; if (!M.edgesIn.has(R)) M.edgesIn.set(R, []); M.edgesIn.get(R).push(e); }
+  M.notesOf = new Map();
+  for (const n of M.notes) { if (!M.notesOf.has(n.target)) M.notesOf.set(n.target, []); M.notesOf.get(n.target).push(n); }
+  return M;
+}
+
+/* ================= 配置 (階層型レイアウト) =================
+   領域ごとに: 閉路除去 (DFS) → 最長路で段付け (辺の長さ 2、間の段にラベル用の仮頂点) → 重心法で交差削減 + 隣接交換
+   → 段内の位置を 加重平均 + 隣接間隔制約 (PAV) で反復調整。複合状態は内側を先に配置し、その外形を 1 頂点として扱う */
+let M = null;
+function stateBox(s, dir) {
+  const lr = dir === 'LR' || dir === 'RL';
+  if (s.kind === 'start') return { shape: 'start', w: 16, h: 16 };
+  if (s.kind === 'end') return { shape: 'end', w: 18, h: 18 };
+  if (s.kind === 'choice') return { shape: 'choice', w: 28, h: 28 };
+  if (s.kind === 'fork' || s.kind === 'join') return lr ? { shape: 'bar', w: 8, h: 64 } : { shape: 'bar', w: 64, h: 8 };
+  const labs = s.labels.length ? s.labels : [{ text: s.id }];
+  const title = splitLab(labs[0].text), body = [];
+  for (let k = 1; k < labs.length; k++) for (const t of splitLab(labs[k].text)) body.push({ t, k });
+  let w = 0;
+  for (const t of title) w = Math.max(w, tw(t, 13));
+  for (const b of body) w = Math.max(w, tw(b.t, 12));
+  w = Math.max(64, Math.ceil(w) + 30);
+  const h = body.length ? 24 + title.length * 17 + body.length * 16 : Math.max(36, title.length * 17 + 19);
+  return { shape: 'state', w, h, title, body };
+}
+function compBox(s, dir) {
+  const sub = layoutScope(s.comp, dir);
+  const labs = s.labels.length ? s.labels.map(x => x.text) : [s.id];
+  const title = splitLab(labs[0]);
+  let w0 = 0;
+  for (const t of title) w0 = Math.max(w0, tw(t, 13, 600));
+  const hdr = title.length * 17 + 12;
+  const w = Math.max(sub.w + 28, Math.ceil(w0) + 32, 96), h = hdr + 10 + sub.h + 14;
+  return { shape: 'comp', w, h, title, hdr, sub, ix: (w - sub.w) / 2, iy: hdr + 10 };
+}
+function noteBox(n) {
+  const lines = n.text.flatMap(t => splitLab(t));
+  if (!lines.length) lines.push('');
+  let w = 0;
+  for (const t of lines) w = Math.max(w, tw(t, 12));
+  return { w: Math.max(44, Math.ceil(w) + 20), h: lines.length * 16 + 14, lines };
+}
+function labelSize(text) {
+  const ls = text ? splitLab(text) : [];
+  if (!ls.length) return { w: 0, h: 0 };
+  return { w: Math.ceil(Math.max(...ls.map(t => tw(t, 12)))) + 10, h: ls.length * 15 + 6 };
+}
+function sugiyama(N, E) {
+  const n = N.length;
+  if (!n) return { pos: [], chains: [], labs: [], rev: [], Utot: 0, Vtot: 0 };
+  const out = N.map(() => []), inn = N.map(() => []);
+  E.forEach((e, k) => { out[e.u].push(k); inn[e.v].push(k); });
+  // 1. 閉路除去: 開始 → 入次数 0 → その他 の順に DFS し、後退辺を反転
+  const rev = E.map(() => false), st = new Uint8Array(n), visit = [], roots = [];
+  N.forEach((nd, i) => { if (nd.start) roots.push(i); });
+  N.forEach((nd, i) => { if (!nd.start && !inn[i].length) roots.push(i); });
+  N.forEach((nd, i) => roots.push(i));
+  for (const r of roots) {
+    if (st[r]) continue;
+    st[r] = 1; visit.push(r);
+    const stack = [[r, 0]];
+    while (stack.length) {
+      const top = stack[stack.length - 1], x = top[0];
+      if (top[1] < out[x].length) {
+        const k = out[x][top[1]++], y = E[k].v;
+        if (st[y] === 1) rev[k] = true;
+        else if (!st[y]) { st[y] = 1; visit.push(y); stack.push([y, 0]); }
+      } else { st[x] = 2; stack.pop(); }
+    }
+  }
+  const S = k => rev[k] ? E[k].v : E[k].u, T = k => rev[k] ? E[k].u : E[k].v;
+  // 2. 段付け: 最長路 (辺の長さ 2)。始点以外の湧き出し点は後続の直前へ寄せる
+  const oE = N.map(() => []), iE = N.map(() => []), deg = new Array(n).fill(0), rank = new Array(n).fill(0);
+  E.forEach((e, k) => { oE[S(k)].push(k); iE[T(k)].push(k); deg[T(k)]++; });
+  const q = visit.filter(x => !deg[x]);
+  for (let qi = 0; qi < q.length; qi++) {
+    const x = q[qi];
+    for (const k of oE[x]) { const y = T(k); rank[y] = Math.max(rank[y], rank[x] + 2); if (!--deg[y]) q.push(y); }
+  }
+  for (let qi = q.length - 1; qi >= 0; qi--) {
+    const x = q[qi];
+    if (!iE[x].length && !N[x].start && oE[x].length) rank[x] = Math.max(0, Math.min(...oE[x].map(k => rank[T(k)])) - 2);
+  }
+  const r0 = Math.min(...rank);
+  for (let i = 0; i < n; i++) rank[i] -= r0;
+  const maxR = Math.max(...rank);
+  // 3. 仮頂点 (長い辺の中継点。最初の中継点にラベルを置く)
+  // 各頂点の広がり: cl/cr = 段内方向の前/後、rl/rr = 段方向の前/後 (図形の中心から。ノート・自己遷移を含む)
+  const V = N.map((nd, i) => ({ real: i, cl: nd.cl, cr: nd.cr, rl: nd.rl, rr: nd.rr, r: rank[i], dummy: false }));
+  const chains = [], labV = [];
+  E.forEach((e, k) => {
+    const s = S(k), t = T(k), ch = [s];
+    for (let r = rank[s] + 1; r < rank[t]; r++) {
+      const lab = r === rank[s] + 1, c = lab ? e.lcs / 2 : 0, rr = lab ? e.lrs / 2 : 0;
+      V.push({ real: -1, cl: c, cr: c, rl: rr, rr, r, dummy: true, edge: k });
+      ch.push(V.length - 1);
+    }
+    ch.push(t); chains.push(ch); labV.push(ch.length > 2 ? ch[1] : -1);
+  });
+  let layers = Array.from({ length: maxR + 1 }, () => []);
+  const up = V.map(() => []), dn = V.map(() => []);
+  for (const ch of chains) for (let j = 0; j + 1 < ch.length; j++) {
+    const a = ch[j], b = ch[j + 1], w = V[a].dummy && V[b].dummy ? 8 : V[a].dummy || V[b].dummy ? 2 : 1;
+    dn[a].push([b, w]); up[b].push([a, w]);
+  }
+  const vis = new Array(n);
+  visit.forEach((x, j) => { vis[x] = j; });
+  const key = V.map(vx => vx.dummy ? vis[S(vx.edge)] + 0.5 + vx.edge * 1e-4 : vis[vx.real]);
+  V.forEach((vx, i) => layers[vx.r].push(i));
+  layers.forEach(L => L.sort((a, b) => key[a] - key[b]));
+  const pos = new Array(V.length);
+  const setPos = () => layers.forEach(L => L.forEach((v, j) => { pos[v] = j; }));
+  setPos();
+  // 4. 交差削減
+  const cross = () => {
+    let c = 0;
+    for (let r = 0; r < maxR; r++) {
+      const es = [];
+      for (const a of layers[r]) for (const [b] of dn[a]) es.push([pos[a], pos[b]]);
+      for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) if ((es[i][0] - es[j][0]) * (es[i][1] - es[j][1]) < 0) c++;
+    }
+    return c;
+  };
+  const pairX = (a, b) => { let c = 0; for (const nb of [up, dn]) for (const [x] of nb[a]) for (const [y] of nb[b]) if (pos[x] > pos[y]) c++; return c; };
+  const transpose = () => {
+    for (let p = 0; p < 6; p++) {
+      let imp = false;
+      for (const L of layers) for (let j = 0; j + 1 < L.length; j++) {
+        const a = L[j], b = L[j + 1];
+        if (pairX(a, b) > pairX(b, a)) { L[j] = b; L[j + 1] = a; pos[b] = j; pos[a] = j + 1; imp = true; }
+      }
+      if (!imp) break;
+    }
+  };
+  transpose();
+  let best = layers.map(L => L.slice()), bestC = cross();
+  for (let it = 0; it < 20 && bestC; it++) {
+    const down = it % 2 === 0;
+    for (let rr = 0; rr < maxR; rr++) {
+      const r = down ? rr + 1 : maxR - 1 - rr, L = layers[r], nb = down ? up : dn, bc = new Map();
+      for (const v of L) { let s = 0, w = 0; for (const [x, wt] of nb[v]) { s += pos[x] * wt; w += wt; } if (w) bc.set(v, s / w); }
+      const mv = L.filter(v => bc.has(v)).sort((a, b) => bc.get(a) - bc.get(b) || pos[a] - pos[b]);
+      let mi = 0;
+      const nl = L.map(v => bc.has(v) ? mv[mi++] : v);
+      layers[r] = nl; nl.forEach((v, j) => { pos[v] = j; });
+    }
+    transpose();
+    const c = cross();
+    if (c < bestC) { bestC = c; best = layers.map(L => L.slice()); }
+  }
+  layers = best; setPos();
+  // 5. 段内の位置: 隣接点の加重平均へ寄せ、間隔の制約は PAV (単調回帰) で満たす
+  const sep = (a, b) => V[a].cr + V[b].cl + (V[a].dummy && V[b].dummy ? 10 : V[a].dummy || V[b].dummy ? 16 : 30);
+  const u = new Array(V.length).fill(0);
+  for (const L of layers) { let x = 0; L.forEach((v, j) => { if (j) x += sep(L[j - 1], v); u[v] = x; }); for (const v of L) u[v] -= x / 2; }
+  const place = (L, tg, wt) => {
+    const m = L.length, c = new Array(m).fill(0);
+    for (let j = 1; j < m; j++) c[j] = c[j - 1] + sep(L[j - 1], L[j]);
+    const bl = [];
+    for (let j = 0; j < m; j++) {
+      let b = { w: wt[j], s: wt[j] * (tg[j] - c[j]), n: 1 };
+      while (bl.length && bl[bl.length - 1].s / bl[bl.length - 1].w > b.s / b.w) { const p = bl.pop(); b = { w: p.w + b.w, s: p.s + b.s, n: p.n + b.n }; }
+      bl.push(b);
+    }
+    let j = 0;
+    for (const b of bl) { const y = b.s / b.w; for (let k = 0; k < b.n; k++, j++) u[L[j]] = y + c[j]; }
+  };
+  for (let it = 0; it < 12; it++) {
+    const down = it % 2 === 0, both = it >= 8;
+    for (let rr = 0; rr <= maxR; rr++) {
+      const L = layers[down ? rr : maxR - rr], tg = [], wt = [];
+      for (const v of L) {
+        let ns = both ? up[v].concat(dn[v]) : down ? up[v] : dn[v];
+        if (!ns.length) ns = up[v].concat(dn[v]);
+        let s = 0, w = 0;
+        for (const [x, k] of ns) { s += u[x] * k; w += k; }
+        if (w) { tg.push(s / w); wt.push(w); } else { tg.push(u[v]); wt.push(0.05); }
+      }
+      place(L, tg, wt);
+    }
+  }
+  let mn = Infinity, mx = -Infinity;
+  V.forEach((vx, i) => { mn = Math.min(mn, u[i] - vx.cl); mx = Math.max(mx, u[i] + vx.cr); });
+  // 6. 段の位置 (段の前後の厚み = その段の頂点の最大。段の間は 20px。同じ段の図形は中心を揃える)
+  const tb = layers.map(L => L.reduce((m, v) => Math.max(m, V[v].rl), 0)), ta2 = layers.map(L => L.reduce((m, v) => Math.max(m, V[v].rr), 0));
+  const vr = [];
+  let acc = 0;
+  for (let r = 0; r <= maxR; r++) { acc = r ? acc + ta2[r - 1] + 20 + tb[r] : tb[0]; vr.push(acc); }
+  const P = i => ({ u: u[i] - mn, v: vr[V[i].r] });
+  return { pos: N.map((_, i) => P(i)), chains: chains.map(ch => ch.map(P)), labs: labV.map(x => x < 0 ? null : P(x)), rev, Utot: mx - mn, Vtot: vr[maxR] + ta2[maxR] };
+}
+function layoutRegion(R, dir) {
+  const lr = dir === 'LR' || dir === 'RL';
+  if (!R.nodes.length) return { w: 80, h: 36, items: [], edges: [] };
+  const items = [], idx = new Map(), redges = M.edgesIn.get(R) || [];
+  for (const id of R.nodes) {
+    const s = M.states.get(id);
+    const box = s.comp ? compBox(s, dir) : stateBox(s, dir);
+    let x0 = -box.w / 2, x1 = box.w / 2, y0 = -box.h / 2, y1 = box.h / 2;
+    // 自己遷移: TB/BT は右 (右にだけノートがあれば左)、LR/RL は下 (同様に上)。
+    // ノート: TB/BT は左右。LR/RL は遷移の線と重ならないよう left → 上、right → 下。自己遷移と同じ側ならその外側
+    const nts = M.notesOf.get(id) || [], hasR = nts.some(n => n.side === 'right'), hasL = nts.some(n => n.side === 'left');
+    const loops = [], lps = redges.filter(e => e.from === id && e.to === id), lside = hasR && !hasL ? -1 : 1;
+    let lext = 0;
+    lps.forEach((e, k) => {
+      const ls = labelSize(e.label), ext = 26 + 12 * k;
+      loops.push({ e, k, side: lside, lw: ls.w, lh: ls.h });
+      if (lr) { lext = Math.max(lext, ext * .75 + 6 + ls.h); x0 = Math.min(x0, -ls.w / 2); x1 = Math.max(x1, ls.w / 2); }
+      else lext = Math.max(lext, ext * .75 + 8 + ls.w);
+    });
+    if (lps.length) {
+      if (lr) { if (lside > 0) y1 = Math.max(y1, box.h / 2 + lext); else y0 = Math.min(y0, -box.h / 2 - lext); }
+      else if (lside > 0) x1 = Math.max(x1, box.w / 2 + lext); else x0 = Math.min(x0, -box.w / 2 - lext);
+    }
+    const notes = [];
+    for (const side of ['right', 'left']) {
+      const arr = nts.filter(n => n.side === side).map(n => Object.assign({ n }, noteBox(n)));
+      if (!arr.length) continue;
+      const sg = side === 'right' ? 1 : -1, off = 16 + (lps.length && sg === lside ? lext + 6 : 0);
+      if (!lr) {
+        let y = -(arr.reduce((a, b) => a + b.h, 0) + 8 * (arr.length - 1)) / 2;
+        for (const a of arr) {
+          const x = sg > 0 ? box.w / 2 + off : -box.w / 2 - off - a.w;
+          notes.push({ n: a.n, x, y, w: a.w, h: a.h, lines: a.lines, pos: sg > 0 ? 'r' : 'l' });
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x + a.w); y0 = Math.min(y0, y); y1 = Math.max(y1, y + a.h);
+          y += a.h + 8;
+        }
+      } else {
+        let x = -(arr.reduce((a, b) => a + b.w, 0) + 8 * (arr.length - 1)) / 2;
+        for (const a of arr) {
+          const y = sg > 0 ? box.h / 2 + off : -box.h / 2 - off - a.h;
+          notes.push({ n: a.n, x, y, w: a.w, h: a.h, lines: a.lines, pos: sg > 0 ? 'b' : 't' });
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x + a.w); y0 = Math.min(y0, y); y1 = Math.max(y1, y + a.h);
+          x += a.w + 8;
+        }
+      }
+    }
+    idx.set(id, items.length);
+    items.push({ id, s, box, notes, loops, x0, x1, y0, y1, start: s.kind === 'start' });
+  }
+  // 広がりを段の向きに合わせて [段内の前, 後, 段の前, 後] に (BT / RL は段の向きが逆)
+  const ext = it => dir === 'TB' ? [-it.x0, it.x1, -it.y0, it.y1] : dir === 'BT' ? [-it.x0, it.x1, it.y1, -it.y0] : dir === 'LR' ? [-it.y0, it.y1, -it.x0, it.x1] : [-it.y0, it.y1, it.x1, -it.x0];
+  const EE = [], em = [];
+  for (const e of redges) {
+    if (e.from === e.to) continue;
+    const a = idx.get(e.from), b = idx.get(e.to);
+    if (a == null || b == null) continue;
+    const ls = labelSize(e.label);
+    EE.push({ u: a, v: b, lcs: lr ? ls.h : ls.w, lrs: lr ? ls.w : ls.h }); em.push(e);
+  }
+  const res = sugiyama(items.map(it => { const [cl, cr, rl, rr] = ext(it); return { cl, cr, rl, rr, start: it.start }; }), EE);
+  const Vt = res.Vtot;
+  const map = p => dir === 'TB' ? [p.u, p.v] : dir === 'BT' ? [p.u, Vt - p.v] : dir === 'LR' ? [p.v, p.u] : [Vt - p.v, p.u];
+  items.forEach((it, i) => { [it.cx, it.cy] = map(res.pos[i]); });
+  const edges = em.map((e, k) => {
+    const pts = res.chains[k].map(map);
+    if (res.rev[k]) pts.reverse();
+    const A = items[idx.get(e.from)], B = items[idx.get(e.to)];
+    pts[0] = [A.cx, A.cy]; pts[pts.length - 1] = [B.cx, B.cy];
+    return { e, pts, lab: res.labs[k] ? map(res.labs[k]) : null };
+  });
+  return { w: lr ? Vt : res.Utot, h: lr ? res.Utot : Vt, items, edges };
+}
+function layoutScope(S, dirParent) {
+  const dir = S.dir || dirParent, lr = dir === 'LR' || dir === 'RL';
+  const Ls = S.regions.map(R => ({ R, L: layoutRegion(R, dir) }));
+  if (Ls.length === 1) return { dir, w: Ls[0].L.w, h: Ls[0].L.h, regs: [{ dx: 0, dy: 0, L: Ls[0].L, R: Ls[0].R }], seps: [] };
+  // 並行領域: TB/BT は左右に、LR/RL は上下に並べ、間に破線
+  const regs = [], seps = [], gap = 28;
+  const W = Math.max(...Ls.map(x => x.L.w)), H = Math.max(...Ls.map(x => x.L.h));
+  let off = 0;
+  Ls.forEach((x, j) => {
+    if (j) {
+      if (lr) seps.push({ x1: -8, y1: off + gap / 2, x2: W + 8, y2: off + gap / 2 });
+      else seps.push({ x1: off + gap / 2, y1: -8, x2: off + gap / 2, y2: H + 8 });
+      off += gap;
+    }
+    if (lr) { regs.push({ dx: dir === 'RL' ? W - x.L.w : 0, dy: off, L: x.L, R: x.R }); off += x.L.h; }   // 並行領域は始まり (段の先頭) を揃える
+    else { regs.push({ dx: off, dy: dir === 'BT' ? H - x.L.h : 0, L: x.L, R: x.R }); off += x.L.w; }
+  });
+  return lr ? { dir, w: W, h: off, regs, seps } : { dir, w: off, h: H, regs, seps };
+}
+function flatten(SL, ox, oy, depth, out) {
+  for (const rg of SL.regs) {
+    const rx = ox + rg.dx, ry = oy + rg.dy, L = rg.L;
+    out.regs.push({ R: rg.R, x: rx, y: ry, w: L.w, h: L.h, depth });
+    for (const it of L.items) {
+      const b = it.box, cx = rx + it.cx, cy = ry + it.cy;
+      const nb = { id: it.id, s: it.s, box: b, shape: b.shape, cx, cy, w: b.w, h: b.h, x: cx - b.w / 2, y: cy - b.h / 2, depth, dir: SL.dir, R: rg.R };
+      out.nodes.push(nb); out.byId.set(it.id, nb);
+      for (const nt of it.notes) out.notes.push({ n: nt.n, x: cx + nt.x, y: cy + nt.y, w: nt.w, h: nt.h, lines: nt.lines, pos: nt.pos, node: nb });
+      for (const lp of it.loops) out.loops.push(Object.assign({ node: nb, lr: SL.dir === 'LR' || SL.dir === 'RL' }, lp));
+      if (b.shape === 'comp') { out.comps.push(nb); flatten(b.sub, nb.x + b.ix, nb.y + b.iy, depth + 1, out); }
+    }
+    for (const ed of L.edges) out.edges.push({ e: ed.e, pts: ed.pts.map(p => [p[0] + rx, p[1] + ry]), lab: ed.lab ? { x: ed.lab[0] + rx, y: ed.lab[1] + ry } : null });
+  }
+  for (const s of SL.seps) out.seps.push({ x1: s.x1 + ox, y1: s.y1 + oy, x2: s.x2 + ox, y2: s.y2 + oy, depth });
+}
+function layoutAll() {
+  const SL = layoutScope(M.root, M.dir);
+  const th = M.title ? 34 : 0;
+  const W = Math.max(SL.w + 48, M.title ? tw(M.title, 16, 700) + 48 : 0, 120);
+  const out = { nodes: [], byId: new Map(), comps: [], edges: [], loops: [], notes: [], seps: [], regs: [], W, H: SL.h + 48 + th };
+  flatten(SL, (W - SL.w) / 2, 24 + th, 0, out);
+  for (const e of M.edges) if (e.cross) {   // 領域をまたぐ遷移 (Mermaid 文書では定義できない) は破線の直線で描く
+    const a = out.byId.get(e.from), b = out.byId.get(e.to);
+    if (a && b) out.edges.push({ e, pts: [[a.cx, a.cy], [b.cx, b.cy]], lab: { x: (a.cx + b.cx) / 2, y: (a.cy + b.cy) / 2 }, cross: true });
+  }
+  return out;
+}
+
+/* ================= 描画 ================= */
+let LAY = null, sel = null, zoom = 1;
+const doc = { name: '', md: false, blocks: [], idx: 0, crlf: false, handle: null };
+function clipPt(nb, to) {
+  const dx = to[0] - nb.cx, dy = to[1] - nb.cy;
+  if (!dx && !dy) return [nb.cx, nb.cy];
+  if (nb.shape === 'start' || nb.shape === 'end') { const r = nb.w / 2 + 1, L = Math.hypot(dx, dy); return [nb.cx + dx / L * r, nb.cy + dy / L * r]; }
+  if (nb.shape === 'choice') { const t = 1 / (Math.abs(dx) / (nb.w / 2) + Math.abs(dy) / (nb.h / 2)); return [nb.cx + dx * t, nb.cy + dy * t]; }
+  const t = Math.min(dx ? nb.w / 2 / Math.abs(dx) : Infinity, dy ? nb.h / 2 / Math.abs(dy) : Infinity);
+  return [nb.cx + dx * t, nb.cy + dy * t];
+}
+const fp = p => r1(p[0]) + ' ' + r1(p[1]);
+function curve(P) {   // Catmull-Rom を 3 次ベジェで
+  if (P.length === 2) return `M${fp(P[0])}L${fp(P[1])}`;
+  let d = `M${fp(P[0])}`;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;
+    d += `C${fp([p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6])} ${fp([p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6])} ${fp(p2)}`;
+  }
+  return d;
+}
+function cssDecls(str) {
+  const out = [];
+  let depth = 0, cur = '';
+  for (const ch of str) {
+    if (ch === '(') depth++; else if (ch === ')') depth--;
+    if ((ch === ',' || ch === ';') && !depth) { out.push(cur); cur = ''; } else cur += ch;
+  }
+  out.push(cur);
+  return out.map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf(':'); return i > 0 ? [x.slice(0, i).trim().toLowerCase(), x.slice(i + 1).trim()] : null; }).filter(Boolean);
+}
+const SHAPE_P = new Set(['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'opacity', 'fill-opacity', 'stroke-opacity']);
+const TEXT_P = new Set(['color', 'font-weight', 'font-style', 'font-size', 'text-decoration']);
+function styleOf(s) {
+  if (!s.classes.length && !s.style.length) return { shape: '', text: '' };
+  const decl = [];
+  if (!inComp(s)) for (const c of s.classes) { const d = M.classDefs.get(c); if (d) decl.push(...cssDecls(d)); }
+  for (const x of s.style) decl.push(...cssDecls(x));
+  let a = '', b = '', fill = null, color = false;
+  for (const [p, v] of decl) {
+    if (!/^[#\w\s.,()%-]+$/.test(v)) continue;
+    if (p === 'fill') fill = v;
+    if (p === 'color') color = true;
+    if (SHAPE_P.has(p)) a += `${p}:${v};`; else if (TEXT_P.has(p)) b += `${p === 'color' ? 'fill' : p}:${v};`;
+  }
+  if (fill && !color) { const ink = inkFor(fill); if (ink) b += `fill:${ink};`; }   // 塗りだけ指定 → 文字色を塗りの明るさで決める (暗いテーマでも読めるように)
+  return { shape: a ? ` style="${esc(a)}"` : '', text: b ? ` style="${esc(b)}"` : '' };
+}
+function inkFor(c) {
+  let m = /^#([0-9a-f]{3,8})$/i.exec(c.trim()), r, g, b;
+  if (m) {
+    const h = m[1];
+    if (h.length === 3 || h.length === 4) [r, g, b] = [0, 1, 2].map(i => parseInt(h[i] + h[i], 16));
+    else if (h.length === 6 || h.length === 8) [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+    else return null;
+  } else if ((m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(c.trim()))) [r, g, b] = [m[1], m[2], m[3]].map(Number);
+  else if (/^white$/i.test(c.trim())) [r, g, b] = [255, 255, 255];
+  else if (/^black$/i.test(c.trim())) [r, g, b] = [0, 0, 0];
+  else return null;
+  const L = [r, g, b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  return L > 0.18 ? '#1c2430' : '#f3f5f8';
+}
+function textLines(lines, x, y0, lh, cls, extra = '') {
+  return lines.map((t, i) => `<text class="${cls}" x="${r1(x)}" y="${r1(y0 + i * lh)}" dy=".35em" text-anchor="middle"${extra}>${esc(t)}</text>`).join('');
+}
+function connSvg(nb) {
+  const d = nb.dir;
+  let hx = nb.cx, hy = nb.cy;
+  if (d === 'LR') hx = nb.x + nb.w + 9; else if (d === 'RL') hx = nb.x - 9; else if (d === 'BT') hy = nb.y - 9; else hy = nb.y + nb.h + 9;
+  return `<g class="conn" data-key="${esc('c:' + nb.s.id)}"><circle cx="${r1(hx)}" cy="${r1(hy)}" r="7"/><path d="M${r1(hx - 3.5)} ${r1(hy)}H${r1(hx + 3.5)}M${r1(hx)} ${r1(hy - 3.5)}V${r1(hy + 3.5)}"/><title>ドラッグして遷移を作成</title></g>`;
+}
+function compSvg(c) {
+  const s = c.s, b = c.box, x = c.x, y = c.y, w = c.w, h = c.h, hd = b.hdr, st = styleOf(s);
+  let g = `<g class="el st k-comp" data-key="${esc('s:' + s.id)}">`;
+  g += `<rect class="cb" x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" rx="9"${st.shape}/>`;
+  g += `<path class="chd" d="M${r1(x + .7)} ${r1(y + hd)}V${r1(y + 9)}A8.3 8.3 0 0 1 ${r1(x + 9)} ${r1(y + .7)}H${r1(x + w - 9)}A8.3 8.3 0 0 1 ${r1(x + w - .7)} ${r1(y + 9)}V${r1(y + hd)}Z"/>`;
+  g += `<line class="dv" x1="${r1(x)}" y1="${r1(y + hd)}" x2="${r1(x + w)}" y2="${r1(y + hd)}"/>`;
+  g += textLines(b.title, x + w / 2, y + hd / 2 - (b.title.length - 1) * 17 / 2, 17, 'ct', st.text);
+  if (!VIEW_MODE) g += connSvg(c);
+  return g + '</g>';
+}
+function nodeSvg(nb) {
+  const s = nb.s, { x, y, w, h, cx, cy } = nb, st = styleOf(s);
+  let g = `<g class="el st k-${nb.shape}" data-key="${esc('s:' + s.id)}">`;
+  if (nb.shape === 'start') g += `<circle class="ps" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(w / 2)}"/><title>開始 [*]</title>`;
+  else if (nb.shape === 'end') g += `<circle class="pe" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(w / 2 - .8)}"/><circle class="pei" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(w / 2 - 4.6)}"/><title>終了 [*]</title>`;
+  else if (nb.shape === 'choice') g += `<path class="ch" d="M${r1(cx)} ${r1(y)}L${r1(x + w)} ${r1(cy)}L${r1(cx)} ${r1(y + h)}L${r1(x)} ${r1(cy)}Z"${st.shape}/><title>${esc(s.id)} (choice)</title>`;
+  else if (nb.shape === 'bar') g += `<rect class="fj" x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" rx="2"${st.shape}/><title>${esc(s.id)} (${s.kind})</title>`;
+  else {
+    const b = nb.box;
+    g += `<rect class="box" x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" rx="8"${st.shape}/>`;
+    if (!b.body.length) g += textLines(b.title, cx, cy - (b.title.length - 1) * 17 / 2, 17, 'nm', st.text);
+    else {
+      g += textLines(b.title, cx, y + 16.5, 17, 'nm', st.text);
+      const dy = y + 8 + b.title.length * 17 + 3;
+      g += `<line class="dv" x1="${r1(x)}" y1="${r1(dy)}" x2="${r1(x + w)}" y2="${r1(dy)}"/>`;
+      b.body.forEach((bl, i) => { g += `<text class="ds" data-d="${bl.k}" x="${r1(cx)}" y="${r1(dy + 13 + i * 16)}" dy=".35em" text-anchor="middle"${st.text}>${esc(bl.t)}</text>`; });
+    }
+  }
+  if (!VIEW_MODE && s.kind !== 'end') g += connSvg(nb);
+  return g + '</g>';
+}
+function labelSvg(text, x, y) {
+  const ls = splitLab(text), sz = labelSize(text);
+  return `<rect class="lbg" x="${r1(x - sz.w / 2)}" y="${r1(y - sz.h / 2)}" width="${r1(sz.w)}" height="${r1(sz.h)}" rx="4"/>` + textLines(ls, x, y - (ls.length - 1) * 15 / 2, 15, 'lb');
+}
+function port(nb, to) {   // 四角い図形は段の方向の辺から出入りさせる (接点 + 少し外の点を返す)
+  if (nb.shape !== 'state' && nb.shape !== 'comp' && nb.shape !== 'bar') return null;
+  const lr = nb.dir === 'LR' || nb.dir === 'RL', cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (!lr) {
+    const dn = to[1] > nb.cy, y = dn ? nb.y + nb.h : nb.y, m = Math.min(10, nb.w / 2), x = cl(to[0], nb.x + m, nb.x + nb.w - m);
+    return [[x, y], [x, y + (dn ? 1 : -1) * Math.min(14, Math.abs(to[1] - y) / 2)]];
+  }
+  const rt = to[0] > nb.cx, x = rt ? nb.x + nb.w : nb.x, m = Math.min(10, nb.h / 2), y = cl(to[1], nb.y + m, nb.y + nb.h - m);
+  return [[x, y], [x + (rt ? 1 : -1) * Math.min(14, Math.abs(to[0] - x) / 2), y]];
+}
+function edgeSvg(ed) {
+  const e = ed.e, A = LAY.byId.get(e.from), B = LAY.byId.get(e.to);
+  if (!A || !B) return '';
+  let P = ed.pts.map(p => p.slice());
+  const pa = !ed.cross && P.length > 2 ? port(A, P[1]) : null, pb = !ed.cross && P.length > 2 ? port(B, P[P.length - 2]) : null;
+  const mid = P.slice(1, -1);
+  P = [...(pa ? pa : [clipPt(A, P[1])]), ...mid, ...(pb ? [pb[1], pb[0]] : [clipPt(B, P[P.length - 2])])];
+  ed.p0 = P[0]; ed.p1 = P[P.length - 1];
+  const d = curve(P);
+  let g = `<g class="el ed${ed.cross ? ' xe' : ''}" data-key="e:${e.idx}"><path class="hit" d="${d}"/><path class="ln" d="${d}" marker-end="url(#sdA)"/>`;
+  if (e.label && ed.lab) g += labelSvg(e.label, ed.lab.x, ed.lab.y);
+  return g + `<title>${esc(dispName(e.from) + ' → ' + dispName(e.to))}</title></g>`;
+}
+function loopSvg(lp) {
+  const e = lp.e, nb = lp.node, k = lp.k, ext = 26 + 12 * k;
+  let d, lx, ly;
+  if (lp.lr) {
+    const sd = lp.side, y0 = sd > 0 ? nb.y + nb.h : nb.y, xa = nb.cx - Math.min(12, nb.w / 4) - 3 * k, xb = nb.cx + Math.min(12, nb.w / 4) + 3 * k;
+    d = `M${r1(xa)} ${r1(y0)}C${r1(xa - 16)} ${r1(y0 + sd * ext)} ${r1(xb + 16)} ${r1(y0 + sd * ext)} ${r1(xb)} ${r1(y0 + sd)}`;
+    lp.p0 = [xa, y0]; lp.p1 = [xb, y0 + sd];
+    lx = nb.cx; ly = y0 + sd * (ext * .75 + 6 + lp.lh / 2);
+  } else {
+    const sd = lp.side, x0 = sd > 0 ? nb.x + nb.w : nb.x, ya = nb.cy - Math.min(10, nb.h / 4) - 3 * k, yb = nb.cy + Math.min(10, nb.h / 4) + 3 * k;
+    d = `M${r1(x0)} ${r1(ya)}C${r1(x0 + sd * ext)} ${r1(ya - 16)} ${r1(x0 + sd * ext)} ${r1(yb + 16)} ${r1(x0 + sd)} ${r1(yb)}`;
+    lp.p0 = [x0, ya]; lp.p1 = [x0 + sd, yb];
+    lx = x0 + sd * (ext * .75 + 8 + lp.lw / 2); ly = nb.cy;
+  }
+  let g = `<g class="el ed" data-key="e:${e.idx}"><path class="hit" d="${d}"/><path class="ln" d="${d}" marker-end="url(#sdA)"/>`;
+  if (e.label) g += labelSvg(e.label, lx, ly);
+  return g + `<title>${esc(dispName(e.from) + ' → ' + dispName(e.to))}</title></g>`;
+}
+function noteSvg(nt) {
+  const n = nt.n, { x, y, w, h } = nt, nb = nt.node, cl = (v, a, b) => Math.min(Math.max(v, a), b);
+  let a, b;   // 状態と結ぶ点線 (状態の辺の中央 → ノートの近い辺)
+  if (nt.pos === 'r') { a = [nb.x + nb.w, nb.cy]; b = [x, cl(nb.cy, y + 6, y + h - 6)]; }
+  else if (nt.pos === 'l') { a = [nb.x, nb.cy]; b = [x + w, cl(nb.cy, y + 6, y + h - 6)]; }
+  else if (nt.pos === 'b') { a = [nb.cx, nb.y + nb.h]; b = [cl(nb.cx, x + 6, x + w - 6), y]; }
+  else { a = [nb.cx, nb.y]; b = [cl(nb.cx, x + 6, x + w - 6), y + h]; }
+  let g = `<g class="el nt-g" data-key="n:${n.idx}">`;
+  g += `<line class="ntl" x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}"/>`;
+  g += `<path class="nt" d="M${r1(x)} ${r1(y)}H${r1(x + w - 9)}L${r1(x + w)} ${r1(y + 9)}V${r1(y + h)}H${r1(x)}Z"/><path class="ntf" d="M${r1(x + w - 9)} ${r1(y)}V${r1(y + 9)}H${r1(x + w)}"/>`;
+  nt.lines.forEach((t, i) => { g += `<text class="ntx" x="${r1(x + 10)}" y="${r1(y + 15 + i * 16)}" dy=".35em">${esc(t)}</text>`; });
+  return g + '</g>';
+}
+function dispName(id) {
+  const s = M && M.states.get(id);
+  if (!s) return id;
+  if (s.pseudo) return s.kind === 'start' ? '開始 [*]' : '終了 [*]';
+  return s.labels.length ? splitLab(s.labels[0].text).join(' ') : s.id;
+}
+function render() {
+  const o = LAY;
+  if (!M || !o) {
+    const blank = !M || M.lines.slice(M.b0, M.b1).every(l => !l.trim());
+    view.innerHTML = `<p class="empty">${blank ? (VIEW_MODE ? '空の図' : '空の図。ダブルクリック または「＋ 状態」で状態を追加') : '状態遷移図ではない (先頭に stateDiagram または stateDiagram-v2 が必要)'}</p>`;
+    return;
+  }
+  if (!o.nodes.length && !M.title) { view.innerHTML = `<p class="empty">${VIEW_MODE ? '状態がない' : '状態がない。ダブルクリック または「＋ 状態」で追加'}</p>`; return; }
+  const P = [];
+  P.push(`<svg xmlns="http://www.w3.org/2000/svg" class="sd" width="${r1(o.W * zoom)}" height="${r1(o.H * zoom)}" viewBox="0 0 ${r1(o.W)} ${r1(o.H)}" role="img">`);
+  if (M.accTitle || M.title) P.push(`<title>${esc(M.accTitle || M.title)}</title>`);
+  if (M.accDescr) P.push(`<desc>${esc(M.accDescr)}</desc>`);
+  P.push('<defs><marker id="sdA" viewBox="0 0 10 10" refX="9.4" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker>'
+    + '<marker id="sdA2" viewBox="0 0 10 10" refX="9.4" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="ah2" d="M0 0L10 5L0 10z"/></marker></defs>');
+  if (M.title) P.push(`<text class="ttl" x="${r1(o.W / 2)}" y="28" text-anchor="middle">${esc(M.title)}</text>`);
+  P.push('<g class="L-comp">');
+  for (const c of o.comps.slice().sort((a, b) => a.depth - b.depth)) P.push(compSvg(c));
+  for (const s of o.seps) P.push(`<line class="sep" x1="${r1(s.x1)}" y1="${r1(s.y1)}" x2="${r1(s.x2)}" y2="${r1(s.y2)}"/>`);
+  P.push('</g><g class="L-edge">');
+  for (const ed of o.edges) P.push(edgeSvg(ed));
+  for (const lp of o.loops) P.push(loopSvg(lp));
+  P.push('</g><g class="L-node">');
+  for (const nb of o.nodes) if (nb.shape !== 'comp') P.push(nodeSvg(nb));
+  P.push('</g><g class="L-note">');
+  for (const nt of o.notes) P.push(noteSvg(nt));
+  P.push('</g><g class="L-hnd"></g><g class="L-ovl"></g></svg>');
+  view.innerHTML = P.join('');
+}
+
+/* ================= 更新・選択 ================= */
+let pendingAfter = null, lastPosted = null, hlRange = null;
+function findBlocks(lines) {   // Markdown 内の ```mermaid ブロックのうち stateDiagram のもの
+  const out = [];
+  out.md = false;
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)(`{3,}|~{3,})\s*mermaid\b/.exec(lines[i]);
+    if (!m) continue;
+    out.md = true;
+    const fch = m[2][0], flen = m[2].length;
+    let j = i + 1;
+    for (; j < lines.length; j++) { const c = /^\s*(`{3,}|~{3,})\s*$/.exec(lines[j]); if (c && c[1][0] === fch && c[1].length >= flen) break; }
+    const b0 = i + 1, b1 = j;
+    let k = b0, title = '';
+    while (k < b1 && !lines[k].trim()) k++;
+    if (k < b1 && lines[k].trim() === '---') {
+      for (k++; k < b1 && lines[k].trim() !== '---'; k++) { const tm = /^\s*title\s*:\s*(.*?)\s*$/.exec(lines[k]); if (tm) title = tm[1]; }
+      k++;
+    }
+    while (k < b1 && (!lines[k].trim() || lines[k].trim().startsWith('%%'))) k++;
+    if (k < b1 && RX.header.test(lines[k].trim())) out.push({ b0, b1, title, line: i });
+    i = j;
+  }
+  return out;
+}
+function update() {
+  const lines = ta.value.split('\n');
+  let b0 = 0, b1 = lines.length;
+  doc.blocks = findBlocks(lines);
+  doc.md = doc.blocks.md;
+  if (doc.md) {
+    if (!doc.blocks.length) {
+      M = null; LAY = null;
+      view.innerHTML = '<p class="empty">Markdown 内に stateDiagram の mermaid ブロックがない</p>';
+      afterRender(); return;
+    }
+    if (doc.idx >= doc.blocks.length) doc.idx = doc.blocks.length - 1;
+    ({ b0, b1 } = doc.blocks[doc.idx]);
+  }
+  M = parse(lines, b0, b1);
+  LAY = null;
+  if (M.header >= 0) { try { LAY = layoutAll(); } catch (err) { console.error(err); toast('配置に失敗: ' + err.message); } }
+  render();
+  afterRender();
+}
+function afterRender() {
+  renderGutter();
+  if (sel && !keyOk(sel)) sel = null;
+  applySel(false);
+  syncBlk(); syncDir(); updateInfo(); persist();
+  if (pendingAfter) {
+    const pa = pendingAfter;
+    pendingAfter = null;
+    let key = pa.sel;
+    if (pa.selLine != null && M) { const b = M.byLine.get(pa.selLine); if (b && b.key) key = b.key; }
+    if (key !== undefined) setSel(key && keyOk(key) ? key : null, true);
+    if (pa.edit && key && keyOk(key)) setTimeout(() => startEdit(key, !!pa.isNew, pa.editOpts || {}), 0);
+  }
+}
+function keyOk(k) {
+  if (!M || !k) return false;
+  const t = k[0], v = k.slice(2);
+  if (t === 's') return M.states.has(v) && !!(LAY && LAY.byId.has(v));
+  if (t === 'e') return !!M.edges[+v];
+  if (t === 'n') return !!M.notes[+v];
+  return false;
+}
+function setSel(k, reveal) { sel = k || null; applySel(!!reveal); }
+function edgeLay(i) { return LAY ? (LAY.edges.find(x => x.e.idx === i) || LAY.loops.find(x => x.e.idx === i)) : null; }
+function applySel(reveal) {
+  view.querySelectorAll('.sel').forEach(x => { x.classList.remove('sel'); const ln = x.querySelector('.ln'); if (ln) ln.setAttribute('marker-end', 'url(#sdA)'); });
+  const hg = view.querySelector('.L-hnd');
+  if (hg) hg.innerHTML = '';
+  if (sel) {
+    const el = qk(sel);
+    if (el) { el.classList.add('sel'); const ln = el.querySelector('.ln'); if (ln) ln.setAttribute('marker-end', 'url(#sdA2)'); }
+    if (sel[0] === 'e' && hg && !VIEW_MODE) {
+      const ed = edgeLay(+sel.slice(2));
+      if (ed && ed.p0) hg.innerHTML = [['from', ed.p0, '遷移元'], ['to', ed.p1, '遷移先']].map(([w, p, t]) => `<g class="eh" data-key="h:${w}"><circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="5.5"/><title>${t}を変更 (状態へドラッグ)</title></g>`).join('');
+    }
+  }
+  markSrcSel(reveal);
+}
+function selLines() {
+  if (!sel || !M) return null;
+  const t = sel[0], v = sel.slice(2);
+  if (t === 's') {
+    const s = M.states.get(v);
+    if (!s) return null;
+    if (s.pseudo) { const ls = M.edges.filter(e => e.from === v || e.to === v).map(e => e.line); return ls.length ? [Math.min(...ls), Math.min(...ls)] : null; }
+    if (s.comp) return [s.comp.line0, s.comp.line1 >= 0 ? s.comp.line1 : s.comp.line0];
+    const l = s.declLine >= 0 ? s.declLine : s.labels.length ? s.labels[0].line : s.first;
+    return [l, l];
+  }
+  if (t === 'e') { const e = M.edges[+v]; return e ? [e.line, e.line] : null; }
+  if (t === 'n') { const n = M.notes[+v]; return n ? [n.line0, n.line1 >= 0 ? n.line1 : n.line0] : null; }
+  return null;
+}
+function markSrcSel(reveal) {
+  lnI.querySelectorAll('.s').forEach(d => d.classList.remove('s'));
+  hlRange = selLines();
+  if (hlRange) for (let i = hlRange[0]; i <= hlRange[1]; i++) { const d = lnI.children[i]; if (d) d.classList.add('s'); }
+  if (reveal && hlRange && (committing || document.activeElement !== ta) && !VIEW_MODE) {
+    const top = hlRange[0] * 20, bot = (hlRange[1] + 1) * 20 + 16;
+    if (top < ta.scrollTop || bot > ta.scrollTop + ta.clientHeight) ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
+  }
+  positionHl();
+}
+function positionHl() {
+  if (!hlRange) { hl.style.display = 'none'; return; }
+  hl.style.display = 'block';
+  hl.style.top = (8 + hlRange[0] * 20 - ta.scrollTop) + 'px';
+  hl.style.height = ((hlRange[1] - hlRange[0] + 1) * 20) + 'px';
+}
+function renderGutter() {
+  const n = ta.value.split('\n').length, marks = new Map();
+  if (M) { for (const w of M.warns) marks.set(w.line, { c: 'w', m: w.msg }); for (const e of M.errors) marks.set(e.line, { c: 'e', m: e.msg }); }
+  let h = '';
+  for (let i = 0; i < n; i++) { const x = marks.get(i); h += x ? `<div class="${x.c}" title="${esc(x.m)}">${i + 1}</div>` : `<div>${i + 1}</div>`; }
+  lnI.innerHTML = h;
+  let eh = '';
+  for (const [i, x] of marks) eh += `<div class="errl${x.c === 'w' ? ' w' : ''}" style="top:${8 + i * 20}px"><span>${esc(x.m)}</span></div>`;
+  errsEl.innerHTML = eh;
+  syncScroll();
+}
+function syncScroll() {
+  const t = ta.scrollTop;
+  lnI.style.transform = `translateY(${-t}px)`;
+  errsEl.style.transform = `translateY(${-t}px)`;
+  positionHl();
+}
+function updateInfo() {
+  const el = $('#info');
+  if (!M) { el.textContent = ''; el.title = ''; el.classList.remove('err'); return; }
+  let ns = 0;
+  for (const s of M.states.values()) if (!s.pseudo) ns++;
+  el.textContent = `状態 ${ns} · 遷移 ${M.edges.length}` + (M.errors.length ? ` · エラー ${M.errors.length}` : '') + (M.warns.length ? ` · 警告 ${M.warns.length}` : '');
+  el.classList.toggle('err', M.errors.length > 0);
+  el.title = M.errors.concat(M.warns).map(x => `${x.line + 1} 行目: ${x.msg}`).join('\n');
+}
+function syncBlk() {
+  const s = $('#sBlk');
+  if (!doc.md || !doc.blocks.length) { s.hidden = true; return; }
+  const opts = doc.blocks.map((b, i) => `${i + 1}: ${b.title || '状態遷移図'} (${b.line + 1} 行目)`);
+  if (s.options.length !== opts.length || [...s.options].some((o, i) => o.textContent !== opts[i])) s.innerHTML = opts.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join('');
+  s.value = String(doc.idx);
+  s.hidden = false;
+}
+function syncDir() { const s = $('#sDir'); s.disabled = !M || M.header < 0; if (M) s.value = M.dir; }
+function persist() {
+  if (IN_MDEDIT) { if (ta.value !== lastPosted) { lastPosted = ta.value; mdPost({ type: 'src', src: ta.value }); } return; }
+  if (VIEW_MODE) return;
+  LS.set('src', ta.value); LS.set('name', doc.name || '');
+}
+function caretSync() {
+  if (!M) return;
+  const ln = ta.value.slice(0, ta.selectionStart).split('\n').length - 1, b = M.byLine.get(ln), k = b && b.key && keyOk(b.key) ? b.key : null;
+  if (k !== sel) setSel(k, false);
+}
+
+/* ================= ソースの書き換え =================
+   すべて「行配列を作って commit」。commit は前後の一致部分を除いた差分だけを execCommand('insertText') で置き換えるので、
+   ソース欄の取り消し (Ctrl+Z) にそのまま載る */
+function curLines() { return M ? M.lines.slice() : ta.value.split('\n'); }
+function commit(lines, after) {
+  const nv = lines.join('\n'), ov = ta.value;
+  if (nv === ov) { if (after) { pendingAfter = after; afterRender(); } return false; }
+  let p = 0;
+  const n = Math.min(ov.length, nv.length);
+  while (p < n && ov.charCodeAt(p) === nv.charCodeAt(p)) p++;
+  let q = 0;
+  while (q < n - p && ov.charCodeAt(ov.length - 1 - q) === nv.charCodeAt(nv.length - 1 - q)) q++;
+  pendingAfter = after || null;
+  replaceRange(p, ov.length - q, nv.slice(p, nv.length - q));
+  return true;
+}
+let committing = false;
+function replaceRange(a, b, text) {
+  const act = document.activeElement, sx = stage.scrollLeft, sy = stage.scrollTop;
+  let ok = false;
+  committing = true;
+  ta.focus({ preventScroll: true });
+  if (document.activeElement === ta && !ta.readOnly) {
+    ta.setSelectionRange(a, b);
+    try { ok = text ? document.execCommand('insertText', false, text) : document.execCommand('delete'); } catch (e) { ok = false; }
+  }
+  if (!ok) { ta.setRangeText(text, a, b, 'end'); update(); }
+  committing = false;
+  if (act && act !== ta && act !== document.body && act !== ied && act !== ied2 && document.contains(act)) act.focus({ preventScroll: true });
+  else stage.focus({ preventScroll: true });
+  stage.scrollLeft = sx; stage.scrollTop = sy;
+}
+function hist(cmd) {
+  const act = document.activeElement;
+  ta.focus({ preventScroll: true });
+  if (document.activeElement === ta) document.execCommand(cmd);
+  if (act && act !== ta && document.contains(act)) act.focus({ preventScroll: true }); else stage.focus({ preventScroll: true });
+}
+const tokOf = id => { const s = M.states.get(id); return s && s.pseudo ? '[*]' : id; };
+function uniqueId(base) { let n = 1; while (M.states.has(base + n)) n++; return base + n; }
+function indOfRegion(R) {
+  if (R.indent >= 0) return ind(R.indent);
+  if (R.scope.id == null) return ind(M.unit);
+  return ind(leadOf(M.lines[R.scope.line0]) + M.unit);
+}
+function regionEnd(R) {
+  if (R.last >= 0) return R.last;
+  if (R.sepLine >= 0) return R.sepLine;
+  if (R.scope.id != null) return R.scope.line0;
+  return Math.max(M.header, M.dirLine, M.b0 - 1);
+}
+const edgeAt = R => R.lastEdge >= 0 ? R.lastEdge : regionEnd(R);
+function canEdge(a, b) {
+  const sa = M.states.get(a), sb = M.states.get(b);
+  if (!sa || !sb) return '状態が見つからない';
+  if (sa.kind === 'end') return '終了 [*] から遷移はできない';
+  if (sb.kind === 'start') return '開始 [*] へは遷移できない';
+  if (sa.R !== sb.R) return '領域 (複合状態・並行領域) をまたぐ遷移は作らない (Mermaid 文書の制約に合わせる)';
+  return '';
+}
+function opAddState(R, fromId) {
+  if (!M) { toast('stateDiagram の図がない'); return; }
+  if (M.header < 0) {
+    if (!M.lines.slice(M.b0, M.b1).every(l => !l.trim())) { toast('先頭に stateDiagram (または stateDiagram-v2) が必要'); return; }
+    const lines = curLines();
+    lines.splice(M.b0, M.b1 - M.b0, 'stateDiagram-v2', '    State1');
+    commit(lines, { sel: 's:State1', edit: true, isNew: true });
+    return;
+  }
+  R = R || M.root.regions[0];
+  const lines = curLines(), id = uniqueId('State'), indent = indOfRegion(R);
+  if (fromId) lines.splice(edgeAt(R) + 1, 0, indent + tokOf(fromId) + ' --> ' + id);
+  else lines.splice(regionEnd(R) + 1, 0, indent + id);
+  commit(lines, { sel: 's:' + id, edit: true, isNew: true });
+}
+function opAddEdge(a, b) {
+  const why = canEdge(a, b);
+  if (why) { toast(why); return; }
+  const R = M.states.get(a).R, lines = curLines(), at = edgeAt(R) + 1;
+  lines.splice(at, 0, indOfRegion(R) + tokOf(a) + ' --> ' + tokOf(b));
+  commit(lines, { selLine: at });
+}
+function keepLines(e, ids, lines) {   // 遷移の行を消す・付け替えると状態が消える場合、その状態だけの行を残す
+  const keep = [];
+  for (const id of ids) {
+    const s = M.states.get(id);
+    if (!s || s.pseudo || s.comp || M.refs.some(r => r.id === id && r.line !== e.line)) continue;
+    const sp = id === e.from ? e.fsF : e.tsF;
+    keep.push(ind(e.lead) + lines[e.line].slice(sp[0], sp[1]));
+  }
+  return keep;
+}
+function opDeleteEdge(e) {
+  const lines = curLines(), keep = keepLines(e, e.from === e.to ? [e.from] : [e.from, e.to], lines);
+  lines.splice(e.line, 1, ...keep);
+  commit(lines, { sel: null });
+}
+function opReverse(e) {
+  if (e.from === e.to) return;
+  const lines = curLines(), L0 = lines[e.line], [f0, f1] = e.fsF, [t0, t1] = e.tsF;
+  lines[e.line] = L0.slice(0, f0) + L0.slice(t0, t1) + L0.slice(f1, t0) + L0.slice(f0, f1) + L0.slice(t1);
+  commit(lines, { selLine: e.line });
+}
+function opReconnect(e, end, id) {
+  const old = end === 'from' ? e.from : e.to;
+  if (old === id) return;
+  const why = end === 'from' ? canEdge(id, e.to) : canEdge(e.from, id);
+  if (why) { toast(why); return; }
+  const lines = curLines(), keep = keepLines(e, [old], lines), L0 = lines[e.line], sp = end === 'from' ? e.fs : e.ts;
+  lines[e.line] = L0.slice(0, sp[0]) + tokOf(id) + L0.slice(sp[1]);
+  lines.splice(e.line + 1, 0, ...keep);
+  commit(lines, { selLine: e.line });
+}
+function opSetEdgeLabel(e, text) {
+  text = text.replace(/\s*\n\s*/g, '<br/>').trim();
+  const lines = curLines(), L0 = lines[e.line];
+  if (e.ls) lines[e.line] = text ? L0.slice(0, e.ls[0]) + text + L0.slice(e.ls[1]) : L0.slice(0, e.tsF[1]) + L0.slice(e.ls[1]);
+  else if (text) lines[e.line] = L0.slice(0, e.tsF[1]) + ' : ' + text + L0.slice(e.tsF[1]);
+  commit(lines, { selLine: e.line });
+}
+function opRenameId(id, nid) {
+  nid = nid.trim();
+  if (nid === id) return;
+  if (!ID_OK.test(nid) || KW.has(nid)) { toast('ID は英字・数字・_ のみ (先頭は英字か _)'); return; }
+  if (M.states.has(nid)) { toast(`ID ${nid} は既にある`); return; }
+  const lines = curLines();
+  for (const r of M.refs.filter(x => x.id === id).sort((a, b) => b.line - a.line || b.c0 - a.c0)) lines[r.line] = lines[r.line].slice(0, r.c0) + nid + lines[r.line].slice(r.c1);
+  commit(lines, { sel: 's:' + nid });
+}
+function opSetLabel(id, text) {   // 表示名 (1 つ目の説明) を変える。説明が無ければ ID を変えるか、"名前" as ID を足す
+  const s = M.states.get(id);
+  if (!s || s.pseudo) return;
+  text = text.replace(/\s*\n\s*/g, '<br/>').trim();
+  if (text === (s.labels.length ? s.labels[0].text : s.id)) return;
+  const lines = curLines();
+  if (s.labels.length) {
+    const lb = s.labels[0];
+    if (!text) { if (lb.t === 'alias') lines[lb.line] = lines[lb.line].replace(/state\s+"[^"]*"\s+as\s+/, 'state '); else lines.splice(lb.line, 1); }
+    else lines[lb.line] = lines[lb.line].slice(0, lb.c0) + (lb.t === 'alias' ? text.replace(/"/g, "'") : text) + lines[lb.line].slice(lb.c1);
+    commit(lines, { sel: 's:' + id });
+    return;
+  }
+  if (!text) return;
+  if (ID_OK.test(text) && !KW.has(text) && !M.states.has(text)) { opRenameId(id, text); return; }
+  const q = text.replace(/"/g, "'");
+  if (s.comp) lines.splice(s.first, 0, ind(leadOf(lines[s.first])) + `${id} : ${text}`);
+  else {
+    const bare = M.refs.find(r => r.id === id && r.how === 'bare' && lines[r.line].trim() === id);
+    if (bare) lines[bare.line] = ind(leadOf(lines[bare.line])) + `state "${q}" as ${id}`;
+    else if (s.declLine >= 0 && /^\s*state\s+[^\s"]/.test(lines[s.declLine])) lines[s.declLine] = lines[s.declLine].replace(/^(\s*state\s+)/, (m0, p1) => p1 + `"${q}" as `);
+    else lines.splice(s.first, 0, ind(leadOf(lines[s.first])) + `state "${q}" as ${id}`);
+  }
+  commit(lines, { sel: 's:' + id });
+}
+function opSetDesc(id, k, text) {
+  const s = M.states.get(id), lb = s && s.labels[k];
+  if (!lb) return;
+  text = text.replace(/\s*\n\s*/g, '<br/>').trim();
+  const lines = curLines();
+  if (!text) { if (lb.t === 'desc') lines.splice(lb.line, 1); else lines[lb.line] = lines[lb.line].replace(/state\s+"[^"]*"\s+as\s+/, 'state '); }
+  else lines[lb.line] = lines[lb.line].slice(0, lb.c0) + (lb.t === 'alias' ? text.replace(/"/g, "'") : text) + lines[lb.line].slice(lb.c1);
+  commit(lines, { sel: 's:' + id });
+}
+function opAddDesc(id) {
+  const s = M.states.get(id);
+  if (!s || s.pseudo || !s.labels.length) return;
+  const lines = curLines(), at = Math.max(...M.refs.filter(r => r.id === id).map(r => r.line)) + 1;
+  lines.splice(at, 0, ind(leadOf(lines[s.first])) + `${id} : 説明`);
+  commit(lines, { sel: 's:' + id, edit: true, editOpts: { desc: s.labels.length } });
+}
+function opSetKind(id, kind) {
+  const s = M.states.get(id);
+  if (!s || s.pseudo || s.kind === kind) return;
+  if (s.comp && kind !== 'state') { toast('複合状態は種別を変えられない'); return; }
+  const lines = curLines();
+  if (s.kindSpan) {
+    const L0 = lines[s.kindSpan.line];
+    lines[s.kindSpan.line] = kind === 'state' ? L0.slice(0, s.kindSpan.c0).replace(/\s+$/, '') + L0.slice(s.kindSpan.c1) : L0.slice(0, s.kindSpan.c0) + `<<${kind}>>` + L0.slice(s.kindSpan.c1);
+  } else if (s.declLine >= 0 && /^\s*state\s+(?:"[^"]*"\s+as\s+)?[^\s"{<]+\s*$/.test(lines[s.declLine])) lines[s.declLine] = lines[s.declLine].replace(/\s*$/, '') + ` <<${kind}>>`;
+  else lines.splice(s.first, 0, ind(leadOf(lines[s.first])) + `state ${id} <<${kind}>>`);
+  commit(lines, { sel: 's:' + id });
+}
+function opDeleteState(id) {
+  const s = M.states.get(id);
+  if (!s) return;
+  const lines = curLines(), del = new Set(), rew = new Map();
+  if (s.pseudo) { for (const e of M.edges) if (e.from === id || e.to === id) del.add(e.line); }
+  else {
+    const ids = new Set([id]);
+    const inside = S => { for (const R of S.regions) for (const x of R.nodes) { ids.add(x); const c = M.states.get(x).comp; if (c) inside(c); } };
+    if (s.comp) { inside(s.comp); for (let i = s.comp.line0; i <= s.comp.line1; i++) del.add(i); }
+    for (const e of M.edges) if (ids.has(e.from) || ids.has(e.to)) del.add(e.line);
+    for (const n of M.notes) if (ids.has(n.target)) for (let i = n.line0; i <= (n.line1 >= 0 ? n.line1 : n.line0); i++) del.add(i);
+    for (const r of M.refs) if (ids.has(r.id) && r.how !== 'class') del.add(r.line);
+    for (const c of M.classStmts) {
+      const keep = c.ids.filter(x => !ids.has(x));
+      if (keep.length === c.ids.length) continue;
+      if (keep.length) rew.set(c.line, ind(c.lead) + 'class ' + keep.join(',') + ' ' + c.cls); else del.add(c.line);
+    }
+  }
+  const out = [];
+  lines.forEach((l, i) => { if (!del.has(i)) out.push(rew.has(i) ? rew.get(i) : l); });
+  commit(out, { sel: null });
+}
+function opAddNote(id, side) {
+  const s = M.states.get(id);
+  if (!s || s.pseudo) return;
+  const lines = curLines(), at = regionEnd(s.R) + 1;
+  lines.splice(at, 0, indOfRegion(s.R) + `note ${side} of ${id} : メモ`);
+  commit(lines, { selLine: at, edit: true });
+}
+function opNoteSide(n) {
+  const lines = curLines(), L0 = lines[n.line0];
+  lines[n.line0] = L0.slice(0, n.sideSpan[0]) + (n.side === 'left' ? 'right' : 'left') + L0.slice(n.sideSpan[1]);
+  commit(lines, { selLine: n.line0 });
+}
+function opDeleteNote(n) {
+  const lines = curLines();
+  lines.splice(n.line0, (n.line1 >= 0 ? n.line1 : n.line0) - n.line0 + 1);
+  commit(lines, { sel: null });
+}
+function opSetNote(n, text) {
+  const ls = text.replace(/\r/g, '').split('\n').map(x => x.trim());
+  while (ls.length && !ls[ls.length - 1]) ls.pop();
+  while (ls.length && !ls[0]) ls.shift();
+  if (!ls.length) { opDeleteNote(n); return; }
+  const lines = curLines(), lead = ind(n.lead);
+  const nl = ls.length === 1 ? [`${lead}note ${n.side} of ${n.tok} : ${ls[0]}`] : [`${lead}note ${n.side} of ${n.tok}`, ...ls.map(x => lead + ind(M.unit) + x), `${lead}end note`];
+  lines.splice(n.line0, (n.line1 >= 0 ? n.line1 : n.line0) - n.line0 + 1, ...nl);
+  commit(lines, { selLine: n.line0 });
+}
+function opSetDir(S, d) {
+  const lines = curLines(), isRoot = S.id == null, dl = isRoot ? M.dirLine : S.dirLine;
+  if (dl >= 0) { if (d) lines[dl] = lines[dl].replace(/(direction\s+)\S+/, (m0, p) => p + d); else lines.splice(dl, 1); }
+  else if (d) {
+    if (isRoot) { if (M.header < 0) { toast('先頭に stateDiagram (または stateDiagram-v2) が必要'); return; } lines.splice(M.header + 1, 0, indOfRegion(M.root.regions[0]) + 'direction ' + d); }
+    else lines.splice(S.line0 + 1, 0, indOfRegion(S.regions[0]) + 'direction ' + d);
+  } else return;
+  commit(lines, { sel });
+}
+function opStartEnd(id, which) {
+  const s = M.states.get(id);
+  if (!s || s.pseudo) return;
+  const lines = curLines(), at = edgeAt(s.R) + 1;
+  lines.splice(at, 0, indOfRegion(s.R) + (which === 'start' ? `[*] --> ${id}` : `${id} --> [*]`));
+  commit(lines, { selLine: at });
+}
+function opAddChild(id) {
+  const s = M.states.get(id);
+  if (!s || s.pseudo) return;
+  if (s.kind !== 'state') { toast('この種別には子状態を置けない'); return; }
+  const lines = curLines(), nid = uniqueId('State');
+  if (s.comp) { const R = s.comp.regions[0]; lines.splice(regionEnd(R) + 1, 0, indOfRegion(R) + nid); }
+  else if (s.declLine >= 0 && !s.kindSpan && !/\{\s*$/.test(lines[s.declLine])) {
+    const L0 = lines[s.declLine], ld = leadOf(L0);
+    lines.splice(s.declLine, 1, L0.replace(/\s*$/, '') + ' {', ind(ld + M.unit) + nid, ind(ld) + '}');
+  } else {
+    const indent = indOfRegion(s.R);
+    lines.splice(regionEnd(s.R) + 1, 0, `${indent}state ${id} {`, indent + ind(M.unit) + nid, `${indent}}`);
+  }
+  commit(lines, { sel: 's:' + nid, edit: true, isNew: true });
+}
+function opAddRegion(id) {
+  const s = M.states.get(id);
+  if (!s || !s.comp) return;
+  const S = s.comp, lines = curLines(), indent = indOfRegion(S.regions[0]), nid = uniqueId('State');
+  lines.splice(regionEnd(S.regions[S.regions.length - 1]) + 1, 0, indent + '--', indent + nid);
+  commit(lines, { sel: 's:' + nid, edit: true, isNew: true });
+}
+function deleteSel() {
+  if (!sel || !M) return;
+  const t = sel[0], v = sel.slice(2);
+  if (t === 's') opDeleteState(v);
+  else if (t === 'e') { const e = M.edges[+v]; if (e) opDeleteEdge(e); }
+  else if (t === 'n') { const n = M.notes[+v]; if (n) opDeleteNote(n); }
+}
+
+/* ================= その場編集 ================= */
+let editing = null;
+function startEdit(key, isNew, opt = {}) {
+  if (VIEW_MODE || !M || !key) return;
+  closeMenu();
+  if (editing) stopEdit(true);
+  const t = key[0], v = key.slice(2), g = qk(key);
+  if (!g) return;
+  let text = '', apply = null, anchor = null, multi = false;
+  if (t === 's') {
+    const s = M.states.get(v);
+    if (!s || s.pseudo) return;
+    if (opt.id || s.kind !== 'state') { text = s.id; apply = x => opRenameId(v, x); anchor = g.querySelector('.box,.chd,.ch,.fj'); }
+    else if (opt.desc != null) { const lb = s.labels[opt.desc]; if (!lb) return; text = lb.text; apply = x => opSetDesc(v, opt.desc, x); anchor = g.querySelector(`[data-d="${opt.desc}"]`) || g.querySelector('.box'); }
+    else { text = s.labels.length ? s.labels[0].text : s.id; apply = x => opSetLabel(v, x); anchor = g.querySelector(s.comp ? '.chd' : '.box'); }
+  } else if (t === 'e') {
+    const e = M.edges[+v];
+    if (!e) return;
+    text = e.label; apply = x => opSetEdgeLabel(e, x);
+    anchor = g.querySelector('.lbg');
+    if (!anchor) { const p = g.querySelector('.ln'), L = p.getTotalLength(), pt = p.getPointAtLength(L / 2), m = p.getScreenCTM(); const x = m.a * pt.x + m.c * pt.y + m.e, y = m.b * pt.x + m.d * pt.y + m.f; anchor = { getBoundingClientRect: () => ({ left: x - 40, top: y - 12, width: 80, height: 24 }) }; }
+  } else if (t === 'n') {
+    const n = M.notes[+v];
+    if (!n) return;
+    text = n.text.join('\n'); apply = x => opSetNote(n, x); anchor = g.querySelector('.nt'); multi = true;
+  } else return;
+  if (!anchor) anchor = g;
+  const inp = multi ? ied2 : ied, sr = stage.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+  const w = Math.max(ar.width + 24, multi ? 180 : 140), h = multi ? Math.max(ar.height + 10, 72) : 30;
+  inp.style.width = w + 'px'; inp.style.height = h + 'px';
+  inp.style.left = Math.max(stage.scrollLeft + 2, ar.left + ar.width / 2 - w / 2 - sr.left + stage.scrollLeft) + 'px';
+  inp.style.top = Math.max(stage.scrollTop + 2, ar.top + ar.height / 2 - h / 2 - sr.top + stage.scrollTop) + 'px';
+  inp.value = text; inp.hidden = false;
+  inp.focus({ preventScroll: true }); inp.select();
+  editing = { key, inp, apply, orig: text, isNew };
+}
+function stopEdit(ok) {
+  if (!editing) return;
+  const ed = editing;
+  editing = null;
+  ed.inp.hidden = true;
+  if (ok && ed.inp.value !== ed.orig) ed.apply(ed.inp.value);
+  else stage.focus({ preventScroll: true });
+}
+ied.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); stopEdit(true); }
+  else if (e.key === 'Escape') { e.preventDefault(); stopEdit(false); }
+});
+ied2.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); stopEdit(true); }
+  else if (e.key === 'Escape') { e.preventDefault(); stopEdit(false); }
+});
+ied.addEventListener('blur', () => stopEdit(true));
+ied2.addEventListener('blur', () => stopEdit(true));
+
+/* ================= メニュー ================= */
+const DIRS = [['TB', 'TB ↓'], ['LR', 'LR →'], ['BT', 'BT ↑'], ['RL', 'RL ←']];
+function menuFor(key, pt) {
+  const items = [];
+  if (!key) {
+    const R = regionAt(pt);
+    items.push({ label: R && R.scope.id != null ? `状態を追加 (${R.scope.id} の中)` : '状態を追加', k: 'ダブルクリック', fn: () => opAddState(R) });
+    items.push('-', { h: '図の向き (direction)' }, { row: DIRS.map(([d, l]) => ({ label: l, on: M.dir === d, fn: () => opSetDir(M.root, d) })) });
+    return items;
+  }
+  const t = key[0], v = key.slice(2);
+  if (t === 's') {
+    const s = M.states.get(v);
+    if (!s) return items;
+    if (s.pseudo) {
+      items.push({ h: s.kind === 'start' ? '開始 [*]' : '終了 [*]' }, { label: s.kind === 'start' ? 'この開始からの遷移をすべて削除' : 'この終了への遷移をすべて削除', k: 'Delete', fn: () => opDeleteState(v), danger: true });
+      return items;
+    }
+    items.push({ h: `${s.comp ? '複合状態' : '状態'} ${s.id}` });
+    if (s.kind === 'state') items.push({ label: '名前を編集', k: 'F2', fn: () => startEdit(key) });
+    items.push({ label: 'ID を変更', fn: () => startEdit(key, false, { id: true }) });
+    if (s.labels.length && s.kind === 'state' && !s.comp) items.push({ label: '説明行を追加', fn: () => opAddDesc(v) });
+    items.push('-', { label: '遷移を追加 (接続先をクリック)', fn: () => beginConnect(v) });
+    items.push({ label: '開始 [*] から遷移', fn: () => opStartEnd(v, 'start') }, { label: '終了 [*] へ遷移', fn: () => opStartEnd(v, 'end') });
+    items.push({ label: 'ノートを右に追加', fn: () => opAddNote(v, 'right') }, { label: 'ノートを左に追加', fn: () => opAddNote(v, 'left') });
+    if (s.kind === 'state') items.push({ label: s.comp ? '子状態を追加' : '子状態を追加 (複合状態にする)', fn: () => opAddChild(v) });
+    if (s.comp) {
+      items.push({ label: '並行領域を追加 (--)', fn: () => opAddRegion(v) });
+      items.push({ h: '内部の向き' }, { row: [['', '継承']].concat(DIRS.map(([d]) => [d, d])).map(([d, l]) => ({ label: l, on: (s.comp.dir || '') === d, fn: () => opSetDir(s.comp, d) })) });
+    } else items.push({ h: '種別' }, { row: [['state', '通常'], ['choice', '選択'], ['fork', '分岐'], ['join', '合流']].map(([kd, l]) => ({ label: l, on: s.kind === kd, fn: () => opSetKind(v, kd), tip: kd === 'state' ? '通常の状態' : `<<${kd}>>` })) });
+    items.push('-', { label: s.comp ? '削除 (内部を含む)' : '削除', k: 'Delete', fn: () => opDeleteState(v), danger: true });
+  } else if (t === 'e') {
+    const e = M.edges[+v];
+    if (!e) return items;
+    items.push({ h: `遷移 ${dispName(e.from)} → ${dispName(e.to)}` });
+    items.push({ label: 'ラベルを編集', k: 'F2', fn: () => startEdit(key) });
+    items.push({ label: '向きを反転', fn: () => opReverse(e), dis: e.from === e.to });
+    items.push('-', { label: '削除', k: 'Delete', fn: () => opDeleteEdge(e), danger: true });
+  } else if (t === 'n') {
+    const n = M.notes[+v];
+    if (!n) return items;
+    items.push({ h: `ノート (${dispName(n.target)})` }, { label: '編集', k: 'F2', fn: () => startEdit(key) }, { label: n.side === 'left' ? '右側へ移す' : '左側へ移す', fn: () => opNoteSide(n) }, '-', { label: '削除', k: 'Delete', fn: () => opDeleteNote(n), danger: true });
+  }
+  return items;
+}
+function mbtn(it) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('role', 'menuitem');
+  b.innerHTML = esc(it.label) + (it.k ? `<span class="k">${esc(it.k)}</span>` : '');
+  if (it.on) b.classList.add('on');
+  if (it.danger) b.classList.add('danger');
+  if (it.dis) b.disabled = true;
+  if (it.tip) b.title = it.tip;
+  b.addEventListener('click', ev => { ev.stopPropagation(); closeMenu(); it.fn(); });
+  return b;
+}
+function showMenu(x, y, items) {
+  menu.innerHTML = '';
+  for (const it of items) {
+    if (it === '-') { menu.appendChild(document.createElement('hr')); continue; }
+    if (it.h) { const d = document.createElement('div'); d.className = 'h'; d.textContent = it.h; menu.appendChild(d); continue; }
+    if (it.row) { const d = document.createElement('div'); d.className = 'row'; for (const r of it.row) d.appendChild(mbtn(r)); menu.appendChild(d); continue; }
+    menu.appendChild(mbtn(it));
+  }
+  if (!menu.children.length) return;
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+}
+function closeMenu() { if (!menu.hidden) { menu.hidden = true; menu.innerHTML = ''; } }
+document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
+window.addEventListener('resize', closeMenu);
+stage.addEventListener('scroll', closeMenu);
+
+/* ================= 図の操作 ================= */
+function svgPt(e) {
+  const svg = view.querySelector('svg');
+  if (!svg) return null;
+  const m = svg.getScreenCTM();
+  if (!m) return null;
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  return [p.x, p.y];
+}
+function regionAt(pt, S) {
+  if (!M) return null;
+  const regs = LAY ? LAY.regs.filter(r => S ? r.R.scope === S : r.depth === 0) : [];
+  let best = null;
+  if (pt) for (const r of regs) if (pt[0] >= r.x - 6 && pt[0] <= r.x + r.w + 6 && pt[1] >= r.y - 6 && pt[1] <= r.y + r.h + 6 && (!best || r.depth > best.depth)) best = r;
+  if (!best && pt) {
+    let bd = Infinity;
+    for (const r of regs) { const dx = Math.max(r.x - pt[0], 0, pt[0] - r.x - r.w), dy = Math.max(r.y - pt[1], 0, pt[1] - r.y - r.h), d = dx * dx + dy * dy; if (d < bd) { bd = d; best = r; } }
+  }
+  return best ? best.R : S ? S.regions[0] : M.root.regions[0];
+}
+function keyAt(e) {
+  const g = e.target && e.target.closest ? e.target.closest('[data-key]') : null;
+  return g && view.contains(g) ? g.dataset.key : null;
+}
+function hoverState(e) {
+  const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest ? el.closest('[data-key]') : null;
+  if (!g || !view.contains(g)) return null;
+  const k = g.dataset.key;
+  return /^[sc]:/.test(k) ? k.slice(2) : null;
+}
+function markDrop(id) {
+  view.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+  if (id) { const g = qk('s:' + id); if (g) g.classList.add('drop'); }
+}
+function setRubber(p0, p1) { const g = view.querySelector('.L-ovl'); if (g) g.innerHTML = `<path class="rb" d="M${fp(p0)}L${fp(p1)}" marker-end="url(#sdA2)"/>`; }
+function clearRubber() { const g = view.querySelector('.L-ovl'); if (g) g.innerHTML = ''; markDrop(null); }
+let drag = null, connMode = null;
+function rubberFrom(src, e) {
+  const pt = svgPt(e), A = LAY && LAY.byId.get(src);
+  if (!pt || !A) return;
+  const t = hoverState(e);
+  if (drag && t !== src) drag.left = true;
+  markDrop(t && !canEdge(src, t) ? t : null);
+  setRubber(clipPt(A, pt), pt);
+}
+function rubberRe(d, e) {
+  const pt = svgPt(e), ed = sel && sel[0] === 'e' ? edgeLay(+sel.slice(2)) : null;
+  if (!pt || !ed || !ed.p0) return;
+  const ee = ed.e, t = hoverState(e), from = d.key === 'h:from';
+  markDrop(t && !(from ? canEdge(t, ee.to) : canEdge(ee.from, t)) ? t : null);
+  if (from) setRubber(pt, ed.p1); else setRubber(ed.p0, pt);
+}
+function inScope(id, S) {
+  const s = M.states.get(id);
+  for (let x = s ? s.R.scope : null; x; x = x.parent) if (x === S) return true;
+  return false;
+}
+function beginConnect(src) { connMode = { src }; stage.classList.add('connecting'); toast('接続先の状態をクリック (Esc で中止)'); }
+function endConnect() { connMode = null; stage.classList.remove('connecting'); clearRubber(); }
+stage.addEventListener('pointerdown', e => {
+  if (e.target === ied || e.target === ied2) return;
+  if (editing) { stopEdit(true); e.preventDefault(); return; }
+  if (VIEW_MODE || !M || e.button !== 0) return;
+  closeMenu();
+  const key = keyAt(e);
+  if (connMode) {
+    const src = connMode.src, t = key && /^[sc]:/.test(key) ? key.slice(2) : null;
+    endConnect();
+    if (t) opAddEdge(src, t);
+    e.preventDefault();
+    return;
+  }
+  drag = { key, x0: e.clientX, y0: e.clientY, started: false, pid: e.pointerId, kind: 'click', left: false };
+  if (key && key.startsWith('h:')) drag.kind = 'reconn';
+  else if (key && /^[sc]:/.test(key)) { const s = M.states.get(key.slice(2)); if (s && s.kind !== 'end') { drag.kind = 'conn'; drag.src = s.id; } }
+  stage.focus({ preventScroll: true });
+  e.preventDefault();
+});
+stage.addEventListener('pointermove', e => {
+  if (connMode) { rubberFrom(connMode.src, e); return; }
+  if (!drag || drag.pid !== e.pointerId) return;
+  if (!drag.started) {
+    if (drag.kind === 'click' || Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+    drag.started = true;
+    try { stage.setPointerCapture(e.pointerId); } catch (er) {}   // クリック・ダブルクリックの対象が変わらないよう、ドラッグ開始時に捕捉
+    stage.classList.add('connecting');
+    if (drag.kind === 'conn') setSel('s:' + drag.src, false);
+  }
+  if (drag.kind === 'conn') rubberFrom(drag.src, e); else rubberRe(drag, e);
+});
+function endDrag(e, cancel) {
+  if (!drag || (e && drag.pid !== e.pointerId)) return;
+  const d = drag;
+  drag = null;
+  try { stage.releasePointerCapture(d.pid); } catch (er) {}
+  stage.classList.remove('connecting');
+  let tgt = !cancel && e ? hoverState(e) : null;
+  clearRubber();
+  if (cancel) return;
+  if (d.started && d.kind === 'conn' && tgt === d.src && !d.left) d.started = false;   // 元の状態から出ずに離した = クリック
+  if (!d.started) {
+    if (!d.key) setSel(null, true);
+    else if (d.key.startsWith('c:')) setSel('s:' + d.key.slice(2), true);
+    else if (!d.key.startsWith('h:')) setSel(d.key, true);
+    return;
+  }
+  if (d.kind === 'conn') {
+    const ts = tgt && M.states.get(tgt);
+    if (ts && ts.comp && inScope(d.src, ts.comp)) tgt = null;   // 自分を含む複合状態の空き部分へ離した = 新しい状態
+    if (tgt) opAddEdge(d.src, tgt); else { const s = M.states.get(d.src); if (s) opAddState(s.R, d.src); }
+  }
+  else if (d.kind === 'reconn') { const ee = sel && sel[0] === 'e' ? M.edges[+sel.slice(2)] : null; if (ee && tgt) opReconnect(ee, d.key === 'h:from' ? 'from' : 'to', tgt); }
+}
+stage.addEventListener('pointerup', e => endDrag(e, false));
+stage.addEventListener('pointercancel', e => endDrag(e, true));
+stage.addEventListener('dblclick', e => {
+  if (VIEW_MODE || !M || e.target === ied || e.target === ied2) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  if (!el || !stage.contains(el) || el === ied || el === ied2) return;
+  const key = keyAt({ target: el }), pt = svgPt(e);
+  if (!key) { opAddState(regionAt(pt)); return; }
+  const t = key[0], v = key.slice(2);
+  if (t === 's' || t === 'c') {
+    const s = M.states.get(v);
+    if (!s) return;
+    if (s.comp && el.classList.contains('cb')) { opAddState(regionAt(pt, s.comp)); return; }
+    if (s.pseudo) return;
+    const dl = el.closest('[data-d]');
+    startEdit('s:' + v, false, dl ? { desc: +dl.dataset.d } : {});
+  } else if (t === 'e' || t === 'n') startEdit(key);
+});
+stage.addEventListener('contextmenu', e => {
+  if (VIEW_MODE || !M || e.target === ied || e.target === ied2) return;
+  e.preventDefault();
+  if (editing) stopEdit(true);
+  if (connMode) endConnect();
+  let key = keyAt(e);
+  if (key && key.startsWith('c:')) key = 's:' + key.slice(2);
+  if (key && key.startsWith('h:')) key = sel;
+  if (key) setSel(key, true);
+  showMenu(e.clientX, e.clientY, menuFor(key, svgPt(e)));
+});
+document.addEventListener('keydown', e => {
+  if (editing) return;
+  const k = e.key || '', mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey && k.toLowerCase() === 's') { e.preventDefault(); if (!IN_MDEDIT && !VIEW_MODE) saveSrc(false); return; }
+  const inText = e.target === ta || (e.target.matches && e.target.matches('input,textarea,select'));
+  if (inText || VIEW_MODE) return;
+  if (k === 'Escape') {
+    if (drag && drag.started) endDrag(null, true);
+    else if (connMode) endConnect();
+    else if (!menu.hidden) closeMenu();
+    else setSel(null, false);
+    return;
+  }
+  if (mod && (k === 'z' || k === 'Z') && !e.shiftKey) { e.preventDefault(); hist('undo'); return; }
+  if (mod && (k === 'y' || k === 'Y' || ((k === 'z' || k === 'Z') && e.shiftKey))) { e.preventDefault(); hist('redo'); return; }
+  if (!sel || !M) return;
+  if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSel(); }
+  else if (k === 'F2' || k === 'Enter') { e.preventDefault(); startEdit(sel); }
+});
+
+/* ================= ソース欄・分割・拡大縮小 ================= */
+ta.addEventListener('input', update);
+ta.addEventListener('scroll', syncScroll);
+ta.addEventListener('keyup', caretSync);
+ta.addEventListener('click', caretSync);
+(() => {
+  const spl = $('#split');
+  let on = false;
+  spl.addEventListener('pointerdown', e => { on = true; spl.classList.add('on'); spl.setPointerCapture(e.pointerId); e.preventDefault(); });
+  spl.addEventListener('pointermove', e => {
+    if (!on) return;
+    const mr = $('main').getBoundingClientRect();
+    srcBox.style.width = Math.max(160, Math.min(mr.right - e.clientX, mr.width - 200)) + 'px';
+  });
+  const end = () => { if (!on) return; on = false; spl.classList.remove('on'); LS.set('w', String(parseFloat(srcBox.style.width) || '')); };
+  spl.addEventListener('pointerup', end);
+  spl.addEventListener('pointercancel', end);
+})();
+function applyZoom(z, anchor) {
+  z = Math.max(0.2, Math.min(3, z));
+  const svg = view.querySelector('svg');
+  let fx = 0, fy = 0;
+  if (svg && anchor) { const r = svg.getBoundingClientRect(); fx = (anchor[0] - r.left) / r.width; fy = (anchor[1] - r.top) / r.height; }
+  zoom = z;
+  if (svg && LAY) {
+    svg.setAttribute('width', r1(LAY.W * z)); svg.setAttribute('height', r1(LAY.H * z));
+    if (anchor) { const r = svg.getBoundingClientRect(); stage.scrollLeft += r.left + fx * r.width - anchor[0]; stage.scrollTop += r.top + fy * r.height - anchor[1]; }
+  }
+  $('#bZv').textContent = Math.round(z * 100) + '%';
+}
+function fitZoom() {
+  if (!LAY) return 1;
+  const cs = getComputedStyle(stage);
+  const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  return Math.max(0.2, Math.min(3, w / LAY.W, h / LAY.H));
+}
+stage.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); applyZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), [e.clientX, e.clientY]); }, { passive: false });
+$('#bZm').onclick = () => applyZoom(zoom / 1.2);
+$('#bZp').onclick = () => applyZoom(zoom * 1.2);
+$('#bZv').onclick = () => applyZoom(Math.abs(zoom - 1) > 0.01 ? 1 : fitZoom());
+
+/* ================= ファイル・ボタン ================= */
+function showName() { $('#fn').textContent = doc.name || ''; }
+const baseName = () => (doc.name || 'statediagram').replace(/\.[^.]+$/, '');
+function loadText(text, name, handle, undoable) {
+  text = String(text);
+  doc.crlf = /\r\n/.test(text);
+  text = text.replace(/\r\n?/g, '\n');
+  doc.name = name || ''; doc.handle = handle || null; doc.idx = 0; sel = null;
+  if (IN_MDEDIT) lastPosted = text;
+  showName();
+  if (undoable && !VIEW_MODE && M) commit(text.split('\n'), { sel: null });
+  else { ta.value = text; update(); }
+}
+async function saveBlob(name, text, type, types) {
+  if (window.showSaveFilePicker) {
+    try { const h = await showSaveFilePicker({ suggestedName: name, types }); const w = await h.createWritable(); await w.write(text); await w.close(); toast('保存した: ' + h.name); return h; }
+    catch (e) { if (e.name === 'AbortError') return null; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast('ダウンロード: ' + name);
+  return { name };
+}
+async function saveSrc(asNew) {
+  const text = doc.crlf ? ta.value.replace(/\n/g, '\r\n') : ta.value;
+  if (!asNew && doc.handle && doc.handle.createWritable) {
+    try { const w = await doc.handle.createWritable(); await w.write(text); await w.close(); toast('保存した: ' + doc.handle.name); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const h = await saveBlob(doc.name || (doc.md ? 'statediagram.md' : 'statediagram.mmd'), text, 'text/plain', [{ description: 'Mermaid / Markdown', accept: { 'text/plain': ['.mmd', '.md', '.mermaid', '.txt'] } }]);
+  if (h && h.name) { doc.handle = h; doc.name = h.name; showName(); LS.set('name', doc.name); }
+}
+function saveSvg() {
+  const svg = view.querySelector('svg');
+  if (!svg || !LAY) { toast('図がない'); return; }
+  const NS = 'http://www.w3.org/2000/svg', c = svg.cloneNode(true), cs = getComputedStyle(document.documentElement);
+  c.querySelectorAll('.conn,.hit,.L-ovl,.L-hnd').forEach(x => x.remove());
+  c.querySelectorAll('.sel,.drop').forEach(x => x.classList.remove('sel', 'drop'));
+  c.querySelectorAll('[marker-end]').forEach(x => x.setAttribute('marker-end', 'url(#sdA)'));
+  c.setAttribute('width', r1(LAY.W)); c.setAttribute('height', r1(LAY.H));
+  const st = document.createElementNS(NS, 'style');
+  st.textContent = SVG_CSS.replace(/var\((--[\w-]+)\)/g, (m0, n) => cs.getPropertyValue(n).trim() || m0);
+  const bg = document.createElementNS(NS, 'rect');
+  bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', cs.getPropertyValue('--panel').trim() || '#ffffff');
+  c.insertBefore(bg, c.firstChild); c.insertBefore(st, c.firstChild);
+  saveBlob(baseName() + '.svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c), 'image/svg+xml', [{ description: 'SVG 画像', accept: { 'image/svg+xml': ['.svg'] } }]);
+}
+async function copyMd() {
+  const blk = M ? M.lines.slice(M.b0, M.b1).join('\n') : ta.value;
+  try { await navigator.clipboard.writeText('```mermaid\n' + blk.replace(/\s+$/, '') + '\n```\n'); toast('Markdown (```mermaid) をコピーした'); }
+  catch (e) { toast('コピーできない: ' + e.message); }
+}
+async function openFile() {
+  if (window.showOpenFilePicker) {
+    try { const [h] = await showOpenFilePicker({ types: [{ description: 'Mermaid / Markdown', accept: { 'text/plain': ['.mmd', '.mermaid', '.md', '.markdown', '.txt'] } }] }); const f = await h.getFile(); loadText(await f.text(), f.name, h, true); }
+    catch (e) { if (e.name !== 'AbortError') toast('開けない: ' + e.message); }
+    return;
+  }
+  $('#fileIn').click();
+}
+$('#fileIn').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadText(await f.text(), f.name, null, true); });
+window.addEventListener('dragover', e => { if (!IN_MDEDIT && !VIEW_MODE) e.preventDefault(); });
+window.addEventListener('drop', async e => { if (IN_MDEDIT || VIEW_MODE) return; e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadText(await f.text(), f.name, null, true); });
+$('#bSample').onclick = () => loadText(SAMPLE, '', null, true);
+$('#bOpen').onclick = openFile;
+$('#bSave').onclick = e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [
+    { label: 'ソースを保存', k: 'Ctrl+S', fn: () => saveSrc(false) },
+    { label: '名前を付けて保存…', fn: () => saveSrc(true) },
+    { label: 'SVG 画像で保存…', fn: saveSvg },
+    { label: 'Markdown (```mermaid) をコピー', fn: copyMd }
+  ]);
+};
+$('#bAdd').onclick = () => {
+  if (!M) { toast('stateDiagram の図がない'); return; }
+  const s = sel && sel[0] === 's' ? M.states.get(sel.slice(2)) : null;
+  opAddState(s ? (s.comp ? s.comp.regions[0] : s.R) : M.root.regions[0]);
+};
+$('#sDir').onchange = e => { if (M) opSetDir(M.root, e.target.value); };
+$('#sBlk').onchange = e => { doc.idx = +e.target.value; sel = null; update(); };
+function goMode(edit) {
+  if (!VIEW_MODE) persist();
+  const u = new URL(location.href), p = new URLSearchParams(u.search);
+  if (edit) p.set('e', ''); else p.delete('e');
+  const qs = p.toString().replace(/=(?=&|$)/g, '');
+  u.search = qs ? '?' + qs : '';
+  if (u.hash.startsWith('#src=')) u.hash = '#src=' + encodeURIComponent(ta.value);
+  location.href = u.toString();
+}
+$('#bView').onclick = () => goMode(false);
+$('#bEdit').onclick = () => goMode(true);
+function readHashSrc() {
+  const h = window.MDEDIT_HASH || location.hash;
+  try { if (h.startsWith('#src=')) return decodeURIComponent(h.slice(5)); } catch (e) {}
+  return null;
+}
+window.addEventListener('hashchange', () => { if (IN_MDEDIT) return; const s = readHashSrc(); if (s != null && s !== ta.value) loadText(s, '', null, false); });
+
+/* ================= mdedit 連携 (?mdedit 付きで iframe 内に開かれた時のみ) =================
+   seqedit / table と同じ取り決め。子 → 親: {mdedit:1,type} ready / src {src} (変更毎の全文) / commit {src} (Ctrl+S) /
+   size {h} (インライン時の高さ) / wantEdit (表示状態でダブルクリック)。親 → 子: get {id} / set {src} / theme {theme} / measure */
+function mdPost(m) { try { parent.postMessage(Object.assign({ mdedit: 1 }, m), '*'); } catch (e) {} }
+function mdInline() {
+  document.documentElement.classList.add('mdx-inline');
+  const css = document.createElement('style');
+  css.textContent = [
+    'html.mdx-inline,html.mdx-inline body{height:auto;overflow:hidden;background:transparent}',
+    'html.mdx-inline body{display:block;position:relative}',
+    'html.mdx-inline .src{position:absolute!important;left:-10000px;top:0;width:10px!important;height:10px;overflow:hidden}',   // 取り消し (execCommand) に使うので非表示にせず画面外へ
+    'html.mdx-inline #split{display:none!important}',
+    'html.mdx-inline main{display:block;height:auto!important;background:transparent}',
+    'html.mdx-inline #stage{overflow-x:auto;overflow-y:hidden;padding:10px;background:transparent}',
+    'html.mdx-inline body:not(.view-only) #stage{padding-bottom:46px}',
+    'html.mdx-inline header.bar,html.mdx-inline .dock{position:absolute;top:auto;bottom:6px;z-index:20;margin:0;min-height:0;opacity:0;transition:opacity .15s}',
+    'html.mdx-inline header.bar{left:auto;right:8px;padding:3px 6px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow);flex-wrap:nowrap}',
+    'html.mdx-inline header.bar .brand,html.mdx-inline #fn,html.mdx-inline header.bar .sp{display:none}',
+    'html.mdx-inline .dock{left:8px}',
+    'html.mdx-inline body:hover header.bar,html.mdx-inline body:hover .dock,html.mdx-inline header.bar:focus-within,html.mdx-inline .dock:focus-within{opacity:1}',
+    'html.mdx-inline body.view-only header.bar{display:none!important}',
+    'html.mdx-inline footer{display:block!important;position:fixed;left:50%;top:8px;z-index:70;min-height:0;padding:0;border:0;overflow:visible;transform:translateX(-50%);pointer-events:none}',
+    'html.mdx-inline footer>:not(#st){display:none}',
+    'html.mdx-inline #st.on{padding:5px 12px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow)}'
+  ].join('\n');
+  document.head.appendChild(css);
+  let lastH = -1, tmr = 0;
+  const need = () => { let h = Math.ceil(stage.getBoundingClientRect().height); if (!menu.hidden) h = Math.max(h, Math.ceil(menu.getBoundingClientRect().bottom + 12)); return h; };
+  const report = () => { tmr = 0; const h = need(); if (h !== lastH) { lastH = h; mdPost({ type: 'size', h }); } };
+  const sched = () => { if (!tmr) tmr = setTimeout(report, 0); };   // 画面外の iframe では requestAnimationFrame が呼ばれないため setTimeout
+  new ResizeObserver(sched).observe(stage);
+  new MutationObserver(sched).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class', 'width', 'height'] });
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.mdedit !== 1) return;
+    if (d.type === 'theme') { if (d.theme) document.documentElement.dataset.theme = d.theme; else delete document.documentElement.dataset.theme; render(); applySel(false); }
+    else if (d.type === 'set' && typeof d.src === 'string' && d.src !== ta.value) loadText(d.src, '', null, false);
+    else if (d.type === 'measure') sched();
+  });
+  if (VIEW_MODE) document.addEventListener('dblclick', () => mdPost({ type: 'wantEdit' }));
+  sched();
+}
+if (IN_MDEDIT) {
+  const st0 = document.createElement('style');
+  st0.textContent = '.fileops{display:none!important}';
+  document.head.appendChild(st0);
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.mdedit !== 1) return;
+    if (d.type === 'get') { stopEdit(true); setTimeout(() => mdPost({ type: 'src', id: d.id, src: ta.value }), 0); }
+  });
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key || '').toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); stopEdit(true); setTimeout(() => mdPost({ type: 'commit', src: ta.value }), 0); }
+  }, true);
+  for (const t of ['dragover', 'drop']) window.addEventListener(t, e => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
+  if (QS.has('inline')) mdInline();
+}
+
+/* ================= 起動 ================= */
+(() => {
+  const w = parseFloat(LS.get('w'));
+  if (w >= 160) srcBox.style.width = Math.min(w, Math.max(160, innerWidth - 260)) + 'px';
+  let src = readHashSrc(), name = '';
+  if (src == null && !IN_MDEDIT) { src = LS.get('src'); if (src != null) name = LS.get('name') || ''; }
+  if (src == null) src = SAMPLE;
+  loadText(src, name, null, false);
+  if (IN_MDEDIT) mdPost({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

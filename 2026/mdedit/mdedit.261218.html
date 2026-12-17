@@ -1,5 +1,3 @@
-<!-- 🤖 AI 生成 (2026-12-17): mdedit.html を再構成した案 a「インライン埋め込み」。表・シーケンス図をプレビュー内で table/table.html・seqedit/seqedit.html の iframe としてその場で表示・編集する。モーダル呼び出しと mdedit 独自の表編集 (行列メニュー・選択・ドラッグ) は撤去 -->
-<meta charset="utf-8">
 <title>クエリ Markdown エディタ</title>
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -137,7 +135,7 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 /* ---------- preview ---------- */
 .out{flex:1; min-height:0; overflow:auto; padding:18px 24px 45vh}
 .md{
-  color:var(--ink);   /* 🤖 2026-12-17: プレビュー領域の全幅で描画 (旧 max-width:64ch; margin:0 auto を削除) */
+  max-width:64ch; margin:0 auto; color:var(--ink);
   font-family:var(--prose); font-size:15.5px; line-height:1.85;
 }
 .md>*:first-child{margin-top:0}
@@ -216,7 +214,7 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 }
 .toast.on{opacity:1; transform:translate(-50%,0)}
 
-/* ---------- ポップアップメニュー（表示形式メニュー） ---------- */
+/* ---------- 表：行/列 操作メニュー ---------- */
 .tmenu{
   position:fixed; z-index:20; min-width:168px;
   background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
@@ -231,6 +229,37 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 .tmenu button[aria-checked="true"]{color:var(--accent); font-weight:500; background:var(--accent-soft)}
 .tmenu button .mark{display:inline-block; width:1.1em; color:var(--accent)}
 .tmenu .sep{height:1px; background:var(--line); margin:4px 2px}
+
+/* 行/列の選択マーカー（表の上端・左端） */
+.tmarks{position:fixed; inset:0; pointer-events:none; z-index:15}
+.tmark{
+  position:fixed; pointer-events:auto; padding:0; margin:0; min-width:0;
+  background:var(--panel-3); border:1px solid var(--line-2); border-radius:4px; cursor:grab;
+  /* つかみやすいように中央にグリップ（点線）を出す */
+  background-image:radial-gradient(circle, var(--muted) 1px, transparent 1.2px);
+  background-size:5px 5px; background-position:center;
+  transition:background-color .15s ease, border-color .15s ease, transform .15s cubic-bezier(.2,0,0,1), box-shadow .15s ease;
+}
+.tmark:hover{background-color:var(--accent-soft); border-color:var(--accent)}
+.tmark.on{background-color:var(--accent); border-color:var(--accent); background-image:none}
+.tmark.dragging{
+  cursor:grabbing; opacity:.95; transform:scale(1.12);
+  box-shadow:0 4px 14px rgba(45,91,185,.35); z-index:20;
+  background-color:var(--accent); border-color:var(--accent);
+}
+.tdrop{
+  position:fixed; z-index:16; pointer-events:none; background:var(--accent);
+  border-radius:3px; box-shadow:0 0 8px rgba(45,91,185,.55);
+  transition:left .08s cubic-bezier(.2,0,0,1), top .08s cubic-bezier(.2,0,0,1), width .08s ease, height .08s ease, opacity .12s ease;
+}
+.md .tcell-sel{background:var(--accent-soft); transition:background-color .15s ease}
+.md .tcell-selcell{cursor:grab}
+.md .tcell-selcell:active{cursor:grabbing}
+.md .tcell-dragging{
+  background:var(--accent-soft);
+  outline:1px dashed var(--accent);
+  outline-offset:-1px;
+}
 
 /* ---------- 入力ダイアログ（prompt() の代替：Electron 等では prompt が使えない） ---------- */
 .ask{
@@ -248,21 +277,29 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 }
 .ask-btns{display:flex; justify-content:flex-end; gap:6px; margin-top:11px}
 
-/* 🤖 ---------- 埋め込みエディタ（表 = table、シーケンス図 = seqedit を iframe でプレビュー内に置く。2026-12-17 案 a） ---------- */
+/* 🤖 ---------- GUI エディタ連携（seqedit / table を iframe で呼び出す。2026-12-15 追加） ---------- */
 .out{position:relative}
-.md .emb{position:relative; margin:0 0 1.2em; border:1px solid var(--line); border-radius:var(--r); background:var(--panel); transition:box-shadow .12s ease, border-color .12s ease}
-.md .emb iframe{display:block; width:100%; height:80px; border:0; border-radius:var(--r); background:transparent}
-.md .emb[data-mode="edit"]{border-color:var(--line-2)}
-.md .emb:hover{box-shadow:0 0 0 2px var(--accent-soft)}
-.md .emb.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft)}
-.emb-btn{
-  position:absolute; top:4px; right:4px; z-index:2; padding:2px 9px; font:11.5px/1.6 var(--ui);
-  background:var(--panel); border:1px solid var(--accent); border-radius:999px; color:var(--accent); cursor:pointer;
-  box-shadow:0 2px 8px rgba(0,0,0,.14); opacity:0; transition:opacity .12s ease;
+.blkbtn{
+  position:absolute; z-index:5; padding:2px 9px; font-size:11.5px;
+  background:var(--panel); border-color:var(--accent); color:var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,.14);
 }
-.emb:hover .emb-btn,.emb-btn:focus-visible{opacity:1}
-.emb-btn:hover{background:var(--accent); color:var(--accent-ink)}
-.editing .emb-btn{display:none}
+.blkbtn:hover{background:var(--accent); color:var(--accent-ink)}
+.md [data-ed]{transition:box-shadow .12s ease}
+.md [data-ed].ed-hover{box-shadow:0 0 0 2px var(--accent-soft)}
+.mdx{position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.32); display:flex; padding:14px}
+.mdx[hidden]{display:none}
+.mdx-box{
+  flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:0 12px 40px rgba(0,0,0,.3);
+}
+.mdx-head{display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line); background:var(--panel-2)}
+.mdx-head b{font-weight:600; font-size:13px; color:var(--ink)}
+.mdx-head .sp{flex:1}
+.mdx-hint{font-family:var(--mono); font-size:11px; color:var(--muted)}
+#mdx-frame{flex:1; width:100%; border:0; background:var(--panel)}
+
 @media (max-width:820px){
   .wrap{grid-template-columns:none!important; grid-template-rows:var(--split) 7px 1fr}
   body[data-view="write"] .wrap{grid-template-rows:1fr 0 0}
@@ -274,11 +311,11 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 }
 @media print{
   body{overflow:visible; display:block; background:#fff; color:#000}
-  .bar,.tools,.gutter,.pane--src,.status,.toast,.pane-head,.emb-btn{display:none!important}
+  .bar,.tools,.gutter,.pane--src,.status,.toast,.pane-head,.blkbtn,.mdx{display:none!important}
   .wrap{display:block}
   .out{overflow:visible; padding:0}
   .md{max-width:none; color:#000}
-  .md pre.code,.md .tablewrap,.md .emb{break-inside:avoid}
+  .md pre.code,.md .tablewrap{break-inside:avoid}
 }
 </style>
 
@@ -316,9 +353,9 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
   <button data-act="link" title="リンク (Ctrl+K)">リンク</button>
   <button data-act="img" title="画像">画像</button>
   <button data-act="fence" title="コードブロック">```</button>
-  <button data-act="table" title="表を挿入 (プレビュー内でそのまま編集)">表</button>
-  <button data-act="seq" title="シーケンス図 (Mermaid) を挿入し、プレビュー内でそのまま編集">図</button>
-  <button data-act="gui" title="カーソル位置の表・シーケンス図をプレビュー内で編集 (編集状態にしてフォーカス)。表示中のブロックはダブルクリックでも編集状態になる">GUI編集</button>
+  <button data-act="table" title="表">表</button>
+  <button data-act="seq" title="シーケンス図 (Mermaid) を挿入して図エディタで編集">図</button>
+  <button data-act="gui" title="カーソル位置の表・シーケンス図を GUI エディタ (table / seqedit) で編集。プレビューのブロックをダブルクリックしても開く">GUI編集</button>
   <button data-act="hr" title="区切り線">―</button>
   <span class="hint" id="cursor">1:1</span>
 </div>
@@ -336,7 +373,7 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
       <span class="sp"></span>
       <button id="btn-pedit" aria-pressed="false" title="プレビューを直接書き換える（結果はソースへ反映）">直接編集</button>
     </div>
-    <div class="out" id="out"><article class="md" id="md"></article></div>
+    <div class="out" id="out"><article class="md" id="md"></article><button type="button" class="blkbtn" id="blkbtn" hidden></button></div>
   </section>
 </main>
 
@@ -351,6 +388,22 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="tmenu" id="tmenu" role="menu" hidden></div>
+<div class="tmarks" id="tmarks" hidden></div>
+<div class="tdrop" id="tdrop" hidden></div>
+<!-- 🤖 GUI エディタ (seqedit / table) 呼び出し用モーダル -->
+<div class="mdx" id="mdx" hidden role="dialog" aria-modal="true" aria-labelledby="mdx-title">
+  <div class="mdx-box">
+    <div class="mdx-head">
+      <b id="mdx-title">GUI エディタ</b><span class="sp"></span>
+      <span class="mdx-hint">Ctrl+S: 反映して閉じる</span>
+      <button type="button" id="mdx-cancel">キャンセル</button>
+      <button type="button" id="mdx-ok" class="primary">反映して閉じる</button>
+    </div>
+    <iframe id="mdx-frame" title="GUI エディタ"></iframe>
+  </div>
+</div>
+
 <script>
 "use strict";
 /* =========================================================
@@ -507,14 +560,14 @@ function list(lines, i){
 
 /* 🤖 map（最上位の呼び出しのみ渡す）: 出力した各ブロック要素に対応するソース行範囲 {l0, l1(排他), ed} を積む。
    ed = "seq"（seqedit で編集できる Mermaid sequenceDiagram / PlantUML のコードブロック）| "table" | ""。
-   ed のある要素は空の入れ物 <div class="emb"> にする（中身の iframe は renderPreview が入れる。案 a） */
+   ed のある要素には data-ed 属性を付ける（GUI エディタ呼び出し用） */
 function blocks(lines, map){
   const out = [];
   let i = 0, i0 = 0, m;
   const add = (html, ed) => {
     if(map){
       map.push({ l0: i0, l1: i, ed: ed || "" });
-      if(ed) html = '<div class="emb" data-ed="' + ed + '" contenteditable="false"></div>';
+      if(ed) html = html.replace(/^<(\w+)/, '<$1 data-ed="' + ed + '"');
     }
     out.push(html);
   };
@@ -628,18 +681,6 @@ const SAMPLE = [
 "- [x] コードブロック",
 "- [ ] 数式（未対応）",
 "",
-"## 表とシーケンス図",
-"",
-"表と Mermaid の sequenceDiagram（PlantUML も可）はプレビュー内でそのまま GUI 編集できます（表 = table、図 = seqedit を埋め込み）。",
-"",
-"```mermaid",
-"sequenceDiagram",
-"  participant U as ユーザー",
-"  participant E as mdedit",
-"  U->>E: Markdown を入力",
-"  E-->>U: プレビュー",
-"```",
-"",
 "```js",
 'const url = "mdedit.html#md=" + encodeURIComponent(text);',
 "```",
@@ -664,6 +705,10 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 };
 const embedded = (() => { try{ return window.self !== window.top; }catch(e){ return true; } })();
+
+/* 表の行/列選択の状態（マーカー UI は「5. プレビュー直接編集」側で実装） */
+const tmarks = $("tmarks"), tdrop = $("tdrop");
+let tsel = { table: null, rows: new Set(), cols: new Set(), cells: new Set() };
 
 let toastTimer;
 function toast(msg){
@@ -712,50 +757,13 @@ function renderUrlMode(){
 
 /* --- 描画 --- */
 let raf = 0, dirty = false;
-/* 🤖 案 a: 最上位ブロック単位で差分更新する。各要素の _key（埋め込みは種別+本文、他は outerHTML）を比べ、
-   先頭・末尾の一致分はそのまま残す。中間の埋め込みは同じ種別を順に対応付けて iframe を使い回し、本文の変更は
-   {type:"set"} で中身だけ差し替える（作り直すと編集中の状態が消えるため。要素は動かさない: 動かすと iframe が再読込される） */
-let domDirty = false;                        // 直接編集で DOM が書き換わった（outerHTML の _key が当てにならない）
 function renderPreview(){
-  const map = [], html = mdToHtml(src.value, map), raw = src.value.split("\n");
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  const nu = Array.from(tpl.content.children).map((el, k) => {
-    const b = map[k];
-    if(b && b.ed && el.classList.contains("emb")){
-      const text = raw.slice(b.l0, b.l1).join("\n");
-      return { el, ed: b.ed, text, key: embKey(b.ed, text) };
-    }
-    return { el, ed: "", key: el.outerHTML };
-  });
-  Array.from(mdEl.childNodes).forEach(n => { if(n.nodeType !== 1) n.remove(); });
-  const old = Array.from(mdEl.children);
-  if(domDirty){ old.forEach(el => { if(!el._emb) el._key = null; }); domDirty = false; }
-  let p = 0, s = 0;
-  while(p < old.length && p < nu.length && old[p]._key === nu[p].key) p++;
-  while(s < old.length - p && s < nu.length - p && old[old.length - 1 - s]._key === nu[nu.length - 1 - s].key) s++;
-  const oldMid = old.slice(p, old.length - s), nuMid = nu.slice(p, nu.length - s);
-  const oldEmb = oldMid.filter(el => el._emb), keep = new Map();
-  let q = 0;
-  nuMid.forEach(n => {
-    if(!n.ed) return;
-    while(q < oldEmb.length && oldEmb[q]._emb.ed !== n.ed) q++;
-    if(q < oldEmb.length) keep.set(n, oldEmb[q++]);
-  });
-  const kept = new Set(keep.values());
-  oldMid.forEach(el => { if(!kept.has(el)) el.remove(); });
-  const next = [];
-  for(let k = nuMid.length - 1, nk = s ? old[old.length - s] : null; k >= 0; k--){
-    next[k] = nk;
-    if(keep.has(nuMid[k])) nk = keep.get(nuMid[k]);
-  }
-  nuMid.forEach((n, k) => {
-    const o = keep.get(n);
-    if(o) return embSet(o, n.text);
-    const el = n.ed ? embCreate(n.ed, n.text) : n.el;
-    el._key = n.key;
-    mdEl.insertBefore(el, next[k]);
-  });
+  mdEl.innerHTML = mdToHtml(src.value, []);             // 🤖 [] を渡すと表・図に data-ed が付く
+  blkbtnShow(null);
+  tsel = { table: null, rows: new Set(), cols: new Set(), cells: new Set() };   // DOM を作り直すので選択は解除
+  tmarks.hidden = true;
+  tmarks.innerHTML = "";
+  tdrop.hidden = true;
 }
 function renderMeta(){
   const text = src.value;
@@ -785,7 +793,7 @@ function render(skipPreview){
 let saveTimer;
 function schedule(skipPreview){
   cancelAnimationFrame(raf);
-  raf = requestAnimationFrame(() => { raf = 0; render(skipPreview); });
+  raf = requestAnimationFrame(() => render(skipPreview));
   if(!dirty){
     dirty = true;
     $("dot").classList.add("dirty");
@@ -894,11 +902,6 @@ function askText(label, value){
     inp.select();
   });
 }
-const tableLines = size => [
-  "| " + Array.from({ length: size.cols }, (_, i) => "見出し" + (i + 1)).join(" | ") + " |",
-  "|" + "---|".repeat(size.cols),
-  ...Array.from({ length: size.rows }, () => "|" + " |".repeat(size.cols))
-];
 async function promptTableSize(){
   const raw = await askText("行数,列数（見出し行を除く本文の行数）", "2,3");
   if(raw === null) return null;
@@ -935,17 +938,20 @@ const ACTS = {
             if(!size) return;
             src.focus();
             src.setSelectionRange(a, b);              // ダイアログ表示中に移った選択を戻す
-            insertBlock(tableLines(size).join("\n"));
+            const head = "| " + Array.from({ length: size.cols }, (_, i) => "見出し" + (i + 1)).join(" | ") + " |";
+            const sep  = "|" + "---|".repeat(size.cols);
+            const body = Array.from({ length: size.rows }, () => "|" + " |".repeat(size.cols)).join("\n");
+            insertBlock([head, sep, body].join("\n"));
           },
   hr:     () => insertBlock("---"),
-  seq:    () => insertEdBlock(SEQ_NEW, "seq"),
-  gui:    () => embAtCaret()
+  seq:    () => guiInsertSeq(),
+  gui:    () => guiAtCaret()
 };
 document.querySelectorAll(".tools button").forEach(b => {
   b.addEventListener("mousedown", e => e.preventDefault());   // 編集中の選択を保持
   b.addEventListener("click", async () => {
     const act = b.dataset.act;
-    if(previewEdit && lastFocus === "md" && PACTS[act]){ await PACTS[act](); if(act !== "table") syncFromPreview(); return; }
+    if(previewEdit && lastFocus === "md" && PACTS[act]){ await PACTS[act](); syncFromPreview(); return; }
     await ACTS[act]();
   });
 });
@@ -1048,7 +1054,6 @@ $("btn-theme").addEventListener("click", () => {
   const next = isDark ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   store.set(LS.theme, next);
-  embAll().forEach(box => embPost(box, { type: "theme", theme: next }));
 });
 const gutter = $("gutter");
 function setSplit(pct){
@@ -1198,7 +1203,6 @@ function blockNode(n){
     return t ? escLineStart(mdEsc(t)) : "";
   }
   if(n.nodeType !== 1) return "";
-  if(n._emb) return n._emb.src;                       // 🤖 埋め込み（表・図）はブロックの本文そのもの
   const tag = n.nodeName.toLowerCase();
   if(/^h[1-6]$/.test(tag)){
     const t = inlOf(n).replace(/\u200B/g, "").trim();
@@ -1316,7 +1320,6 @@ function setPreviewEdit(on){
   pbtn.setAttribute("aria-pressed", on ? "true" : "false");
   paneOut.classList.toggle("editing", on);
   store.set(LS.pedit, on ? "1" : "0");
-  embAll().forEach(box => { box._emb.force = false; embReload(box); });
 }
 pbtn.addEventListener("click", () => setPreviewEdit(!previewEdit));
 
@@ -1330,7 +1333,6 @@ function syncFromPreview(){
 }
 mdEl.addEventListener("input", () => {
   if(!previewEdit) return;
-  domDirty = true;
   cancelAnimationFrame(pRaf);
   pRaf = requestAnimationFrame(syncFromPreview);
 });
@@ -1409,6 +1411,633 @@ function restoreSel(r){
   s.addRange(r);
 }
 
+/* 表の直後（.table-right）へカーソルを送る。Tab と → キーで共有
+   ※ tablewrap の「外」の兄弟要素にする（中に入れると罫線ボックスが1行分伸びて見える） */
+function tableRightTarget(tableWrap){
+  let trg = tableWrap.nextElementSibling;
+  if(!trg || !trg.classList.contains("table-right")){
+    trg = document.createElement("span");
+    trg.className = "table-right";
+    trg.innerHTML = "​";
+    tableWrap.insertAdjacentElement("afterend", trg);
+  }
+  return trg;
+}
+function moveCaretToTableRight(tableWrap){
+  const range = document.createRange();
+  range.selectNodeContents(tableRightTarget(tableWrap));
+  range.collapse(false);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+function caretAtEnd(el, sel){
+  if(!sel.rangeCount || !sel.isCollapsed) return false;
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.setStart(sel.focusNode, sel.focusOffset);
+  return r.toString().length === 0;
+}
+
+/* =========================================================
+   表：行/列の追加・削除・移動（セル上で右クリック）
+   ========================================================= */
+function tableCtxAt(node){
+  let cur = node, cell = null, row = null, table = null, tableWrap = null;
+  while(cur && cur !== mdEl){
+    if(!cell && cur.nodeType === 1 && /^(TD|TH)$/.test(cur.nodeName)) cell = cur;
+    if(!row && cur.nodeType === 1 && cur.nodeName === "TR") row = cur;
+    if(!table && cur.nodeType === 1 && cur.nodeName === "TABLE") table = cur;
+    if(cur.nodeType === 1 && cur.classList?.contains("tablewrap")){ tableWrap = cur; break; }
+    cur = cur.parentNode;
+  }
+  if(!cell || !row || !table || !tableWrap) return null;
+  return { cell, row, table, tableWrap, isHeader: row.parentElement.nodeName === "THEAD",
+    colIndex: Array.from(row.children).indexOf(cell) };
+}
+const tRows = table => Array.from(table.querySelectorAll("tr"));
+function tFocusCell(cell){
+  if(!cell) return;
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  range.collapse(true);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+function tRowInsert(ctx, after){
+  const table = ctx.table;
+  const cols = table.querySelector("tr").children.length;
+  let tbody = table.querySelector("tbody");
+  if(!tbody){ tbody = document.createElement("tbody"); table.appendChild(tbody); }
+  const tr = document.createElement("tr");
+  for(let k = 0; k < cols; k++){ const td = document.createElement("td"); td.innerHTML = "<br>"; tr.appendChild(td); }
+  if(ctx.isHeader){
+    if(!after) return null;                    // ヘッダーの上には挿入できない
+    tbody.insertBefore(tr, tbody.firstChild);
+  }else{
+    ctx.row.parentElement.insertBefore(tr, after ? ctx.row.nextSibling : ctx.row);
+  }
+  return tr;
+}
+function tRowDelete(ctx){
+  if(ctx.isHeader) return false;                // ヘッダー行は削除不可
+  ctx.row.remove();
+  return true;
+}
+function tColInsert(ctx, after){
+  const idx = ctx.colIndex + (after ? 1 : 0);
+  tRows(ctx.table).forEach(tr => {
+    const isHead = tr.parentElement.nodeName === "THEAD";
+    const cell = document.createElement(isHead ? "th" : "td");
+    cell.innerHTML = "<br>";
+    tr.insertBefore(cell, tr.children[idx] || null);
+  });
+}
+function tColDelete(ctx){
+  const headRow = ctx.table.querySelector("tr");
+  if(headRow.children.length <= 1) return false; // 最後の1列は削除不可
+  const idx = ctx.colIndex;
+  tRows(ctx.table).forEach(tr => { if(tr.children[idx]) tr.children[idx].remove(); });
+  return true;
+}
+/* --- 選択中の行/列に対するまとめ操作 --- */
+function tColsDelete(table, idxs){
+  const headRow = table.querySelector("tr");
+  if(!idxs.length || headRow.children.length - idxs.length < 1) return false;
+  idxs.slice().sort((a, b) => b - a)
+    .forEach(i => tRows(table).forEach(tr => { if(tr.children[i]) tr.children[i].remove(); }));
+  return true;
+}
+function tRowsInsert(table, rows, after){
+  const tbody = table.querySelector("tbody");
+  if(!tbody || !rows.length) return false;
+  const cols = table.querySelector("tr").children.length;
+  const all = Array.from(tbody.children);
+  const sorted = rows.slice().sort((a, b) => all.indexOf(a) - all.indexOf(b));
+  const ref = after ? sorted[sorted.length - 1].nextSibling : sorted[0];
+  for(let n = 0; n < rows.length; n++){          // 選択と同じ本数を挿入
+    const tr = document.createElement("tr");
+    for(let k = 0; k < cols; k++){ const td = document.createElement("td"); td.innerHTML = "<br>"; tr.appendChild(td); }
+    tbody.insertBefore(tr, ref);
+  }
+  return true;
+}
+function tColsInsert(table, idxs, after){
+  if(!idxs.length) return false;
+  const at = after ? Math.max.apply(null, idxs) + 1 : Math.min.apply(null, idxs);
+  for(let n = 0; n < idxs.length; n++){           // 選択と同じ列数を挿入
+    tRows(table).forEach(tr => {
+      const cell = document.createElement(tr.parentElement.nodeName === "THEAD" ? "th" : "td");
+      cell.innerHTML = "<br>";
+      tr.insertBefore(cell, tr.children[at] || null);
+    });
+  }
+  return true;
+}
+
+/* --- 行/列/セル の選択状態（3種類は互いに排他） --- */
+function tselClear(){
+  if(tsel.table) tsel.table.querySelectorAll(".tcell-sel").forEach(c => c.classList.remove("tcell-sel", "tcell-selcell"));
+  tsel = { table: null, rows: new Set(), cols: new Set(), cells: new Set() };
+}
+function tselPaint(){
+  const t = tsel.table;
+  if(!t) return;
+  t.querySelectorAll(".tcell-sel").forEach(c => c.classList.remove("tcell-sel", "tcell-selcell"));
+  tsel.rows.forEach(tr => { if(tr.isConnected) Array.from(tr.children).forEach(c => c.classList.add("tcell-sel")); });
+  tsel.cols.forEach(i => tRows(t).forEach(tr => { if(tr.children[i]) tr.children[i].classList.add("tcell-sel"); }));
+  tsel.cells.forEach(c => { if(c.isConnected) c.classList.add("tcell-sel", "tcell-selcell"); });
+}
+const tselRows = table => tsel.table === table ? Array.from(tsel.rows).filter(r => r.isConnected) : [];
+const tselCols = table => tsel.table === table ? Array.from(tsel.cols).sort((a, b) => a - b) : [];
+const tselCells = table => tsel.table === table ? Array.from(tsel.cells).filter(c => c.isConnected) : [];
+function tselToggle(table, kind, key){
+  if(tsel.table !== table) tselClear();
+  tsel.table = table;
+  const set = kind === "row" ? tsel.rows : tsel.cols;
+  (kind === "row" ? tsel.cols : tsel.rows).clear();   // 行選択と列選択は排他
+  tsel.cells.clear();
+  if(set.has(key)) set.delete(key); else set.add(key);
+  if(!tsel.rows.size && !tsel.cols.size) tselClear(); else tselPaint();
+}
+/* --- セル単位の選択（Ctrl+クリック / Ctrl+ドラッグ、スプレッドシート風の矩形選択） --- */
+function tCellPos(table, cell){
+  const row = cell.closest("tr");
+  const rows = Array.from(table.querySelectorAll("tr"));
+  return { r: rows.indexOf(row), c: Array.from(row.children).indexOf(cell) };
+}
+function tCellsInRect(table, a, b){
+  const rows = Array.from(table.querySelectorAll("tr"));
+  const r0 = Math.min(a.r, b.r), r1 = Math.max(a.r, b.r);
+  const c0 = Math.min(a.c, b.c), c1 = Math.max(a.c, b.c);
+  const out = [];
+  for(let r = r0; r <= r1; r++){
+    const cells = Array.from(rows[r].children);
+    for(let c = c0; c <= c1; c++) if(cells[c]) out.push(cells[c]);
+  }
+  return out;
+}
+function tCellSelectRect(table, anchorCell, throughCell){
+  if(tsel.table !== table){ tselClear(); tsel.table = table; }
+  tsel.rows.clear(); tsel.cols.clear();               // 行/列選択とは排他
+  tsel.cells = new Set(tCellsInRect(table, tCellPos(table, anchorCell), tCellPos(table, throughCell)));
+  tselPaint();
+  getSelection().removeAllRanges();                  // セル選択中はテキストキャレットを表示しない
+}
+function tCellsClearContent(cells){
+  cells.forEach(c => { c.innerHTML = "<br>"; });
+}
+
+/* 選択済みセルをドラッグで移動、Ctrl+ドラッグでコピー（移動先の内容は失われる） */
+function tCellMoveOrCopy(e, table, startCell, copy){
+  const startPos = tCellPos(table, startCell);
+  const sourceCells = tselCells(table);
+  const sourcePositions = sourceCells.map(c => tCellPos(table, c));
+  const sourceHTML = sourceCells.map(c => c.innerHTML);
+  let delta = { r: 0, c: 0 };
+
+  function destCellsAt(d){
+    const rows = Array.from(table.querySelectorAll("tr"));
+    return sourcePositions.map(p => {
+      const row = rows[p.r + d.r];
+      return row ? (row.children[p.c + d.c] || null) : null;
+    });
+  }
+  const move = ev => {
+    const overCell = ev.target.closest ? ev.target.closest("td,th") : null;
+    if(!overCell || overCell.closest("table") !== table) return;
+    const overPos = tCellPos(table, overCell);
+    delta = { r: overPos.r - startPos.r, c: overPos.c - startPos.c };
+  };
+  const up = () => {
+    document.removeEventListener("mousemove", move);
+    document.removeEventListener("mouseup", up);
+    const dest = destCellsAt(delta);
+    if(dest.length && dest.every(c => c)){
+      dest.forEach((dc, i) => { dc.innerHTML = sourceHTML[i]; });
+      if(!copy){
+        const destSet = new Set(dest);
+        sourceCells.forEach(sc => { if(!destSet.has(sc)) sc.innerHTML = "<br>"; });
+      }
+      tsel.cells = new Set(dest);
+      tselPaint();
+      syncFromPreview();
+    }
+  };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", up);
+}
+
+let cdrag = null;                    // Ctrl+ドラッグでのセル範囲選択
+mdEl.addEventListener("mousedown", e => {
+  if(!previewEdit) return;
+  const cell = e.target.closest ? e.target.closest("td,th") : null;
+  const table = e.target.closest ? e.target.closest("table") : null;
+  if(!cell || !table) return;
+
+  if(tsel.table === table && tsel.cells.has(cell)){
+    // 既に選択済みのセルをつかんだ場合: 移動（Ctrl併用でコピー）
+    e.preventDefault();
+    tCellMoveOrCopy(e, table, cell, e.ctrlKey);
+    return;
+  }
+  if(!e.ctrlKey) return;              // 未選択セルへの素クリックは通常のキャレット配置
+
+  e.preventDefault();                // 通常のキャレット配置より選択を優先
+  cdrag = { table, anchor: cell };
+  tCellSelectRect(table, cell, cell);
+  const move = ev => {
+    if(!cdrag) return;
+    const c = ev.target.closest ? ev.target.closest("td,th") : null;
+    if(c && c.closest("table") === cdrag.table) tCellSelectRect(cdrag.table, cdrag.anchor, c);
+  };
+  const up = () => {
+    document.removeEventListener("mousemove", move);
+    document.removeEventListener("mouseup", up);
+    cdrag = null;
+  };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", up);
+});
+
+/* --- 選択マーカー（表の上端＝列、左端＝行）／ドラッグで移動 --- */
+let tmarkTable = null;
+function tmarksHide(){ tmarks.hidden = true; tmarks.innerHTML = ""; tdrop.hidden = true; tmarkTable = null; }
+function tmarkEl(table, kind, key, box, on){
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "tmark" + (on ? " on" : "");
+  b.style.cssText = "left:" + box.left + "px; top:" + box.top + "px; width:" + box.width + "px; height:" + box.height + "px";
+  b.title = (kind === "row" ? "行" : "列") + "を選択 / 解除（ドラッグで移動）";
+  b.addEventListener("mousedown", e => e.preventDefault());     // 編集中のキャレットを保持
+  b.addEventListener("pointerdown", e => tdragStart(e, b, table, kind, key));
+  return b;
+}
+const TMARK = 18;                 // ハンドルの太さ
+const TGAP = 3;                   // 表との隙間
+function tmarksShow(table){
+  const headRow = table.querySelector("tr");
+  if(!headRow) return;
+  const tRect = table.getBoundingClientRect();
+  tmarks.innerHTML = "";
+  Array.from(headRow.children).forEach((cell, idx) => {
+    const r = cell.getBoundingClientRect();
+    tmarks.appendChild(tmarkEl(table, "col", idx,
+      { left: r.left, top: tRect.top - TMARK - TGAP, width: r.width, height: TMARK },
+      tsel.table === table && tsel.cols.has(idx)));
+  });
+  Array.from(table.querySelectorAll("tbody > tr")).forEach(tr => {
+    const r = tr.getBoundingClientRect();
+    tmarks.appendChild(tmarkEl(table, "row", tr,
+      { left: tRect.left - TMARK - TGAP, top: r.top, width: TMARK, height: r.height },
+      tsel.table === table && tsel.rows.has(tr)));
+  });
+  tmarkTable = table;
+  tmarks.hidden = false;
+}
+
+function tdragClearPreview(table){
+  if(!table) return;
+  table.querySelectorAll("th, td").forEach(c => {
+    c.style.transform = "";
+    c.style.transition = "";
+    c.style.position = "";
+    c.style.zIndex = "";
+    c.style.boxShadow = "";
+    c.classList.remove("tcell-dragging");
+  });
+}
+
+function tdragLivePreview(table, kind, key, to){
+  if(kind === "col"){
+    const headCells = Array.from(table.querySelector("tr").children);
+    const N = headCells.length;
+    if(!N) return;
+    const colWidths = headCells.map(c => c.getBoundingClientRect().width);
+    const sel = tselCols(table);
+    const moving = (sel.indexOf(key) >= 0 ? sel : [key]).slice().sort((a, b) => a - b);
+    const movingSet = new Set(moving);
+    const W_moving = moving.reduce((acc, m) => acc + (colWidths[m] || 0), 0);
+
+    const xOrig = [];
+    let accX = 0;
+    for(let i = 0; i < N; i++){
+      xOrig[i] = accX;
+      accX += colWidths[i];
+    }
+
+    const dX = [];
+    for(let i = 0; i < N; i++){
+      let xNew;
+      if(movingSet.has(i)){
+        let sumBefore = 0;
+        for(let k = 0; k < to; k++){
+          if(!movingSet.has(k)) sumBefore += colWidths[k];
+        }
+        let sumMovingBefore = 0;
+        for(const m of moving){
+          if(m < i) sumMovingBefore += colWidths[m];
+        }
+        xNew = sumBefore + sumMovingBefore;
+      }else{
+        let sumBefore = 0;
+        for(let k = 0; k < i; k++){
+          if(!movingSet.has(k)) sumBefore += colWidths[k];
+        }
+        xNew = sumBefore + (i >= to ? W_moving : 0);
+      }
+      dX[i] = xNew - xOrig[i];
+    }
+
+    tRows(table).forEach(tr => {
+      Array.from(tr.children).forEach((cell, i) => {
+        cell.style.position = "relative";
+        cell.style.transition = "transform 0.18s cubic-bezier(0.2, 0, 0, 1)";
+        cell.style.transform = "translateX(" + dX[i] + "px)";
+        if(movingSet.has(i)){
+          cell.style.zIndex = "5";
+          cell.classList.add("tcell-dragging");
+        }else{
+          cell.style.zIndex = "1";
+          cell.classList.remove("tcell-dragging");
+        }
+      });
+    });
+  }else{
+    const tbodyRows = Array.from(table.querySelectorAll("tbody > tr"));
+    const M = tbodyRows.length;
+    if(!M) return;
+    const rowHeights = tbodyRows.map(r => r.getBoundingClientRect().height);
+    const sel = tselRows(table);
+    const movingRows = sel.indexOf(key) >= 0
+      ? sel.slice().sort((a, b) => tbodyRows.indexOf(a) - tbodyRows.indexOf(b))
+      : [key];
+    const movingIndices = movingRows.map(r => typeof r === "number" ? r : tbodyRows.indexOf(r)).filter(idx => idx >= 0);
+    const movingSet = new Set(movingIndices);
+    const H_moving = movingIndices.reduce((acc, m) => acc + (rowHeights[m] || 0), 0);
+
+    const yOrig = [];
+    let accY = 0;
+    for(let j = 0; j < M; j++){
+      yOrig[j] = accY;
+      accY += rowHeights[j];
+    }
+
+    const dY = [];
+    for(let j = 0; j < M; j++){
+      let yNew;
+      if(movingSet.has(j)){
+        let sumBefore = 0;
+        for(let k = 0; k < to; k++){
+          if(!movingSet.has(k)) sumBefore += rowHeights[k];
+        }
+        let sumMovingBefore = 0;
+        for(const m of movingIndices){
+          if(m < j) sumMovingBefore += rowHeights[m];
+        }
+        yNew = sumBefore + sumMovingBefore;
+      }else{
+        let sumBefore = 0;
+        for(let k = 0; k < j; k++){
+          if(!movingSet.has(k)) sumBefore += rowHeights[k];
+        }
+        yNew = sumBefore + (j >= to ? H_moving : 0);
+      }
+      dY[j] = yNew - yOrig[j];
+    }
+
+    tbodyRows.forEach((tr, j) => {
+      Array.from(tr.children).forEach(cell => {
+        cell.style.position = "relative";
+        cell.style.transition = "transform 0.18s cubic-bezier(0.2, 0, 0, 1)";
+        cell.style.transform = "translateY(" + dY[j] + "px)";
+        if(movingSet.has(j)){
+          cell.style.zIndex = "5";
+          cell.classList.add("tcell-dragging");
+        }else{
+          cell.style.zIndex = "1";
+          cell.classList.remove("tcell-dragging");
+        }
+      });
+    });
+  }
+}
+
+let tdrag = null;
+function tdragStart(e, el, table, kind, key){
+  e.preventDefault();
+  try{ el.setPointerCapture(e.pointerId); }catch(err){}
+  tdrag = { el, table, kind, key, x0: e.clientX, y0: e.clientY, moved: false, to: null };
+  const move = ev => tdragMove(ev);
+  const up = ev => {
+    el.removeEventListener("pointermove", move);
+    el.removeEventListener("pointerup", up);
+    try{ el.releasePointerCapture(ev.pointerId); }catch(err){}
+    tdragEnd();
+  };
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+}
+function tdragMove(e){
+  if(!tdrag) return;
+  if(!tdrag.moved){
+    if(Math.abs(e.clientX - tdrag.x0) + Math.abs(e.clientY - tdrag.y0) < 5) return;
+    tdrag.moved = true;
+    tdrag.el.classList.add("dragging");
+  }
+  const t = tdrag.table, tRect = t.getBoundingClientRect();
+  if(tdrag.kind === "col"){
+    const cells = Array.from(t.querySelector("tr").children);
+    let to = cells.length;
+    for(let i = 0; i < cells.length; i++){
+      const r = cells[i].getBoundingClientRect();
+      if(e.clientX < r.left + r.width / 2){ to = i; break; }
+    }
+    tdrag.to = to;
+    const ref = cells[Math.min(to, cells.length - 1)].getBoundingClientRect();
+    const lx = to >= cells.length ? ref.right : ref.left;
+    tdrop.style.cssText = "left:" + (lx - 1) + "px; top:" + tRect.top + "px; width:2px; height:" + tRect.height + "px";
+
+    tdragLivePreview(t, "col", tdrag.key, to);
+  }else{
+    const rows = Array.from(t.querySelectorAll("tbody > tr"));
+    let to = rows.length;
+    for(let i = 0; i < rows.length; i++){
+      const r = rows[i].getBoundingClientRect();
+      if(e.clientY < r.top + r.height / 2){ to = i; break; }
+    }
+    tdrag.to = to;
+    const ref = rows[Math.min(to, rows.length - 1)].getBoundingClientRect();
+    const ty = to >= rows.length ? ref.bottom : ref.top;
+    tdrop.style.cssText = "left:" + tRect.left + "px; top:" + (ty - 1) + "px; width:" + tRect.width + "px; height:2px";
+
+    tdragLivePreview(t, "row", tdrag.key, to);
+  }
+  tdrop.hidden = false;
+}
+function tdragEnd(){
+  if(!tdrag) return;
+  const d = tdrag;
+  tdrag = null;
+  d.el.classList.remove("dragging");
+  tdrop.hidden = true;
+  tdragClearPreview(d.table);
+  if(!d.moved){                                   // 動かしていなければクリック＝選択トグル
+    tselToggle(d.table, d.kind, d.key);
+    tmarksShow(d.table);
+    return;
+  }
+  if(d.to === null){ tmarksShow(d.table); return; }
+  const ok = d.kind === "col" ? tColDrop(d.table, d.key, d.to) : tRowDrop(d.table, d.key, d.to);
+  if(ok){ syncFromPreview(); tselPaint(); }
+  tmarksShow(d.table);
+}
+function tRowDrop(table, tr, toIdx){
+  const tbody = table.querySelector("tbody");
+  if(!tbody) return false;
+  const rows = Array.from(tbody.children);
+  const sel = tselRows(table);
+  const moving = sel.indexOf(tr) >= 0
+    ? sel.slice().sort((a, b) => rows.indexOf(a) - rows.indexOf(b)) : [tr];
+  const ref = rows[toIdx] || null;
+  if(moving.indexOf(ref) >= 0) return false;      // 選択ブロック内へのドロップは無効
+  moving.forEach(r => tbody.insertBefore(r, ref));
+  return true;
+}
+function tColDrop(table, fromIdx, toIdx){
+  const sel = tselCols(table);
+  const moving = sel.indexOf(fromIdx) >= 0 ? sel : [fromIdx];
+  if(moving.indexOf(toIdx) >= 0) return false;
+  tRows(table).forEach(tr => {
+    const cells = Array.from(tr.children);
+    const ref = cells[toIdx] || null;
+    moving.forEach(i => { if(cells[i]) tr.insertBefore(cells[i], ref); });
+  });
+  if(sel.length){                                 // 選択を移動後の位置へ付け替え
+    const base = toIdx - moving.filter(i => i < toIdx).length;
+    tsel.cols = new Set(moving.map((_, k) => base + k));
+  }
+  return true;
+}
+
+/* マウスが表に乗ったらマーカーを出す（スクロール時は消す） */
+addEventListener("mousemove", e => {
+  if(tdrag) return;
+  if(!previewEdit){ if(!tmarks.hidden) tmarksHide(); return; }
+  if(tmarks.contains(e.target)) return;           // マーカー帯の上では維持
+  const wrap = e.target.closest ? e.target.closest(".tablewrap") : null;
+  const table = wrap && wrap.querySelector("table");
+  if(table){ tmarksShow(table); return; }
+  // 表の周囲（ハンドル帯＋余裕）に居る間は消さない。
+  // ここで消すと、表からハンドルへ手を伸ばす途中で消えてつかめなくなる
+  if(!tmarks.hidden && tmarkTable && tmarkTable.isConnected){
+    const pad = TMARK + TGAP + 12;
+    const r = tmarkTable.getBoundingClientRect();
+    if(e.clientX >= r.left - pad && e.clientX <= r.right + pad &&
+       e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) return;
+  }
+  if(!tmarks.hidden) tmarksHide();
+});
+addEventListener("scroll", () => { if(!tmarks.hidden) tmarksHide(); }, true);
+mdEl.addEventListener("pointerdown", e => {
+  if(!tsel.table) return;
+  const cell = e.target.closest ? e.target.closest("td,th") : null;
+  if(cell && tsel.cells.has(cell)) return;    // 選択済みセルの再クリックはドラッグ移動/コピーの開始（mousedown 側で処理）
+  tselClear();
+  tmarksHide();
+});
+addEventListener("keydown", e => {
+  if(e.key === "Escape"){ tselClear(); tmarksHide(); return; }
+  const isCut = tsel.cells.size && e.key.toLowerCase() === "x" && (e.ctrlKey || e.metaKey);
+  if(!isCut && (e.key !== "Delete" || (!tsel.rows.size && !tsel.cols.size && !tsel.cells.size))) return;
+  e.preventDefault();
+  const t = tsel.table;
+  if(tsel.rows.size) tselRows(t).forEach(r => r.remove());
+  else if(tsel.cols.size) tColsDelete(t, tselCols(t));
+  else tCellsClearContent(tselCells(t));           // セル選択の Delete/Ctrl+X は内容クリア（行/列は削除しない）
+  tselClear();
+  tmarksHide();
+  syncFromPreview();
+});
+
+const tmenu = $("tmenu");
+function tmenuClose(){ tmenu.hidden = true; tmenu.innerHTML = ""; }
+function tmenuItem(label, disabled, run){
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.disabled = !!disabled;
+  b.setAttribute("role", "menuitem");
+  if(!disabled) b.addEventListener("click", () => { tmenuClose(); run(); });
+  return b;
+}
+function tmenuSep(){ const d = document.createElement("div"); d.className = "sep"; return d; }
+function openTableMenu(x, y, ctx){
+  tmenu.innerHTML = "";
+  const colCount = ctx.table.querySelector("tr").children.length;
+  const selR = tselRows(ctx.table), selC = tselCols(ctx.table);
+  const done = () => { tselClear(); tmarksHide(); syncFromPreview(); };
+
+  if(selC.length){                                    // 列を選択中
+    tmenu.append(
+      tmenuItem("選択した " + selC.length + " 列の左に挿入", false, () => { tColsInsert(ctx.table, selC, false); done(); }),
+      tmenuItem("選択した " + selC.length + " 列の右に挿入", false, () => { tColsInsert(ctx.table, selC, true); done(); }),
+      tmenuItem("選択した " + selC.length + " 列を削除", colCount - selC.length < 1, () => { tColsDelete(ctx.table, selC); done(); })
+    );
+  }else if(selR.length){                              // 行を選択中
+    tmenu.append(
+      tmenuItem("選択した " + selR.length + " 行の上に挿入", false, () => { tRowsInsert(ctx.table, selR, false); done(); }),
+      tmenuItem("選択した " + selR.length + " 行の下に挿入", false, () => { tRowsInsert(ctx.table, selR, true); done(); }),
+      tmenuItem("選択した " + selR.length + " 行を削除", false, () => { selR.forEach(r => r.remove()); done(); })
+    );
+  }else{                                              // 選択なし＝右クリックしたセル基準
+    tmenu.append(
+      tmenuItem("上に行を挿入", ctx.isHeader, () => {
+        const tr = tRowInsert(ctx, false); tFocusCell(tr && tr.firstElementChild); syncFromPreview();
+      }),
+      tmenuItem("下に行を挿入", false, () => {
+        const tr = tRowInsert(ctx, true); tFocusCell(tr && tr.firstElementChild); syncFromPreview();
+      }),
+      tmenuItem("この行を削除", ctx.isHeader, () => {
+        const fallback = ctx.row.previousElementSibling || ctx.row.nextElementSibling || ctx.table.querySelector("tr");
+        tRowDelete(ctx); tFocusCell(fallback && fallback.children[ctx.colIndex]); syncFromPreview();
+      }),
+      tmenuSep(),
+      tmenuItem("左に列を挿入", false, () => {
+        tColInsert(ctx, false); tFocusCell(ctx.row.children[ctx.colIndex]); syncFromPreview();
+      }),
+      tmenuItem("右に列を挿入", false, () => {
+        tColInsert(ctx, true); tFocusCell(ctx.row.children[ctx.colIndex]); syncFromPreview();
+      }),
+      tmenuItem("この列を削除", colCount <= 1, () => {
+        const idx = ctx.colIndex;
+        tColDelete(ctx);
+        tFocusCell(ctx.row.children[idx] || ctx.row.children[idx - 1]);
+        syncFromPreview();
+      })
+    );
+  }
+  tmenu.hidden = false;
+  const r = tmenu.getBoundingClientRect();
+  const mx = Math.min(x, innerWidth - r.width - 8);
+  const my = Math.min(y, innerHeight - r.height - 8);
+  tmenu.style.left = Math.max(4, mx) + "px";
+  tmenu.style.top = Math.max(4, my) + "px";
+}
+mdEl.addEventListener("contextmenu", e => {
+  if(!previewEdit) return;
+  const ctx = tableCtxAt(e.target);
+  if(!ctx) return;
+  e.preventDefault();
+  openTableMenu(e.clientX, e.clientY, ctx);
+});
+addEventListener("pointerdown", e => {
+  if(!tmenu.hidden && !tmenu.contains(e.target)) tmenuClose();
+});
+addEventListener("keydown", e => { if(e.key === "Escape" && !tmenu.hidden) tmenuClose(); });
+addEventListener("scroll", tmenuClose, true);
+
 const PACTS = {
   h:      () => { const b = blockAtCaret(); cmd("formatBlock", b === "h2" ? "h3" : b === "h3" ? "p" : "h2"); },
   bold:   () => cmd("bold"),
@@ -1435,10 +2064,13 @@ const PACTS = {
           },
   fence:  () => cmd("insertHTML", '<pre class="code"><code>code</code></pre><p><br></p>'),
   table:  async () => {
-            const k = caretBlockIndex();
+            const saved = saveSel();
             const size = await promptTableSize();
             if(!size) return;
-            insertEdBlock(tableLines(size), "table", k);
+            restoreSel(saved);
+            const thead = "<tr>" + Array.from({ length: size.cols }, (_, i) => "<th>見出し" + (i + 1) + "</th>").join("") + "</tr>";
+            const tbody = Array.from({ length: size.rows }, () => "<tr>" + "<td>&nbsp;</td>".repeat(size.cols) + "</tr>").join("");
+            cmd("insertHTML", '<div class="tablewrap"><table><thead>' + thead + "</thead><tbody>" + tbody + "</tbody></table></div><p><br></p>");
           },
   hr:     () => cmd("insertHTML", "<hr><p><br></p>")
 };
@@ -1460,10 +2092,151 @@ mdEl.addEventListener("keydown", e => {
       syncFromPreview();
       return;
     }
+    const b = blockAtCaret();
+    const sel = getSelection();
+    let cur = sel.anchorNode;
+    let cell = null, tableWrap = null, tableRight = null;
+    while(cur && cur !== mdEl){
+      if(!cell && cur.nodeType === 1 && (cur.nodeName.toLowerCase() === "td" || cur.nodeName.toLowerCase() === "th")) cell = cur;
+      if(cur.nodeType === 1 && cur.classList?.contains("table-right")) tableRight = cur;
+      if(cur.nodeType === 1 && (cur.classList?.contains("tablewrap") || cur.nodeName.toLowerCase() === "table")){
+        tableWrap = cur.closest(".tablewrap") || cur;
+        break;
+      }
+      cur = cur.parentNode;
+    }
+    if(tableRight && !tableWrap && tableRight.previousElementSibling?.classList.contains("tablewrap"))
+      tableWrap = tableRight.previousElementSibling;
+
+    if(cell && tableWrap){
+      e.preventDefault();
+      const allCells = Array.from(tableWrap.querySelectorAll("th, td"));
+      const idx = allCells.indexOf(cell);
+      if(e.shiftKey){
+        // 前のセルへ
+        if(idx > 0){
+          const prev = allCells[idx - 1];
+          const range = document.createRange();
+          range.selectNodeContents(prev);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }else{
+        // 次のセルへ
+        if(idx >= 0 && idx < allCells.length - 1){
+          const next = allCells[idx + 1];
+          const range = document.createRange();
+          range.selectNodeContents(next);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }else{
+          // 次がなければ、表の右（table-right）にカーソル移動
+          moveCaretToTableRight(tableWrap);
+        }
+      }
+      return;
+    }
+
+    if(tableRight && tableWrap){
+      // 表の右で TAB なら行追加
+      e.preventDefault();
+      const table = tableWrap.querySelector("table");
+      const tbody = table.querySelector("tbody") || table;
+      const headRow = table.querySelector("tr");
+      const colCount = headRow ? headRow.children.length : 2;
+      const newTr = document.createElement("tr");
+      for(let k = 0; k < colCount; k++){
+        const newTd = document.createElement("td");
+        newTd.innerHTML = "<br>";
+        newTr.appendChild(newTd);
+      }
+      tbody.appendChild(newTr);
+      // 追加した行の先頭セルにカーソル移動
+      const firstCell = newTr.firstElementChild;
+      const range = document.createRange();
+      range.selectNodeContents(firstCell);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      syncFromPreview();
+      return;
+    }
+  }
+  if(e.key === "ArrowRight" && !mod && !e.shiftKey){
+    const sel = getSelection();
+    let cur = sel.anchorNode;
+    let cell = null, tableWrap = null;
+    while(cur && cur !== mdEl){
+      if(!cell && cur.nodeType === 1 && (cur.nodeName.toLowerCase() === "td" || cur.nodeName.toLowerCase() === "th")) cell = cur;
+      if(cur.nodeType === 1 && (cur.classList?.contains("tablewrap") || cur.nodeName.toLowerCase() === "table")){
+        tableWrap = cur.closest(".tablewrap") || cur;
+        break;
+      }
+      cur = cur.parentNode;
+    }
+    if(cell && tableWrap){
+      const allCells = Array.from(tableWrap.querySelectorAll("th, td"));
+      const isLast = allCells.indexOf(cell) === allCells.length - 1;
+      if(isLast && caretAtEnd(cell, sel)){
+        e.preventDefault();
+        moveCaretToTableRight(tableWrap);
+        return;
+      }
+    }
   }
   if(e.key === "Enter"){
     const b = blockAtCaret();
-    if(b === "td" || b === "th"){             // リスト・引用の中の表（埋め込みにならない）はセル内改行のみ
+    const sel = getSelection();
+    let cur = sel.anchorNode;
+    let cell = null, tableWrap = null, tableRight = null;
+    while(cur && cur !== mdEl){
+      if(!cell && cur.nodeType === 1 && (cur.nodeName.toLowerCase() === "td" || cur.nodeName.toLowerCase() === "th")) cell = cur;
+      if(cur.nodeType === 1 && cur.classList?.contains("table-right")) tableRight = cur;
+      if(cur.nodeType === 1 && (cur.classList?.contains("tablewrap") || cur.nodeName.toLowerCase() === "table")){
+        tableWrap = cur.closest(".tablewrap") || cur;
+        break;
+      }
+      cur = cur.parentNode;
+    }
+    if(tableRight && !tableWrap && tableRight.previousElementSibling?.classList.contains("tablewrap"))
+      tableWrap = tableRight.previousElementSibling;
+
+    if(tableRight && tableWrap){
+      // 表の右で改行なら表の次行に改行（CR追加 / 新しい段落作成）
+      e.preventDefault();
+      const p = document.createElement("p");
+      p.innerHTML = "<br>";
+      tableWrap.insertAdjacentElement("afterend", p);
+      tableRight.remove();
+      mdEl.focus();
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      syncFromPreview();
+      return;
+    }
+
+    if(cell && tableWrap){
+      // セル内での改行は <br> を挿入
+      // Shift/Ctrl+Enter の場合は表脱出（下段落）
+      if(e.shiftKey || mod){
+        e.preventDefault();
+        const p = document.createElement("p");
+        p.innerHTML = "<br>";
+        tableWrap.insertAdjacentElement("afterend", p);
+        mdEl.focus();
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        syncFromPreview();
+        return;
+      }
       e.preventDefault();
       document.execCommand("insertLineBreak");
       syncFromPreview();
@@ -1534,171 +2307,67 @@ mdEl.addEventListener("keydown", e => {
 });
 
 /* =========================================================
-   6. 🤖 埋め込みエディタ連携（2026-12-17 案 a）
-   最上位の表 → table/table.html、シーケンス図 → seqedit/seqedit.html を
-   プレビュー内の iframe（?mdedit&inline、直接編集 ON または個別に編集状態にした時は ?e も付く）で表示する。
-   子 → 親: ready / size {h} / src {src}（変更毎の全文）/ commit {src}（Ctrl+S）/ wantEdit（表示中のダブルクリック）
-   親 → 子: set {src}（ソース側の変更）/ theme {theme} / measure（本文幅の変更時に高さの再計測を頼む。🤖 2026-12-17 追加）
+   6. 🤖 GUI エディタ連携（2026-12-15 追加）
+   表 → table/table.html、シーケンス図 → seqedit/seqedit.html を
+   モーダル内の iframe で開く（?e&mdedit#src=<ブロック本文>）。
+   子は変更毎に postMessage {mdedit:1,type:"src",src} を送り、
+   「反映して閉じる」/ Ctrl+S でブロックの行範囲を置き換える
    ========================================================= */
-const EDITORS = {
-  seq:   { url: "seqedit/seqedit.html", tpl: "ed-seq",   name: "シーケンス図" },
-  table: { url: "table/table.html",     tpl: "ed-table", name: "表" }
+const GUI = {
+  seq:   { url: "seqedit/seqedit.html", title: "シーケンス図エディタ (seqedit)" },
+  table: { url: "table/table.html",     title: "表エディタ (table)" }
 };
-const SEQ_NEW = ["```mermaid", "sequenceDiagram", "  participant A", "  participant B", "  A->>B: メッセージ", "```"];
-const embKey = (ed, text) => "emb:" + ed + ":" + text;
-const embAll = () => Array.from(mdEl.querySelectorAll(":scope > .emb")).filter(b => b._emb);
-const normNL = t => String(t).replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-const themeNow = () => document.documentElement.dataset.theme || "";
-/* 案 b（1 ファイル版）は <script type="text/html" id="ed-…"> にエディタ本体を持ち srcdoc で開く。
-   その時クエリ・ハッシュは使えないので window.MDEDIT_QS / MDEDIT_HASH で渡す */
-const edCache = {};
-function edDoc(ed){
-  if(edCache[ed] !== undefined) return edCache[ed];
-  const t = document.getElementById(EDITORS[ed].tpl);
-  return edCache[ed] = t ? t.textContent.replace(/\uE0FF/g, "") : null;
-}
-function embCreate(ed, text){
-  const box = document.createElement("div");
-  box.className = "emb";
-  box.dataset.ed = ed;
-  box.contentEditable = "false";
-  const f = document.createElement("iframe");
-  f.title = EDITORS[ed].name + "エディタ";
-  f.style.height = Math.min(640, 40 + text.split("\n").length * (ed === "table" ? 34 : 30)) + "px";   // 子から高さが届くまでの目安
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "emb-btn";
-  btn.addEventListener("mousedown", e => e.preventDefault());
-  btn.addEventListener("click", () => embForce(box, box._emb.mode !== "edit"));
-  box.append(f, btn);
-  box._emb = { ed, src: text, loaded: "", frame: f, btn, mode: "", force: false, ready: false };
-  embReload(box);
-  return box;
-}
-const embWant = box => previewEdit || box._emb.force ? "edit" : "view";
-function embReload(box){
-  const m = box._emb, mode = embWant(box);
-  if(mode === m.mode) return;
-  m.mode = mode;
-  m.ready = false;
-  m.loaded = m.src;
-  box.dataset.mode = mode;
-  m.btn.textContent = mode === "edit" ? "表示に戻す" : "✎ " + EDITORS[m.ed].name + "を編集";
-  m.btn.title = mode === "edit" ? "編集状態を終えて表示に戻す" : "このブロックを編集状態にする (ダブルクリックでも可)";
-  const qs = "?" + (mode === "edit" ? "e&" : "") + "mdedit&inline", hash = "#src=" + encodeURIComponent(m.src);
-  const doc = edDoc(m.ed);
-  if(doc !== null){
-    const boot = "<script>window.MDEDIT_QS=" + JSON.stringify(qs) + ";window.MDEDIT_HASH=" + JSON.stringify(hash) + ";<\/script>";
-    m.frame.removeAttribute("src");
-    m.frame.srcdoc = doc.replace(/<head>/i, "<head>" + boot);
-  }else{
-    m.frame.src = new URL(EDITORS[m.ed].url, location.href).href.split(/[?#]/)[0] + qs + hash;
-  }
-}
-function embPost(box, msg){
-  try{ box._emb.frame.contentWindow.postMessage(Object.assign({ mdedit: 1 }, msg), "*"); }catch(e){}
-}
-/* ソース側の変更を子へ送る（読込中なら ready で送る） */
-function embSet(box, text){
-  const m = box._emb;
-  box._key = embKey(m.ed, text);
-  if(text === m.src) return;
-  m.src = text;
-  if(m.ready) embPost(box, { type: "set", src: text });
-}
-function embForce(box, on){
-  box._emb.force = on;
-  embReload(box);
-  if(on) embFocus(box);
-}
-function embFocus(box){
-  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  const f = box._emb.frame, go = () => { try{ f.focus(); f.contentWindow.focus(); }catch(e){} };
-  if(box._emb.ready) go(); else box._emb.onready = go;
-}
-/* 子の編集結果をソースへ反映（その埋め込みの行範囲を置き換える） */
-function embFromChild(box, text){
-  const m = box._emb, next = normNL(text);
-  if(next === m.src) return;
-  if(previewEdit && pRaf) syncFromPreview();             // 直接編集の書き戻し待ちを先に反映
-  if(raf){ cancelAnimationFrame(raf); render(); }         // 描画待ちがあれば DOM とソースを揃えてから位置を求める
-  const k = embAll().indexOf(box);
+const mdx = $("mdx"), mdxFrame = $("mdx-frame"), blkbtn = $("blkbtn");
+let gui = null;                          // { kind, l0, l1, orig, latest, wait }
+let hoverEl = null;
+
+/* 現在のソースを解析し直して、GUI で編集できるブロックの行範囲を返す */
+function edRanges(){
   const map = [];
   mdToHtml(src.value, map);
-  const r = map.filter(b => b.ed)[k];
-  const lines = src.value.split("\n");
-  let s0, s1;
-  if(r && lines.slice(r.l0, r.l1).join("\n") === m.src){
-    s0 = r.l0 ? lines.slice(0, r.l0).join("\n").length + 1 : 0;
-    s1 = s0 + m.src.length;
-  }else{
-    s0 = src.value.indexOf(m.src);                       // 位置がずれていれば元の本文で探す
-    if(s0 < 0) return toast("埋め込みの元のブロックが見つかりません（ソースを確認してください）");
-    s1 = s0 + m.src.length;
-  }
-  src.setRangeText(next, s0, s1, "preserve");
-  m.src = next;
-  box._key = embKey(m.ed, next);
-  schedule();
+  return map.filter(b => b.ed);
 }
-addEventListener("message", e => {
-  const d = e.data;
-  if(!d || d.mdedit !== 1) return;
-  const box = embAll().find(b => b._emb.frame.contentWindow === e.source);
-  if(!box) return;
-  const m = box._emb;
-  if(d.type === "ready"){
-    m.ready = true;
-    embPost(box, { type: "theme", theme: themeNow() });
-    if(m.src !== m.loaded) embPost(box, { type: "set", src: m.src });
-    if(m.onready){ const f = m.onready; m.onready = null; f(); }
-  }else if(d.type === "size"){
-    m.frame.style.height = Math.max(24, Math.ceil(+d.h || 0)) + "px";
-  }else if(d.type === "src" && typeof d.src === "string" && m.mode === "edit"){
-    embFromChild(box, d.src);
-  }else if(d.type === "commit" && typeof d.src === "string"){
-    embFromChild(box, d.src);
-    if(!embedded) download();
-  }else if(d.type === "wantEdit"){
-    embForce(box, true);
-  }
-});
-/* 🤖 2026-12-17: 本文の幅が変わったら埋め込みへ高さの再計測を頼む（全幅表示で表の高さが幅に依存するため）。
-   画面外の iframe では子の requestAnimationFrame・ResizeObserver が呼ばれない（file:// で開く案 a、2026-12-17 Chrome で確認） */
-let embLastW = -1;
-new ResizeObserver(() => {
-  const w = mdEl.clientWidth;
-  if(w === embLastW) return;
-  embLastW = w;
-  embAll().forEach(box => embPost(box, { type: "measure" }));
-}).observe(mdEl);   // 🤖 measure 送信ここまで
-/* フォーカスのある埋め込みに枠を付ける（iframe 内の操作は親に届かないのでフォーカス移動で判定） */
-function embMarkActive(){
-  const a = document.activeElement;
-  embAll().forEach(b => b.classList.toggle("on", a === b._emb.frame));
-}
-addEventListener("blur", () => setTimeout(embMarkActive, 0));
-addEventListener("focus", () => setTimeout(embMarkActive, 0));
-document.addEventListener("focusin", embMarkActive);
-
-/* カーソルのある最上位ブロックの番号（直接編集）/ 行（ソース）から、そのブロックの後ろに挿入する位置を求める */
-function caretBlockIndex(){
-  if(!(previewEdit && lastFocus === "md")) return null;
+const lineOfOffset = o => src.value.slice(0, o).split("\n").length - 1;
+const edEls = () => Array.from(mdEl.querySelectorAll(":scope > [data-ed]"));
+/* 直接編集中のキャレットを含む、#md 直下の要素 */
+function topElAtCaret(){
   const sel = getSelection();
   let n = sel && sel.anchorNode;
   while(n && n.parentNode !== mdEl) n = n.parentNode;
-  return n && n.nodeType === 1 ? Array.from(mdEl.children).indexOf(n) : -1;
+  return n && n.nodeType === 1 ? n : null;
 }
-function insertEdBlock(blk, ed, k){
-  if(k === undefined) k = caretBlockIndex();
-  const map = [];
+
+function guiOpenEl(el){
+  const k = edEls().indexOf(el);
+  if(k < 0) return;
+  if(previewEdit && pRaf) syncFromPreview();             // 直接編集の書き戻し待ちがあれば先に反映（無ければ文書全体を正規化しない）
+  const r = edRanges()[k];
+  if(!r || r.ed !== el.dataset.ed) return toast("ブロックの位置を特定できませんでした");
+  guiOpen(r);
+}
+function guiAtCaret(){
+  if(previewEdit && lastFocus === "md"){
+    const n = topElAtCaret();
+    if(n && n.dataset.ed) return guiOpenEl(n);
+    return toast("カーソル位置に表・シーケンス図がありません");
+  }
+  const ln = lineOfOffset(src.selectionStart);
+  const r = edRanges().find(b => ln >= b.l0 && ln < b.l1);
+  if(!r) return toast("カーソル位置に表・シーケンス図がありません（ソースのカーソルを表・図の中へ）");
+  guiOpen(r);
+}
+/* 新しいシーケンス図ブロックを、カーソルのあるブロックの直後（無ければカーソル行の後）に挿入して開く */
+function guiInsertSeq(){
   let at;
-  if(k !== null){                                         // 直接編集: カーソルのあるブロックの後ろ（無ければ末尾）
+  const map = [];
+  if(previewEdit && lastFocus === "md"){
+    const n = topElAtCaret();
+    const k = n ? Array.from(mdEl.children).indexOf(n) : -1;
     const cnt = mdEl.children.length;
     if(pRaf) syncFromPreview();
     mdToHtml(src.value, map);
     at = k >= 0 && map.length === cnt ? map[k].l1 : Infinity;
-  }else{                                                  // ソース: カーソル行を含むブロックの後ろ
+  }else{
     const ln = lineOfOffset(src.selectionStart);
     mdToHtml(src.value, map);
     const b = map.find(x => ln >= x.l0 && ln < x.l1);
@@ -1707,37 +2376,119 @@ function insertEdBlock(blk, ed, k){
   const lines = src.value.replace(/\n+$/, "").split("\n");
   if(lines.length === 1 && lines[0] === "") lines.length = 0;
   at = Math.min(at, lines.length);
+  const blk = ["```mermaid", "sequenceDiagram", "  participant A", "  participant B", "  A->>B: メッセージ", "```"];
   const before = lines.slice(0, at), after = lines.slice(at);
   const pre = before.length && before[before.length - 1].trim() ? [""] : [];
   const post = after.length && after[0].trim() ? [""] : [];
   const l0 = before.length + pre.length;
   src.value = before.concat(pre, blk, post, after).join("\n") + "\n";
   schedule();
-  cancelAnimationFrame(raf);
   render();
-  const box = embAtLine(l0);
-  if(box) embForce(box, true);
+  guiOpen({ l0, l1: l0 + blk.length, ed: "seq" });
 }
-const lineOfOffset = o => src.value.slice(0, o).split("\n").length - 1;
-function embAtLine(ln){
-  const map = [];
-  mdToHtml(src.value, map);
-  const k = map.filter(b => b.ed).findIndex(b => ln >= b.l0 && ln < b.l1);
-  return k < 0 ? null : embAll()[k] || null;
+
+function guiOpen(r){
+  const text = src.value.split("\n").slice(r.l0, r.l1).join("\n");
+  gui = { kind: r.ed, l0: r.l0, l1: r.l1, orig: text, latest: text, wait: null };
+  blkbtnShow(null);
+  $("mdx-title").textContent = GUI[r.ed].title + " — " + (r.l0 + 1) + "〜" + r.l1 + " 行";
+  mdxFrame.src = new URL(GUI[r.ed].url, location.href).href.split("#")[0] + "?e&mdedit#src=" + encodeURIComponent(text);
+  mdx.hidden = false;
+  mdxFrame.focus();
 }
-function embAtCaret(){
-  let box = null;
-  if(previewEdit && lastFocus === "md"){
-    const k = caretBlockIndex();
-    const el = k >= 0 ? mdEl.children[k] : null;
-    box = el && el._emb ? el : null;
-  }else{
-    box = embAtLine(lineOfOffset(src.selectionStart));
+function guiClose(){
+  if(gui && gui.wait){ clearTimeout(gui.wait.timer); gui.wait = null; }
+  gui = null;
+  mdx.hidden = true;
+  mdxFrame.src = "about:blank";
+}
+/* 子に最新の全文を問い合わせる（入力欄の未確定分を確定させるため）。応答が無ければ最後に受け取った内容 */
+function guiFetch(){
+  return new Promise(res => {
+    const g = gui;
+    if(!g) return res(null);
+    if(g.wait){ clearTimeout(g.wait.timer); g.wait = null; }
+    const id = Date.now() + Math.random();
+    const w = { id, timer: 0, done: t => { clearTimeout(w.timer); if(g.wait === w) g.wait = null; res(t); } };
+    w.timer = setTimeout(() => w.done(g.latest), 1500);
+    g.wait = w;
+    try{ mdxFrame.contentWindow.postMessage({ mdedit: 1, type: "get", id }, "*"); }catch(e){ w.done(g.latest); }
+  });
+}
+const normNL = t => String(t).replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+function guiApply(text){
+  const g = gui;
+  if(!g) return;
+  const next = normNL(text == null ? g.latest : text);
+  guiClose();
+  if(next === g.orig) return toast("変更はありません");
+  const lines = src.value.split("\n");
+  let a = g.l0;
+  if(lines.slice(a, g.l1).join("\n") !== g.orig){         // 開いている間にソースが変わった場合は元の本文で探す
+    const pos = src.value.indexOf(g.orig);
+    if(pos < 0){ copy(next, "元のブロックが見つからないため、編集結果をクリップボードへコピーしました"); return; }
+    a = lineOfOffset(pos);
   }
-  if(!box) return toast("カーソル位置に表・シーケンス図がありません");
-  if(document.body.dataset.view === "write") setView("split");
-  embForce(box, true);
+  const s0 = a ? lines.slice(0, a).join("\n").length + 1 : 0, s1 = s0 + g.orig.length;
+  let ok = false;
+  if(src.offsetParent){                                    // ソース欄が見えていれば Undo できる形で置換
+    src.focus();
+    src.setSelectionRange(s0, s1);
+    try{ ok = document.execCommand("insertText", false, next); }catch(e){}
+  }
+  if(!ok) src.setRangeText(next, s0, s1, "end");
+  schedule();
+  render();
+  toast((g.kind === "seq" ? "シーケンス図" : "表") + "を反映しました");
 }
+addEventListener("message", e => {
+  const d = e.data;
+  if(!gui || e.source !== mdxFrame.contentWindow || !d || d.mdedit !== 1) return;
+  if(typeof d.src === "string") gui.latest = d.src;
+  if(d.type === "src" && gui.wait && d.id === gui.wait.id) gui.wait.done(d.src);
+  else if(d.type === "commit") guiApply(d.src);
+});
+$("mdx-ok").addEventListener("click", async () => { if(gui) guiApply(await guiFetch()); });
+$("mdx-cancel").addEventListener("click", async () => {
+  if(!gui) return;
+  const t = await guiFetch();
+  if(!gui) return;
+  if(normNL(t) !== gui.orig && !confirm("GUI エディタでの変更を破棄しますか?")) return;
+  guiClose();
+});
+/* フォーカスが iframe の外にある時のキー（iframe 内の Ctrl+S は子から commit が届く） */
+addEventListener("keydown", e => {
+  if(!gui) return;
+  if(e.key === "Escape"){ e.preventDefault(); e.stopImmediatePropagation(); $("mdx-cancel").click(); }
+  else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s"){ e.preventDefault(); e.stopImmediatePropagation(); $("mdx-ok").click(); }
+}, true);
+
+/* プレビュー: 表・シーケンス図にマウスを乗せると「編集」ボタン。直接編集 OFF 時はダブルクリックでも開く */
+function blkbtnShow(el){
+  if(hoverEl && hoverEl !== el) hoverEl.classList.remove("ed-hover");
+  hoverEl = el;
+  if(!el){ blkbtn.hidden = true; return; }
+  el.classList.add("ed-hover");
+  blkbtn.textContent = el.dataset.ed === "seq" ? "✎ 図エディタで編集" : "✎ 表エディタで編集";
+  blkbtn.hidden = false;
+  const o = out.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const gap = el.dataset.ed === "seq" && el.dataset.lang ? 84 : 6;   // コードブロック右上の言語ラベルを避ける
+  blkbtn.style.top = (r.top - o.top + out.scrollTop + 4) + "px";
+  blkbtn.style.left = Math.max(4, r.right - o.left + out.scrollLeft - blkbtn.offsetWidth - gap) + "px";
+}
+out.addEventListener("mousemove", e => {
+  if(e.target === blkbtn) return;
+  const el = e.target.closest ? e.target.closest(".md > [data-ed]") : null;
+  if(el !== hoverEl) blkbtnShow(el);
+});
+out.addEventListener("mouseleave", () => blkbtnShow(null));
+blkbtn.addEventListener("mousedown", e => e.preventDefault());
+blkbtn.addEventListener("click", () => { const el = hoverEl; blkbtnShow(null); if(el) guiOpenEl(el); });
+mdEl.addEventListener("dblclick", e => {
+  if(previewEdit) return;
+  const el = e.target.closest(".md > [data-ed]");
+  if(el){ e.preventDefault(); guiOpenEl(el); }
+});
 
 render();
 cursorInfo();

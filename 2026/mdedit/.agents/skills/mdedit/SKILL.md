@@ -1,8 +1,8 @@
 ---
 name: mdedit
-description: Markdown エディタ mdedit.html と、seqedit (シーケンス図)・table (表) を組み込んだ再構成 3 案 (mdedit_a/b/c.html, build-b.mjs) の構成・連携プロトコル・検証手順のリファレンス。mdedit の改修や案の比較時に参照。
+description: Markdown エディタ mdedit.html (seqedit (シーケンス図)・table (表) をプレビュー内に組み込んだ再構成案 a。2026-12-18 にユーザーが mdedit_a.html から改名、改名前の mdedit.html は mdedit.261218.html。案 b/c は同日削除) の構成・連携プロトコル・検証手順のリファレンス。mdedit の改修時に参照。 # 🤖 2026-12-18 更新
 generated: AI
-update: 2026-12-17 (再構成 3 案の作成・Chrome 実機検証、全幅表示・画面外 iframe の高さ通知修正)
+update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html) # 🤖 2026-12-18
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。mdedit.html / mdedit_a.html / mdedit_c.html / build-b.mjs の実装と Playwright + Chrome の操作結果に基づく -->
@@ -11,15 +11,17 @@ update: 2026-12-17 (再構成 3 案の作成・Chrome 実機検証、全幅表�
 
 ## 対象ファイル (`2026/mdedit/` からの相対パス)
 
-- `mdedit.html`: 現行版。表・シーケンス図はモーダル内 iframe で `table/table.html` / `seqedit/seqedit.html` を開く (2026-12-15)。DOCTYPE も charset meta も無い (quirks モード)。改行 CRLF
+- `mdedit.html`: 現行版 = 下記「案 a」の実装 (2026-12-18 にユーザーが `mdedit_a.html` から改名) <!-- 🤖 2026-12-18 更新 -->
+- `mdedit.261218.html`: 改名前の mdedit.html。2026-12-18 にユーザーが改名、内容は改名前のコミット済み mdedit.html と同一 (git hash-object で確認)。表・シーケンス図はモーダル内 iframe で `table/table.html` / `seqedit/seqedit.html` を開く (2026-12-15)。DOCTYPE も charset meta も無い (quirks モード)。改行 CRLF <!-- 🤖 2026-12-18 更新 (元は mdedit.html の項) -->
+- 読み替え: 以下の 2026-12-17 以前の記述では「mdedit.html」= 現 `mdedit.261218.html`、「mdedit_a.html」「案 a」= 現 `mdedit.html` <!-- 🤖 2026-12-18 追記 -->
 - `Memo.md`: ユーザーの使い方メモ (操作仕様の出典)。指示なしに書き換えない
 - 2026-12-17 ユーザー指示「mdedit を再構成せよ。seqedit と table を組み込むように」→ 方式の選択肢 a/b/c に「a,b,c すべて試せ」。3 案を別ファイルで作成 (mdedit.html は変更なし)
-  - `mdedit_a.html` 案 a「インライン埋め込み」
-  - `mdedit_b.html` 案 b「1 ファイル統合」(生成物。`node build-b.mjs` で mdedit_a + 両エディタから作る。直接編集しない)
-  - `mdedit_c.html` 案 c「構成整理」(モーダル維持)
+  - `mdedit_a.html` 案 a「インライン埋め込み」 — 🤖 2026-12-18 ユーザーが mdedit.html に改名
+  - `mdedit_b.html` 案 b「1 ファイル統合」(生成物。`node build-b.mjs` で mdedit_a + 両エディタから作る。直接編集しない) — 🤖 2026-12-18 ユーザー指示「mdedit_a を残し他を削除」で build-b.mjs とともに削除 (git 管理下)
+  - `mdedit_c.html` 案 c「構成整理」(モーダル維持) — 🤖 2026-12-18 同指示で削除 (git 管理下)。mdedit.html (現行版) と mdedit.260904.html は残置
 - 3 案とも先頭に `<meta charset="utf-8">` を追加。localStorage キー (`mdedit:*`) は mdedit.html と共用
 
-## 案 a: インライン埋め込み (`mdedit_a.html`)
+## 案 a: インライン埋め込み (`mdedit_a.html`、2026-12-18 から `mdedit.html`) <!-- 🤖 2026-12-18 改名を反映 -->
 
 - 最上位の表・seqedit 対象のコードブロック (```` ```mermaid ```` の sequenceDiagram / ```` ```plantuml ```` / ```` ```puml ````、閉じフェンスが開きと同じ字下げ・記号列) は `blocks()` が空の `<div class="emb" data-ed contenteditable="false">` を出し、`renderPreview` が iframe を入れる。リスト・引用の中の表は通常の HTML 表のまま
 - **差分描画 `renderPreview`**: 最上位要素ごとの `_key` (埋め込み = `emb:種別:本文`、他 = outerHTML) で先頭・末尾の一致分を残し、中間の埋め込みは同種別を順に対応付けて使い回す (本文の変更は `set` で送る)。要素は動かさない (DOM 移動で iframe が再読込されるため)。直接編集で DOM が変わった後 (`domDirty`) は埋め込み以外の `_key` を無効にして作り直す
@@ -30,13 +32,23 @@ update: 2026-12-17 (再構成 3 案の作成・Chrome 実機検証、全幅表�
 - 撤去: モーダル、mdedit 独自の表編集 (行列メニュー・行/列/セル選択・ドラッグ移動・表の右への Tab/→/Enter 処理、約 870 行)。`.tmenu` の CSS は表示形式メニューが使うので残す (2026-12-17 一度消して表示メニューが崩れた)
 - `schedule` の rAF コールバックで `raf = 0` に戻す (描画待ちの判定に使用)
 
-## 案 b: 1 ファイル統合 (`mdedit_b.html`, `build-b.mjs`)
+## mdedit_a (現 mdedit.html) の画面構成変更 (2026-12-18) <!-- 🤖 AI 追記: 2026-12-18 のユーザー指示 4 件に基づく実装と Playwright (channel: 'chrome') の操作結果 -->
+
+- 🤖 「ソースコードは右側、Viewは左に配置」: `#wrap` 内の並びを プレビュー → セパレータ → ソース に入れ替え (並び順 = 画面の左から右)。`grid-template-columns:1fr 7px var(--split)`。`--split` (`mdedit:split`) はソース欄の幅のままなので保存値もそのまま使える。狭い画面 (820px 以下) は上 = プレビュー、下 = ソース
+- 🤖 ドラッグ: ソース欄の幅 = 右端 (狭い画面は下端) からの距離 − つかんだ位置とソース欄の端の差 (動かし始めに跳ばない)。4px 動くまではドラッグにしない (ダブルクリックの手ぶれ対策)。キーは ← / ↑ でソース欄が広がる
+- 🤖 「ソースをオープンクローズするボタン追加。またセパレータをダブルクリックでも開閉」: プレビュー欄見出しの「ソース」ボタン (`#btn-src`、`aria-pressed` = ソース欄表示中)、セパレータの dblclick → `toggleSrc()`。閉じた状態 = 表示形式「プレビュー」(`data-view="read"`) で、右端 (狭い画面は下端) にセパレータを残す。開くと「分割」。閉じた状態のセパレータをドラッグしても開く。状態は既存の `mdedit:view` で保存
+- 🤖 「セパレータの中央にハンドラを描画して」: `.gutter::after` (3×36px、狭い画面は 36×3px、色 `--muted`、ホバー・ドラッグ中は `--accent-ink`)
+- 🤖 狭い画面の不具合と修正: プレビューが上になったことで、`.out` の下余白 45vh (padding のため縮まない) と `position:relative` によりセパレータに重なり、ドラッグできなかった (elementFromPoint が `#md`)。下余白を `.out::after` へ移した。ソース欄は低い時に textarea (下余白 40vh) がはみ出さないよう `overflow:hidden`
+- 🤖 単一ペインの行指定: 非表示のペインはグリッドから外れ、残る要素が 1 行目に入る。狭い画面のソースのみ表示は `grid-template-rows:1fr`、閉じた状態は `1fr 7px`
+- 🤖 検証 (2026-12-18、Playwright channel chrome・ヘッドレス Chrome 159): 配置、ドラッグで幅、キー、ボタンで閉じる、ダブルクリックで開閉 (幅は保持)、閉じた状態からドラッグで開く、再読込で保持、表示メニュー、埋め込み描画、狭い画面の配置・ドラッグ・開閉・ソースのみの計 13 項目 OK。つまみはライト / ダーク / 狭い画面で表示とホバー色を確認。JS エラーなし
+
+## 案 b: 1 ファイル統合 (`mdedit_b.html`, `build-b.mjs`) — 2026-12-18 削除、経緯として残す <!-- 🤖 2026-12-18 -->
 
 - `build-b.mjs` が mdedit_a.html の本体 `<script>` の直前に `<script type="text/html" id="ed-seq|ed-table">` (エディタ全文) を挿入。`</script` と `<!--` は `<` の直後に U+E0FF を入れて崩し、実行時に除去 (`edDoc`)。元に U+E0FF があれば中止。先頭コメントは生成物の注記に置換 (🤖 は付けない)
 - 実行時は iframe の `srcdoc` (localStorage が使える)。blob URL は不採用: file:// のページが作った blob URL の iframe では `localStorage` 参照が `SecurityError: ... Access is denied for this document.` (2026-12-17 Chrome で確認。srcdoc は可)。table.html は `localStorage` を try 無しで読むため落ちる。クエリ・ハッシュの代わりに `window.MDEDIT_QS` / `window.MDEDIT_HASH` を先頭に注入
 - 動作は案 a と同一。単体コピー (周辺ファイル無し) でも動作 (2026-12-17 確認)。エディタ・mdedit_a を直したら再生成
 
-## 案 c: 構成整理 (`mdedit_c.html`)
+## 案 c: 構成整理 (`mdedit_c.html`) — 2026-12-18 削除、経緯として残す <!-- 🤖 2026-12-18 -->
 
 - モーダル呼び出し (`guiOpen` 等の 6 章) は mdedit.html のまま。mdedit 独自の表の構造編集 (行列メニュー・行/列/セル選択・マーカー・ドラッグ移動、約 630 行) を撤去し table へ一本化
 - 表・図の上の右クリック → `#tmenu` に「表エディタ (table) で編集…」/「図エディタ (seqedit) で編集…」の 1 項目
@@ -68,4 +80,4 @@ update: 2026-12-17 (再構成 3 案の作成・Chrome 実機検証、全幅表�
 - 全幅表示 (2026-12-17、1444×1072 で表示メニュー・直接編集ボタン・スプリッタのドラッグ・ウィンドウ幅 1920 への変更を操作): a・b・c の 7 状態で本文幅 = プレビュー領域幅 (389〜1872px)、a/b は埋め込み幅 = 本文幅、表が埋め込み幅いっぱいで横はみ出しなし、時刻列 (15:10:00) が 1 行、iframe 高さが内容と一致、c は `.tablewrap` が本文幅ではみ出しなし。計 143 項目 PASS・JS エラー無し。横に広い図 (10 参加者、1132px) は枠 667px の中で横スクロール (a・b)
 - 画面外 iframe の高さ (修正後): a・b とも、直接編集 OFF 後・スプリッタで縮小後の画面外の表・図の iframe 高さが内容と一致 (修正前の a は不一致)
 - 全幅化・高さ通知修正後の回帰 (2026-12-17): a・b 25 項目、c 10 項目、回帰 12 項目すべて PASS。ただし a の 25 項目テストの 1 回目はステップ 2 で図の iframe が見つからず停止 (`page.$` が null)。再実行 4 回はすべて 25/25 PASS で再発なし、原因は未特定
-- 未確認: 印刷、狭幅 (820px 未満) レイアウト、大量の図・表を含む文書の性能、IME 入力
+- 未確認: 印刷、大量の図・表を含む文書の性能、IME 入力 (狭幅 820px 以下は 2026-12-18 に mdedit_a で確認) <!-- 🤖 2026-12-18 更新 -->
