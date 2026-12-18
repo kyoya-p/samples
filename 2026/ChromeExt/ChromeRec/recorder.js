@@ -6,7 +6,7 @@
 //   ボタンの有効・無効は render() が state だけから決める。どの処理も run() で包み、失敗しても state を整合した値に戻す。
 // - 映像: 各画面の映像フレームを MediaStreamTrackProcessor で受け取り、Mixer が Worker のタイマー (ticker.js) で一定 fps で
 //   横並びに描き、MediaStreamTrackGenerator の映像トラックにする (録画ページが裏のタブでも間引かれない。静止画面でもフレームが途切れない)。
-//   🤖 2026-12-18: 画面が 1 つのときはキャンバスに描かず、元のフレームをそのまま渡す (Mixer.soloFrame)。画面の変化量の計算は Worker (framediff.js)。
+//   🤖 2026-12-18: 画面が 1 つのときはキャンバスに描かず、画素をコピーしたバッファから毎回フレームを作る (Mixer.grab / draw)。画面の変化量の計算は Worker (framediff.js)。
 // - 音声: 音声トラックが 1 本ならそのまま、複数なら AudioContext で 1 本に混ぜる。マイクは常に取得して混ぜる (2026-12-18)。
 // - 録画: 1 本の MediaRecorder (キーフレーム 2 秒ごと) を WebmCutter に通す。待機中は直前 10 秒をメモリに残し、録画開始時にファイル先頭へ。
 //   分割はキーフレーム位置で書き出し先を切り替え、前ファイルの末尾 10 秒分を新ファイルの先頭へ重複 (オーバーラップ) させる (MediaRecorder を作り直さないので、つなぎ目で音声が欠けない)。
@@ -292,30 +292,57 @@ class Mixer {
     log(`合成: ${list.map((s) => s.name).join(", ")} (${W}x${H}, ${fps()} fps, 音声 ${audios.length ? (audios.length > 1 && audio !== audios[0] ? `${audios.length} 本を合成` : "1 本") : "なし"}${m.mic ? "、マイク含む" : ""})`);
     return m;
   }
-  // 🤖 AI: 2026-12-18 画面が 1 つで大きさが枠と同じなら、キャンバスに描かずに元のフレームをそのまま渡す (direct)。
-  // 計測 (Edge 158、1920x1080・I420): キャンバスに描いて VideoFrame にする方法は 1 フレーム 11〜24ms (10fps で毎秒 0.2 秒前後)、
-  // そのまま渡す方法は 0.1ms 未満。画面が複数・大きさが変わった・画面を削除した (黒) 場合は従来どおりキャンバスに描く
+  // 🤖 AI: 2026-12-18 画面が 1 つで大きさが枠と同じなら、キャンバスに描かない (direct)。新しいフレームが来たときだけ画素を自前のバッファへコピーし (grab)、
+  // 毎回そのバッファから VideoFrame を作って渡す。画面が複数・大きさが変わった・画面を削除した (黒) 場合は従来どおりキャンバスに描く (paint)。
+  // 計測 (Edge 158、1920x1080・I420、1 枚あたり): キャンバスに描いて作る 11〜24ms / バッファから作る 2.0〜2.3ms。
+  // 採用しなかった方法 (実験、5〜6 秒・10 fps):
+  // - 元のフレームを時刻だけ変えて渡す (0.05ms): 画面が静止して同じフレームが続くと MediaRecorder がほとんど捨てる (48 枚渡して 11 枚・キーフレーム 1)。
+  //   キーフレームが来ず、ファイルの書き出し開始・分割が止まった。バッファから作ったフレームの複製でも同じ (58 枚渡して 11 枚)
+  // - 動いているときは元のフレーム、静止中はキャンバス: 形式 (I420 / RGBA) が切り替わるたびに録画側が作り直しになる (40 枚渡して 33 枚・キーフレーム 12、最大間隔 524ms)
+  // 全部を同じ作り方にすると 56 枚渡して 56 枚・キーフレーム 3 (2 秒ごと)
   soloFrame() {
-    if (this.slots.length !== 1) return null;
+    if (this.noDirect || this.slots.length !== 1) return null;
     const { s, w, h } = this.slots[0], f = sources.includes(s) ? s.frame : null;
     return f && f.displayWidth === w && f.displayHeight === h ? f : null;
   }
+  async grab(f) { // フレームの画素を自前のバッファ (pix) へコピー。読み取り中に元のフレームが閉じられてもよいよう複製してから読む
+    const c = f.clone();
+    try {
+      const size = c.allocationSize();
+      if (!this.pix || this.pix.length !== size) this.pix = new Uint8Array(size);
+      const layout = await c.copyTo(this.pix);
+      this.pixInit = { format: c.format, codedWidth: c.codedWidth, codedHeight: c.codedHeight, layout, visibleRect: c.visibleRect, displayWidth: c.displayWidth, displayHeight: c.displayHeight, colorSpace: c.colorSpace };
+      this.grabbed = f;
+    } finally { c.close(); }
+  }
+  paint() { // 全画面をキャンバスに横並びで描く
+    const g = this.g; let x = 0;
+    g.fillStyle = "#000"; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    for (const { s, w, h } of this.slots) {
+      const f = sources.includes(s) ? s.frame : null;
+      if (f) { try { const k = Math.min(w / f.displayWidth, h / f.displayHeight); g.drawImage(f, x, 0, f.displayWidth * k, f.displayHeight * k); } catch {} }
+      x += w;
+    }
+  }
   draw() {
     const solo = this.soloFrame(); this.direct = !!solo;
-    if (!solo) {
-      const g = this.g; let x = 0;
-      g.fillStyle = "#000"; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      for (const { s, w, h } of this.slots) {
-        const f = sources.includes(s) ? s.frame : null;
-        if (f) { try { const k = Math.min(w / f.displayWidth, h / f.displayHeight); g.drawImage(f, x, 0, f.displayWidth * k, f.displayHeight * k); } catch {} }
-        x += w;
-      }
-    }
+    if (!solo) this.paint();
     if (this.busy) return; // 前のフレームの受け渡しが終わっていなければ 1 回飛ばす
-    let vf;
-    try { vf = new VideoFrame(solo || this.canvas, { timestamp: Math.round(performance.now() * 1000) }); } catch { return; }
     this.busy = true;
-    this.writer.write(vf).catch(() => {}).finally(() => { vf.close(); this.busy = false; });
+    (async () => {
+      let vf;
+      if (solo) {
+        try {
+          if (solo !== this.grabbed) await this.grab(solo);
+          vf = new VideoFrame(this.pix, { ...this.pixInit, timestamp: Math.round(performance.now() * 1000) });
+          this.fails = 0;
+        } catch (e) { // 画素を読めない形式などが 3 回続いたら、以後はキャンバスに描く
+          if (sources.includes(this.slots[0].s) && (this.fails = (this.fails || 0) + 1) >= 3) { this.noDirect = true; log(`映像を直接読めないため、キャンバス経由で録画します (${errText(e)})`); }
+          return;
+        }
+      } else vf = new VideoFrame(this.canvas, { timestamp: Math.round(performance.now() * 1000) });
+      try { await this.writer.write(vf); } finally { vf.close(); }
+    })().catch(() => {}).finally(() => { this.busy = false; });
   }
   stop() {
     this.ticker.stop();
@@ -362,11 +389,16 @@ class Recording {
   // 次のキーフレームから file へ切り替え、前のファイルを返す
   async split(file) {
     await this.chain;
+    this.splitPending = true;
     const old = await Promise.race([this.cut.cut((u8) => file.write(u8)), this.stopped.then(() => undefined)]);
+    this.splitPending = false;
     if (old === undefined) return undefined; // 切り替え前に停止した
     const prev = this.file; this.file = file; return prev;
   }
   async stop() {
+    // 🤖 AI: 2026-12-18 分割の切り替え待ち中に停止したら、先に切り替えを取り消す。取り消さないと、停止時の最後のデータにキーフレームがあった場合に
+    // 新しいファイルへ切り替わり、閉じかけのファイルへ書こうとして失敗していた (ログ「Cannot write to a closing writable stream」を確認)
+    if (this.splitPending) this.cut.cancelCut();
     if (this.mr.state !== "inactive") { try { this.mr.requestData(); } catch {} this.mr.stop(); }
     await this.stopped; await this.chain; this.cut.cancelCut();
   }

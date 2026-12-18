@@ -524,7 +524,7 @@ function isStateDiagram(buf){
     k++;
   }
   while(k < buf.length && (!buf[k].trim() || buf[k].trim().startsWith("%%"))) k++;
-  return k < buf.length && /^stateDiagram(?:-v2)?\s*$/.test(buf[k].trim());
+  return k < buf.length && /^stateDiagram(?:-v2)?\s*(?:%%.*)?$/.test(buf[k].trim());   // 🤖 2026-12-18: 行末コメント可 (本家 mermaid 11.17.2 で確認)
 }
 
 /* 🤖 map（最上位の呼び出しのみ渡す）: 出力した各ブロック要素に対応するソース行範囲 {l0, l1(排他), ed} を積む。

@@ -67,6 +67,31 @@ description: >-
 
 - 🤖 自動開始チェックの連動 (2026-12-03 ユーザー指示): `stopRecording(rearm)` で自動停止 (rearm=true) なら `#autoStart` を ON にして `arm()`、手動停止なら OFF。検証 `scratchpad/pw/v2/autoflag.cjs` (自動開始 OFF で手動 ⏺ → 無音 30 秒で停止 → 自動開始=true・待機中 → 音で再開 → ■ で false)
 
+- 🤖 code check・UI・性能 (2026-12-18 ユーザー指示「code check、UI をスタイルよくコンパクトに、パフォーマンスが低い部分があれば改善」)。計測・試験は Edge 158 + Playwright、試験スクリプトはセッションの scratchpad (`mic/*.cjs`。別セッションからは見えない)
+  - 計測方法: CDP `Performance.getMetrics` の差分 (10 秒)、関数の前後で `performance.now()` を取る包み、`FileSystemWritableFileStream.prototype.write` の回数。条件: `--use-fake-ui-for-media-stream` + `--use-fake-device-for-media-stream` (画面 = 1920x1080 I420 の試験映像 1 つ + マイク)、10 fps
+  - 変更前の負荷 (ScriptDuration): 停止中 289〜403 ms/秒、録画中 430〜487 ms/秒。内訳: `Mixer.draw` 193〜242 ms/秒 (1 回 19〜24ms、うち `drawImage(VideoFrame → OffscreenCanvas)` 14〜18ms)、`frameDiff` 64〜82 ms/秒 (1 回 8〜10ms × 毎秒 8 回)、`drawLevel` 19〜24 ms/秒、ファイル書き込み 毎秒 16〜26 回
+  - 変更後 (最終版): 停止中 23 ms/秒、録画中 20 ms/秒、`document.hidden` を真にした場合 11 ms/秒、ファイル書き込み 毎秒 0.9 回 (各 1 回計測)。途中の版 (元のフレームをそのまま渡す。下記の不具合で不採用) は 停止中 13〜16 / 録画中 14〜18 / hidden 4〜5 ms/秒
+  - 変更内容 ([recorder.js](../../../recorder.js)):
+    - `Mixer.soloFrame()` / `grab()` / `draw()`: 画面が 1 つで大きさが枠と同じなら、キャンバスに描かない (`mixer.direct`)。新しいフレームが来たときだけ画素を自前のバッファへ `copyTo` し、毎回 `new VideoFrame(バッファ, {format, layout, …, timestamp})` を渡す。画面が複数・大きさが違う・削除済み (黒) は従来どおり `paint()` でキャンバスに描く。画素を読めない例外が 3 回続いたら `noDirect` でキャンバスへ戻す
+    - 作り方の比較 (1920x1080 I420、10 fps で 5〜6 秒。`alt.cjs` / `alt2.cjs` / `static.cjs`)。採用 = 全部バッファから作る
+      - 動く画面: 元のフレームを時刻だけ変えて渡す 55 枚 → 55 枚・0.05ms/枚 / キャンバス 49 → 49・14ms/枚 / バッファ 56 → 56・2.3ms/枚 (キーフレームはどれも 3)
+      - 静止画面 (同じフレームが続く): 元のフレームを時刻だけ変えて渡す 48 枚 → 11 枚・キーフレーム 1。バッファから作ったフレーム 1 枚の複製でも 58 → 11。キャンバスに 1 回描いて毎回 `new VideoFrame(canvas)` は 47 枚・キーフレーム 3、毎回バッファから作ると 47 枚 (1.95ms/枚)。捨てられるとキーフレームが来ず、書き出し開始・分割が止まる (再現: 実画面を追加して `sources[0].reader.cancel()` で静止を作る `static3.cjs` → 分割が 25 秒たっても終わらず 1 ファイル目が空)
+      - 混在: 元のフレーム 3 枚 / キャンバス 3 枚 を交互 = 40 → 33 枚・キーフレーム 12・最大間隔 524ms。バッファ / キャンバス 交互 = 52 → 32・キーフレーム 11。元のフレーム / バッファ 交互 = 49 → 49・キーフレーム 3 (最大間隔 807ms)。「動くときは元のフレーム・静止時はキャンバス」の版は content_test B が最大間隔 510ms で不合格
+      - `canvas.captureStream()` のフレームは複製を渡し続けても捨てられない (63 枚/6 秒)。`--use-fake-device-for-media-stream` の画面は常に動く。どちらも静止画面の試験にならない
+      - 最終版の確認 (`static3.cjs`): 静止 8 秒で 81 枚・最大間隔 0.19 秒・キーフレーム 0 / 2.1 / 4.2 / 6.2 秒、分割 3.3 秒
+    - 変化量の計算を Worker ([framediff.js](../../../framediff.js)) へ: `requestDiff(id, make)` が VideoFrame (画面は `s.frame.clone()`、合成は `new VideoFrame(mixer.canvas)`) を転送、結果 `{id, frac}` で `s.change` / `change` を更新。`mixer.direct` の間は合成 ("all") を調べず、その画面の結果を全体の変化量にする。計算内容は従来と同じ (96x54、RGB 差の合計 > 48 の画素の割合)。比較した別案 (いずれも 1 回 14〜26ms で採用せず): GPU キャンバス、`createImageBitmap` の縮小、smoothing off
+    - `openFile()`: `write()` を同じ処理内でまとめて 1 回の `w.write(new Blob(parts))` に (`queueMicrotask`)。`close()` は残りを書いてから閉じる
+    - `drawLevel()`: 色は配色変更時 (`matchMedia` の change)、キャンバスの大きさは `ResizeObserver` で変わったときだけ読み直す。棒は `width` ではなく `transform: scaleX()`。棒・グラフ・数値の更新は `!document.hidden` のときだけ (判定・録画・タブ名は続ける)
+    - `log()`: `el.append()` で追記、1000 件で古い順に削除
+    - `ensureMixer()`: マイクの取得待ち (最大 3 秒) は最初の 1 回だけ (`micWaited`)。content_test (Playwright ではマイクが即拒否または未応答) の C で開始が 3 秒遅れて不合格になっていた
+    - `Recording.stop()`: 分割の切り替え待ち中 (`splitPending`) なら先に `cancelCut()`。静止画面の不具合を再現した際、停止時の最後のデータで新ファイルへ切り替わり、閉じかけのファイルへ書いて `TypeError: Cannot write to a closing writable stream` になるのを確認したため
+  - code check で見つけた既存の不具合: 同じ画面を 2 回追加すると両方の映像が止まる (同じ「画面全体」を 2 回共有 → 各画面の `s.frame` が 3 秒間 1 枚のまま。HEAD 43c60a4 のコードでも同じ、fake デバイスでも実画面でも同じ。別々のタブ 2 つ (tabCapture) では 3 秒に 31 枚ずつ更新され、1984x842・65 枚/約 6 秒で録画できる)。原因は未特定 (キャプチャのバッファを 2 つの読み取りで持ち合う可能性は推測)。対処: 「+ 画面を追加」で映像トラックの `label` (例 `screen:0:0`) が追加済みの画面と同じなら追加しない (`dup.cjs`: 2 回目は追加されず、1 つ目は 3 秒に 31 枚で更新継続)
+  - UI ([recorder.html](../../../recorder.html)): 保存フォルダの行をなくし、操作バー右端のボタン `#chdir` (📁 + `#dir`) に。余白・文字・ボタンを詰めた (本文 13px、パネル余白 8x12px、角丸 12px、幅 880px、ログ 7.5em で `resize: vertical`)。操作バーは `position: sticky`。プレビューは `max-height: 42vh` で縦横比のまま中央。`color-scheme: light dark`。id・並び順 (fps → 分割 → 自動開始 → 自動停止 → ⏺ → ■ → 状態) は従来どおり。スクショで 待機なし・録画中・幅 520px・ダーク を確認、録画中の画面が 900x700 に収まる
+  - 試験の更新: [content_test.cjs](scripts/content_test.cjs) A のつなぎ目 = 重複 0〜12.5 秒に (2026-12-10 の重複保存に未対応で「-6160 ms」の NG になっていた)。[ext_test.cjs](scripts/ext_test.cjs) 開始後に `sess.pending` なら ⏺ を押して許可 (開始に 5 秒以上かかると transient activation が切れて「📁 保存を許可」待ちになり、次のクリックが分割ではなく許可になる。変更前後とも「+ 画面を追加」〜「合成」に 1.0〜3.1 秒、追加まで 0.8〜4.1 秒 = PC の負荷と最初のフレーム待ち)。D の画面の変化しきい値 12% → 18% (時刻ブロックだけで 12.5〜13.9% になる瞬間があり、音より先に「画面の動き」がきっかけになって 3 回中 1 回不合格。40 秒の計測で 12% 以上は変更前のコード 1 回・変更後 3 回、平均 5%)
+  - 試験の落とし穴: `--use-fake-ui-for-media-stream` は同じ画面全体を毎回選ぶため、「+ 画面を追加」を 2 回押す複数画面の試験はできない (上記の停止)。複数画面は `--allowlisted-extension-id=<id>` + 別々のタブを `captureTab()` で追加 (tabId は SW の `chrome.tabs.query({active:true, lastFocusedWindow:true})`)。`--use-fake-device-for-media-stream` の画面は常に動く試験映像 (静止の試験にならない)。grep が 120 秒かかるほど PC が高負荷 (CPU 100%、空き 2.8 GB、主にユーザーの Chrome) の時間帯があり、時間に依存する試験は不安定
+  - 最終版の試験結果 (2026-12-18 16:45〜16:51): content_test A〜D ALL OK (最大間隔 120〜140ms)、ext_test FAKE ALL OK (分割後 41〜42 枚 + 92 枚、キーフレーム約 2 秒ごと)、別々のタブ 2 つ ALL OK、マイク 1kHz -13.5 dB / 1kHz 帯 -18.7 dB、同じ画面の 2 回目は追加されず
+  - 未対応・未確認: 複数画面のキャンバス合成はページ側のまま (2 画面 1920x1080 で `Mixer.draw` 1 回 47ms = 毎秒 480ms、変更前の計測)。実 Chrome・実マイク・本当に裏のタブでの動作
+
 ## 旧版 (〜2026-12-01)
 - `manifest.json`: Manifest V3。権限 `contextMenus` のみ (2026-11-27 追加。未使用だった `downloads` は 2026-11-09 に削除)
 - `background.js`: アイコンのクリックで `recorder.html` をタブで開く (開いていればそのタブへ移動)

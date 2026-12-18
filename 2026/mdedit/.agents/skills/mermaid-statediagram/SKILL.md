@@ -74,3 +74,34 @@ update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html �
 - 🤖 `syncBlk`: ブロック選択欄 `#sBlk` は図が 2 つ以上の時だけ出す (seqedit の `labels.length<2` と同じ)。mdedit の埋め込みは常に 1 ブロックで、編集状態の操作バーに「1: 状態遷移図 (1 行目)」が出ていた
 - 🤖 インラインでメニューが開いた直後に閉じる不具合: メニュー表示 → `size` で親が iframe を伸ばす → 子の `resize` → `closeMenu()` (計測: 表示 60ms、resize 95ms で閉じる、iframe 351 → 376 → 351px)。インライン (`?mdedit&inline`) では幅が変わった resize だけで閉じるようにした。単体は従来どおり resize で閉じる
 - 🤖 検証 (2026-12-18): 単体 5 項目 (図 2 つで選択欄あり・切替、図 1 つの .md / .mmd で選択欄なし、resize でメニューが閉じる)、JS エラーなし
+
+## 文字の縁取り (2026-12-18) <!-- 🤖 AI 追記: ユーザー指示「statediagram テキスト周囲の白縁取りが seqedit らと異なる。あわせて」 -->
+
+- 🤖 変更前: 遷移ラベルの背後に白い角丸矩形 `.lbg` (`fill:var(--panel);fill-opacity:.94`)、文字自体に縁取りなし。seqedit は全テキスト `.t` に `paint-order:stroke fill;stroke:パネル色;stroke-width:4px;stroke-linejoin:round;stroke-linecap:round` (seqedit.html の SVG 組み立て部の style)
+- 🤖 変更後: `SVG_CSS` の `.sd text` に seqedit と同じ 5 指定を追加 (状態名・説明・遷移ラベル・ノート・題名すべて)。`.lbg` は `fill:transparent` にして残す (選択枠 `.sel .lbg`・クリック範囲・その場編集の位置決めに使用)
+- 🤖 classDef / style で塗り (`fill`) を指定した状態は、文字の `stroke` を塗りと同じ色にする (`styleOf`)。パネル色のままだと濃い塗り + 明るい文字で文字が潰れるため (AI の判断で追加)
+- 🤖 検証 (2026-12-18、ヘッドレス Chrome 159、mdedit に両方の図を並べてライト / ダーク): seqedit のメッセージ文字と statediagram の遷移ラベル・状態名・ノートの computed style (paint-order / stroke / stroke-width / linejoin / linecap / fill) が一致。`fill:#333333` の状態は stroke = rgb(51,51,51)。ラベルのクリックで遷移選択・ダブルクリックで編集欄、JS エラーなし。SVG 書き出しは未再確認
+
+## seqedit 準拠の UI・ファイル機能 (2026-12-18) <!-- 🤖 AI 追記: ユーザー指示「ファイル保存機能や UIスタイルなど、seqeditにあわせて」。seqedit/seqedit.html のコードを読んで移植 -->
+
+- 🤖 画面構成: 左レール `.rail` (開く / 再読込 / 保存 / Demo / 表示) + 文書バー `div.bar` (`#fn` `#sBlk` `#bAdd` `#sDir`) + ドック `.dock` (`#bZm` `#zv` `#bZp`) + フッタ (`#st` 通知 / `#hInfo` 件数 / `.hint` / `#hPos` 行・列)。id・CSS 変数・寸法は seqedit と同じ (`#bZv`→`#zv`、`#fileIn`→`#file`、`#info`→`#hInfo`)
+- 🤖 表示モード (`?e` なし): 操作バーは右上のピル、ポインタが 60px 以内の時だけ `header.near` で表示。幅 820px 以下: レール横並び・ソース欄は下
+- 🤖 図のスタイル (`SVG_CSS`): 文字 13px / 枠 `--frame` 1.5px・塗り `--panel` / 線・矢印 `--ink` 1.5px / ノート `--note`・`--note-line` 1px。旧変数 `--st-fill` `--st-line` `--dark` `--edge` `--comp-*` は廃止
+- 🤖 ファイル: `pick()` (id `statediagram-md`・`startIn`)、ドロップで `getAsFileSystemHandle`、`#fn` に `[mermaid ブロック]` `[Markdown・図なし]` `[自動追従]` `[要許可:クリック]` `[追従不可]`、`checkFileUpdate` (1.5 秒毎・focus・visibilitychange。未保存変更があれば保留通知)、`saveFile` (Ctrl+S。外部変更なら confirm)、`reloadFile`、IndexedDB `statediagram` にハンドル保持 → 起動時に再取得
+- 🤖 保存メニュー: 上書き保存 / Markdown形式 *.md / HTML形式 *.html (`embedded-data` 入り単体 HTML) / Mermaid形式 *.mmd / SVG画像 *.svg / Markdown コピー。PlantUML 形式は無い (変換を持たない)
+- 🤖 永続化: `statediagram.src`・`statediagram.doc` (name, crlf, md, idx, saved) と URL ハッシュ `#z=` (deflate-raw + base64url、不可なら `#src=`)。mdedit 内 (`IN_MDEDIT`) は従来どおり `src` の postMessage のみ
+- 🤖 ズーム ±0.1 (0.1～3)、倍率クリック = 100% → 全体表示 → 元。分割バー: 端 60px 未満で閉じる・ダブルクリックで開閉 (`statediagram.w/h/w0/h0`)。ソース欄 Tab = 空白 2 個
+- 🤖 `.md` で stateDiagram ブロックが無い時: 「＋ 状態」で末尾に ```mermaid ブロックを追加 (`appendBlock`)
+- 🤖 mdInline の CSS は seqedit と同じ (`div.bar`・`.dock` を下に浮かせホバー表示)。`.src` だけは Undo (execCommand) 用に display:none にせず画面外へ置く
+
+## 本家 mermaid.js との突き合わせ (2026-12-18) <!-- 🤖 AI 追記: ユーザー指示「ちゃんとしたmermaidにfix」。mermaid 11.17.2 (cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js) をヘッドレス Chrome で実行した結果。推測ではなく実測 -->
+
+- 🤖 方法: `mermaid.parse` / `mermaid.render` / `mermaid.mermaidAPI.getDiagramFromText(src).db` (`getStates` `getRelations` `getDirection`) の結果と当方 `parse()` を比較
+- 🤖 本家で解釈エラー → 当方もエラー: ID に `-`、`classDef a,b …`、`classDef default`、ルートの `--`、`A --> B :` (空ラベル)、`state "" as A`、1 行ノートに `:`、ID が `note` `class` `classDef` `style` `default` `click` `scale` `href` `state`
+- 🤖 本家で描画エラー → 当方もエラー: 中身の無い複合状態 (No such shape: roundedWithTitle)、中身の無い並行領域 (No such shape: divider)
+- 🤖 本家は受理するが意味が違う → 当方はエラー/警告: `direction TD` (本家は `direction` と `TD` という状態を作る)、`state "x" as J <<choice>>` (本家は別の状態を作る)、`state A` だけ・`class`/`style` だけで現れた状態 (本家は描かない)、`A:::c` の単独行・説明行 (本家はクラスを付けない。遷移の行でだけ有効)、種別宣言が最初の出現より後 (本家は無視)、同じ状態の 2 つ目以降のノート (本家は最後の 1 つ)、ラベル中の `;` や タグでない `<` (本家はそこで切る)、浮動ノート `note "x" as N` (本家も描かない)
+- 🤖 本家と同じに直した解釈: `[[choice]]` `[[fork]]` `[[join]]`、行末 `%%` (`:` より前のみコメント)、`hide empty description`・`scale N width`・`click …` を受理、`[*]` 単独行、文字列の `\n` は改行にしない (`<br>` `<br/>` `<br />` のみ)、ヘッダ `stateDiagram-v2 %% c`
+- 🤖 GUI が書く構文: 種別変更は `state ID <<kind>>` を最初の出現の前に置く (`opSetKind`・`fixKinds`)、別名を消した行は `ID` だけの行 (`dropAlias`)、空になった複合状態・並行領域は畳む (`collapseEmptyComps`)、`:` `;` 入りノートは複数行形式、ノートは 1 状態 1 つ
+- 🤖 本家と違うまま残したもの: 1 行の複合状態 `state C { A --> B }` (当方エラー表示・未対応)、領域またぎ遷移 (本家は描く。当方は警告 + 破線)、複合状態への classDef (本家 db にはクラスが付く。当方は警告して色を付けない)、題名の `<br/>` (当方 1 行)
+- 🤖 検証結果: 構文 60 ケース 一致 56 / 不一致 4 (上の「意味が違う」2 種 + 1 行複合)、GUI 操作 29 手順の出力すべて本家で parse・render 可・ルートの状態 ID 集合一致、単体ファイル操作 35 項目 PASS、mdedit 連携 20 項目 PASS
+- 🤖 ファイル操作の検証方法: ダイアログは自動操作できないため `showOpenFilePicker`/`showSaveFilePicker` だけ差し替え、OPFS (`navigator.storage.getDirectory()`) の本物の FileSystemFileHandle を渡した。実ダイアログ・実ディスクのファイルでは未確認

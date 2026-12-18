@@ -5,67 +5,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>状態遷移図エディタ (stateDiagram-v2)</title>
+<title>状態遷移図エディタ</title>
 <style>
+/* 🤖 2026-12-18: 画面構成・配色・部品の形を seqedit/seqedit.html に合わせた (ユーザー指示「ファイル保存機能や UI スタイルなど、seqedit にあわせて」)。
+   左=操作レール / 上=文書バー / 中央=図 + ソース / 下=ステータスバー。変数名・値は seqedit と同じ (--warn 系は本ファイルのみ) */
 :root{
-  --bg:#ffffff;--panel:#ffffff;--ink:#1c2430;--muted:#5f6876;--line:#dde2e7;--line-2:#7c8591;
+  --bg:#ffffff;--panel:#ffffff;--ink:#1c2430;--muted:#5f6876;--line:#dde2e7;--line-2:#7c8591;--frame:#000000;
   --accent:#0f766e;--accent-ink:#ffffff;--accent-soft:rgba(15,118,110,.12);
-  --tab:#eef4f3;--hover:#e9f3f1;--note:#fff6cf;--note-line:#bf9a34;
-  --err:#c2321f;--err-soft:rgba(194,50,31,.10);--warn:#b45309;--warn-soft:rgba(217,119,6,.12);
-  --st-fill:#dff1ee;--st-line:#5d6b78;--comp-fill:#f7fbfa;--comp-head:#e4f1ee;--dark:#1c2430;--edge:#3d4754;
+  --note:#fff6cf;--note-line:#bf9a34;--box:#dff1ee;--bar:#c8e9e3;--tab:#eef4f3;
+  --err:#c2321f;--err-soft:rgba(194,50,31,.10);--hover:#e9f3f1;--blk:rgba(15,118,110,.07);
+  --warn:#b45309;--warn-soft:rgba(217,119,6,.12);
+  --rail:#ffffff;--rail-ink:#414c5b;--rail-hover:#e3f1ee;--rail-mark:#0f766e;
   --shadow:0 10px 30px rgba(28,36,48,.20);
   --mono:"Cascadia Mono",Consolas,"BIZ UDGothic","MS Gothic",ui-monospace,monospace;
   --ui:"Yu Gothic UI","Hiragino Sans",Meiryo,ui-sans-serif,system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;
+    --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;--frame:#e6e9ee;
     --accent:#2dd4bf;--accent-ink:#06211e;--accent-soft:rgba(45,212,191,.16);
-    --tab:#232a34;--hover:#222934;--note:#3b3622;--note-line:#a38d3c;
-    --err:#ff7b6b;--err-soft:rgba(255,123,107,.14);--warn:#f0a44b;--warn-soft:rgba(240,164,75,.14);
-    --st-fill:#1e3837;--st-line:#8e98a6;--comp-fill:#151c24;--comp-head:#1d2a31;--dark:#e6e9ee;--edge:#b4bdca;
+    --note:#3b3622;--note-line:#a38d3c;--box:#1e3837;--bar:#1f4f4b;--tab:#232a34;
+    --err:#ff7b6b;--err-soft:rgba(255,123,107,.14);--hover:#222934;--blk:rgba(45,212,191,.08);
+    --warn:#f0a44b;--warn-soft:rgba(240,164,75,.14);
+    --rail:#181d25;--rail-ink:#b4bdca;--rail-hover:#22303a;--rail-mark:#2dd4bf;
     --shadow:0 10px 30px rgba(0,0,0,.6);
   }
 }
 :root[data-theme="dark"]{
-  --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;
+  --bg:#11151b;--panel:#181d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2b323d;--line-2:#8e98a6;--frame:#e6e9ee;
   --accent:#2dd4bf;--accent-ink:#06211e;--accent-soft:rgba(45,212,191,.16);
-  --tab:#232a34;--hover:#222934;--note:#3b3622;--note-line:#a38d3c;
-  --err:#ff7b6b;--err-soft:rgba(255,123,107,.14);--warn:#f0a44b;--warn-soft:rgba(240,164,75,.14);
-  --st-fill:#1e3837;--st-line:#8e98a6;--comp-fill:#151c24;--comp-head:#1d2a31;--dark:#e6e9ee;--edge:#b4bdca;
+  --note:#3b3622;--note-line:#a38d3c;--box:#1e3837;--bar:#1f4f4b;--tab:#232a34;
+  --err:#ff7b6b;--err-soft:rgba(255,123,107,.14);--hover:#222934;--blk:rgba(45,212,191,.08);
+  --warn:#f0a44b;--warn-soft:rgba(240,164,75,.14);
+  --rail:#181d25;--rail-ink:#b4bdca;--rail-hover:#22303a;--rail-mark:#2dd4bf;
   --shadow:0 10px 30px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-/* 画面構成: 上=操作バー / 中央=図 (左) + ソース (右) / 下=ステータスバー */
-body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:13px/1.45 var(--ui);overflow:hidden}
+body{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"rail bar" "rail main" "rail foot";
+  background:var(--bg);color:var(--ink);font:13px/1.45 var(--ui);overflow:hidden}
 button,select,input,textarea{font:inherit;color:inherit}
-button,select{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+button,select{height:28px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
 button:hover:not(:disabled),select:hover:not(:disabled){background:var(--hover)}
 button:disabled,select:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-header.bar{display:flex;align-items:center;gap:8px;min-height:44px;padding:7px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-header.bar svg{display:block}
-.brand{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--accent);white-space:nowrap}
-#fn{max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+header{display:contents}
+header svg{display:block}
+header .sp{flex:1}
+/* 操作レール */
+.rail{grid-area:rail;display:flex;flex-direction:column;gap:2px;width:62px;padding:8px 6px;background:var(--rail);color:var(--rail-ink);border-right:1px solid var(--line)}
+.rail .brand{display:flex;justify-content:center;padding:4px 0 10px;color:var(--rail-mark)}
+.rail button{height:auto;min-height:50px;padding:8px 0 6px;border:0;border-radius:10px;background:transparent;color:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;line-height:1.2}
+.rail button:hover:not(:disabled){background:var(--rail-hover);color:var(--rail-mark)}
+.rail button:focus-visible{outline-color:var(--rail-mark)}
+/* 文書バー */
+div.bar{grid-area:bar;display:flex;align-items:center;gap:8px;min-height:44px;padding:7px 12px;border-bottom:1px solid var(--line)}
+#fn{display:inline-flex;align-items:center;min-width:0;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:600}
 #fn:empty{display:none}
 #sBlk{max-width:280px}
-.grp{display:inline-flex;align-items:center;gap:6px}
-.dirl{display:inline-flex;align-items:center;gap:4px;color:var(--muted);cursor:pointer}
-#bAdd{border-color:var(--accent);color:var(--accent);font-weight:600}
-#bView,#bEdit{width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
-.sp{flex:1}
-main{display:flex;min-width:0;min-height:0;background:var(--panel)}
-#stage{position:relative;flex:1 1 0;min-width:0;overflow:auto;padding:16px 16px 72px;background:var(--panel);outline:0}
-#view{min-width:max-content;user-select:none;-webkit-user-select:none;touch-action:none}
-#view svg{display:block;margin:0 auto}
-#view p.empty{margin:48px 16px;text-align:center;color:var(--muted)}
+#bAdd,#sDir{border-color:var(--accent);color:var(--accent);font-weight:600}
+.view-only-only{display:none!important}
+/* 図の上に浮かぶ表示操作ドック */
+.dock{grid-area:main;justify-self:start;align-self:end;z-index:8;margin:0 0 22px 18px;display:inline-flex;align-items:center;gap:2px;padding:4px;
+  border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow)}
+.dock button{border:0;border-radius:999px;background:transparent}
+#bZm,#bZp{width:28px;padding:0;font-size:15px}
+#zv{min-width:56px;padding:0 6px;font-variant-numeric:tabular-nums;font-weight:600}
+#bEdit{width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+/* 作業領域 */
+main{grid-area:main;display:flex;min-width:0;min-height:0;background:var(--panel)}
+#stage{position:relative;flex:1 1 0;min-width:0;overflow:auto;padding:12px 12px 64px;background:var(--panel);outline:0}
 #split{position:relative;flex:0 0 9px;cursor:col-resize;background:var(--tab);border-left:1px solid var(--line);border-right:1px solid var(--line)}
 #split::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:34px;margin:-17px 0 0 -1.5px;border-radius:2px;background:var(--line-2);opacity:.55}
 #split:hover,#split.on{background:var(--accent-soft)}
 #split:hover::after,#split.on::after{background:var(--accent);opacity:1}
 .src{position:relative;flex:0 0 auto;width:36%;min-width:160px;overflow:hidden;background:var(--panel)}
+.src.zero{min-width:0!important;min-height:0!important;border:0!important}
 #src{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;border:0;outline:0;resize:none;background:transparent;color:var(--ink);
   font:13px/20px var(--mono);font-variant-ligatures:none;padding:8px 8px 8px 52px;white-space:pre;tab-size:4;overflow:auto}
 #ln{position:absolute;left:0;top:0;bottom:0;width:44px;overflow:hidden;pointer-events:none;z-index:2;background:var(--tab);border-right:1px solid var(--line)}
@@ -80,97 +96,134 @@ main{display:flex;min-width:0;min-height:0;background:var(--panel)}
 .errl.w{background:var(--warn-soft);border-bottom-color:var(--warn)}
 .errl span{position:absolute;right:10px;top:0;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:19px;color:var(--err)}
 .errl.w span{color:var(--warn)}
-.dock{position:fixed;left:18px;bottom:38px;z-index:8;display:inline-flex;align-items:center;gap:2px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow)}
-.dock button{border:0;border-radius:999px;background:transparent;min-width:28px;padding:0 8px}
-#bZv{min-width:58px;font-variant-numeric:tabular-nums;font-weight:600}
-footer{display:flex;align-items:center;gap:14px;min-height:26px;padding:0 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden}
+#view{min-width:max-content;user-select:none;-webkit-user-select:none;touch-action:none}
+#view svg{display:block;margin:0 auto}
+#view p{margin:40px 16px;text-align:center;color:var(--muted)}
+/* ステータスバー (通知はここに表示) */
+footer{grid-area:foot;display:flex;align-items:center;gap:14px;min-height:26px;padding:0 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden}
 #st{max-width:0;overflow:hidden;opacity:0;text-overflow:ellipsis;font-weight:600;color:var(--ink);transition:opacity .18s}
 #st.on{max-width:70vw;opacity:1;padding:2px 10px;border-radius:999px;background:var(--accent-soft)}
-#info.err{color:var(--err)}
-.hint{overflow:hidden;text-overflow:ellipsis}
-#menu{position:fixed;z-index:60;min-width:210px;max-width:340px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);font-size:12.5px}
-#menu .h{padding:4px 10px 3px;color:var(--muted);font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#menu button{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;text-align:left;white-space:nowrap}
+#st.on~#hInfo{display:none}
+#hInfo.err{color:var(--err)}
+footer .sp{flex:1}
+footer .hint{overflow:hidden;text-overflow:ellipsis}
+#hPos{font-variant-numeric:tabular-nums}
+body.drop::after{content:"ここにドロップして開く (.md / .mmd)";position:fixed;inset:8px;z-index:80;display:flex;align-items:center;justify-content:center;
+  border:3px dashed var(--accent);border-radius:12px;background:var(--accent-soft);color:var(--accent);font-size:18px;font-weight:700;pointer-events:none}
+@media (max-width:820px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"rail" "bar" "main" "foot"}
+  .rail{flex-direction:row;width:auto;padding:4px 8px;border-right:0;border-bottom:1px solid var(--line)}
+  .rail .brand{display:none}
+  .rail button{flex-direction:row;min-height:34px;padding:0 10px;gap:6px}
+  main{flex-direction:column-reverse}
+  .src{width:100%!important;height:40%}
+  #split{cursor:row-resize;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  #split::after{width:34px;height:3px;margin:-1.5px 0 0 -17px}
+  footer .hint{display:none}
+}
+/* 表示モード (?e なし): 右上に近づくと操作バーが現れる */
+body.view-only{display:block}
+body.view-only main{height:100%}
+body.view-only .edit-only,body.view-only .src,body.view-only #split,body.view-only header .sp{display:none!important}
+body.view-only .view-only-only{display:inline-flex!important}
+body.view-only header{display:flex;align-items:center;gap:2px;padding:4px;position:fixed;top:8px;right:20px;z-index:20;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .15s}
+body.view-only header.near,body.view-only header:focus-within{opacity:1;pointer-events:auto}
+body.view-only div.bar,body.view-only .dock{display:contents}
+body.view-only header button,body.view-only header select{height:28px;border:0;border-radius:999px;background:transparent;color:var(--ink);box-shadow:none}
+body.view-only header select{padding:0 8px}
+body.view-only header button:hover,body.view-only header select:hover{background:var(--hover)}
+body.view-only .vsep{order:5;width:1px;height:16px;margin:0 4px;background:var(--line)}
+body.view-only .vsep:has(+#sBlk[hidden]){display:none!important}
+body.view-only #sBlk{max-width:110px;order:5}
+body.view-only #bEdit{order:6}
+body.view-only footer{display:block!important;position:fixed;left:50%;bottom:22px;z-index:70;min-height:0;padding:0;border:0;overflow:visible;transform:translateX(-50%);pointer-events:none}
+body.view-only footer>:not(#st){display:none}
+body.view-only #st.on{padding:7px 14px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow)}
+body.view-only #stage{padding-bottom:12px}
+/* コンテキストメニュー */
+#menu{position:fixed;z-index:50;min-width:210px;max-width:390px;max-height:calc(100vh - 8px);overflow:auto;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);font-size:12.5px}
+#menu>button{display:flex;align-items:center;gap:8px;width:100%;height:auto;min-height:28px;padding:6px 10px;border:0;border-radius:8px;background:transparent;text-align:left;white-space:nowrap}
 #menu button:hover:not(:disabled){background:var(--hover)}
 #menu button.danger{color:var(--err)}
 #menu button .k{margin-left:auto;padding-left:16px;color:var(--muted);font-size:11px}
-#menu hr{margin:4px 2px;border:0;border-top:1px solid var(--line)}
-#menu .row{display:flex;gap:4px;padding:2px 4px 4px}
-#menu .row button{flex:1;justify-content:center;width:auto;height:26px;padding:0 6px;border:1px solid var(--line)}
-#menu .row button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-#ied,#ied2{position:absolute;z-index:30;margin:0;padding:3px 6px;border:2px solid var(--accent);border-radius:6px;background:var(--panel);color:var(--ink);font:13px/1.4 var(--ui);box-shadow:var(--shadow);outline:0;text-align:center}
-#ied2{resize:none;white-space:pre;overflow:auto;text-align:left;font-size:12px}
-/* 表示モード (?e なし) */
-body.view-only{grid-template-rows:minmax(0,1fr)}
-body.view-only .edit-only,body.view-only footer{display:none!important}
-body:not(.view-only) .view-only-only{display:none!important}
-body.view-only header.bar{position:fixed;top:6px;right:16px;z-index:9;min-height:0;padding:0;border:0;background:transparent}
-body.view-only header.bar .brand,body.view-only #fn{display:none}
-body.view-only .dock{bottom:16px}
+#menu hr{margin:5px 4px;border:0;border-top:1px solid var(--line)}
+#menu .h{padding:4px 8px 0;font-size:10.5px;font-weight:700;letter-spacing:.04em;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 8px 6px}
+#menu .row button{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+#menu .row button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+/* インライン編集 */
+#ied,#ied2{position:absolute;z-index:7;margin:0;padding:3px 6px;border:2px solid var(--accent);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);font:13px/18px var(--ui);outline:0;text-align:center}
+#ied2{resize:none;white-space:pre;overflow:auto;text-align:left}
 /* 図: 選択・ドラッグ・カーソル (書き出す SVG には含めない) */
-.sd .sel .box,.sd .sel .ch,.sd .sel .cb{stroke:var(--accent)!important;stroke-width:2.6!important}
+.sd .sel .box,.sd .sel .ch,.sd .sel>.cb,.sd .sel .nt{stroke:var(--accent)!important;stroke-width:3!important;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--accent) 55%,transparent))}
 .sd .sel .ps,.sd .sel .pei,.sd .sel .fj{fill:var(--accent)!important}
 .sd .sel .pe{stroke:var(--accent)!important}
-.sd .sel .ln{stroke:var(--accent);stroke-width:2.4}
-.sd .sel .lbg{stroke:var(--accent);stroke-width:1}
-.sd .sel .nt{stroke:var(--accent);stroke-width:2}
+.sd .sel .ln{stroke:var(--accent);stroke-width:3;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--accent) 55%,transparent))}
+.sd .ed.sel .lb{fill:var(--accent)}
 .sd .drop .box,.sd .drop .ch,.sd .drop .cb{stroke:var(--accent)!important;stroke-width:3!important;stroke-dasharray:5 3}
 .sd .drop .ps,.sd .drop .pei,.sd .drop .fj{fill:var(--accent)!important}
 .sd .drop .pe{stroke:var(--accent)!important}
 body:not(.view-only) .sd .el{cursor:pointer}
-body:not(.view-only) .sd .el:hover .box,body:not(.view-only) .sd .el:hover .ch,body:not(.view-only) .sd .el:hover>.cb,body:not(.view-only) .sd .el:hover .nt{stroke:var(--accent)}
-body:not(.view-only) .sd .el.ed:hover .ln{stroke:var(--accent)}
 .sd .conn{opacity:0;cursor:crosshair;transition:opacity .12s}
 .sd .el:hover>.conn,.sd .sel>.conn{opacity:1}
 .sd .conn circle{fill:var(--accent)}
 .sd .conn path{stroke:var(--accent-ink);stroke-width:1.6}
 .sd .eh{cursor:move}
-.sd .eh circle{fill:var(--panel);stroke:var(--accent);stroke-width:2}
-.sd .rb{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:5 4;pointer-events:none}
+.sd .eh circle{fill:var(--panel);stroke:var(--accent);stroke-width:1.5}
+.sd .rb{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:6 4;pointer-events:none}
 #stage.connecting,#stage.connecting *{cursor:crosshair!important}
-body.view-only .sd,body.view-only .sd *{cursor:default}
+body.view-only .sd,body.view-only .sd *{cursor:default!important}
 </style>
 </head>
 <body>
-<header class="bar">
-  <span class="brand" title="Mermaid stateDiagram-v2 の状態遷移図エディタ"><svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><rect x="1" y="1" width="8" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="10" width="8" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4.5H15V9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.6 8.2L15 10.6L17.4 8.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>状態遷移図</span>
-  <span id="fn"></span>
-  <select id="sBlk" hidden title="編集する図 (Markdown 内の mermaid ブロック)"></select>
-  <span class="grp edit-only">
-    <button id="bAdd" type="button" title="状態を追加 (図の空き領域のダブルクリックでも追加)">＋ 状態</button>
-    <label class="dirl" title="図の向き (direction)">向き <select id="sDir"><option value="TB">TB ↓</option><option value="LR">LR →</option><option value="BT">BT ↑</option><option value="RL">RL ←</option></select></label>
-  </span>
-  <span class="sp"></span>
-  <span class="grp edit-only fileops">
-    <button id="bSample" type="button" title="デモ図を読み込む (Ctrl+Z で戻せる)">Demo</button>
-    <button id="bOpen" type="button" title="ファイルを開く (.mmd / .md)。ウィンドウへのドロップでも開ける">開く</button>
-    <button id="bSave" type="button" title="保存メニュー (Ctrl+S: ソースを保存)">保存 ▾</button>
-  </span>
-  <button id="bView" class="edit-only fileops" type="button" title="表示モードへ (図のみ表示)"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-  <button id="bEdit" class="view-only-only fileops" type="button" title="編集モードへ (?e)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8"/></svg></button>
+<header>
+  <nav class="rail edit-only" aria-label="ファイル操作">
+    <div class="brand" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="2.2" fill="currentColor"/><rect x="11.5" y="2" width="12" height="7" rx="2.5"/><path d="M7.5 5h3.5"/><rect x="2.5" y="17" width="12" height="7" rx="2.5"/><path d="M17.5 9v6.5a5 5 0 0 1-2.5 4.3"/><path d="M17.6 18.2l-2.8 1.8 1.6 2.8"/></svg></div>
+    <button id="bOpen" class="edit-only" title=".md / .mmd を開く"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14.5V4a1 1 0 0 1 1-1h3.6l1.8 2H15a1 1 0 0 1 1 1v1.5"/><path d="M2 14.5l2.2-6.3a1 1 0 0 1 .9-.7H16.5a.7.7 0 0 1 .7.9L15.3 14.5z"/></svg><span>開く</span></button>
+    <button id="bReload" class="edit-only" hidden title="ファイルを再読込 (カーソル・選択・スクロールを維持)"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9a6 6 0 1 1-1.8-4.3"/><path d="M15.3 2v3.3H12"/></svg><span>再読込</span></button>
+    <button id="bSave" class="edit-only" title="保存 (Ctrl+S)"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4a1 1 0 0 1 1-1h8.5L15 5.5V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M6 3v3.5h5V3M5.5 15v-4.5h7V15"/></svg><span>保存</span></button>
+    <button id="bSample" class="edit-only" title="デモ図を読み込む (Ctrl+Z で戻せる)"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2l1.6 4.4L15 8l-4.4 1.6L9 14l-1.6-4.4L3 8l4.4-1.6z"/><path d="M14.5 12.5v3M13 14h3"/></svg><span>Demo</span></button>
+    <span class="sp"></span>
+    <button id="bView" class="edit-only" title="表示モードで開く" aria-label="表示モード"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 9S4.5 4 9 4s7.5 5 7.5 5-3 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.2"/></svg><span>表示</span></button>
+  </nav>
+  <div class="bar">
+    <span id="fn" class="edit-only"></span>
+    <i class="sep view-only-only vsep"></i>
+    <select id="sBlk" hidden title="編集対象の状態遷移図ブロック" aria-label="状態遷移図ブロック"></select>
+    <span class="sp"></span>
+    <button id="bAdd" class="edit-only" type="button" title="状態を追加 (図の空き領域のダブルクリックでも追加)">＋ 状態</button>
+    <select id="sDir" class="edit-only" title="図の向き (direction)" aria-label="図の向き"><option value="TB">向き: TB ↓</option><option value="LR">向き: LR →</option><option value="BT">向き: BT ↑</option><option value="RL">向き: RL ←</option></select>
+    <button id="bEdit" class="view-only-only" title="編集モードで開く" aria-label="編集モード"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 2.3l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.7 3.8l2.5 2.5"/></svg></button>
+  </div>
+  <div class="dock">
+    <button id="bZm" title="縮小 (図上 Ctrl+ホイールも可)" aria-label="縮小">−</button>
+    <button id="zv" title="倍率: クリックで 100% → 全体表示 → 元の倍率">100%</button>
+    <button id="bZp" title="拡大 (図上 Ctrl+ホイールも可)" aria-label="拡大">＋</button>
+  </div>
+  <input type="file" id="file" hidden accept=".mmd,.mermaid,.md,.markdown,.txt">
 </header>
 <main>
-  <section id="stage" tabindex="0" aria-label="状態遷移図">
+  <div id="stage" tabindex="0" aria-label="状態遷移図">
     <div id="view"></div>
     <input id="ied" hidden autocomplete="off" spellcheck="false" aria-label="名前・ラベルの編集">
     <textarea id="ied2" hidden spellcheck="false" aria-label="ノートの編集 (Ctrl+Enter で確定)"></textarea>
-  </section>
-  <div id="split" class="edit-only" title="ドラッグでソース欄の幅を変更"></div>
-  <section class="src edit-only">
+  </div>
+  <div id="split" class="edit-only"></div>
+  <div class="src edit-only">
+    <div id="errs"></div>
     <div id="ln"><div id="lnI"></div></div>
     <div id="hl"></div>
-    <div id="errs"></div>
-    <textarea id="src" spellcheck="false" wrap="off" aria-label="Mermaid ソース"></textarea>
-  </section>
+    <textarea id="src" wrap="off" spellcheck="false" aria-label="Mermaid stateDiagram ソース"></textarea>
+  </div>
 </main>
-<div class="dock">
-  <button id="bZm" type="button" title="縮小">−</button>
-  <button id="bZv" type="button" title="クリック: 100% ⇄ 全体表示 (Ctrl+ホイールで拡大縮小)">100%</button>
-  <button id="bZp" type="button" title="拡大">＋</button>
-</div>
-<footer><span id="st" role="status" aria-live="polite"></span><span id="info"></span><span class="sp"></span><span class="hint">ダブルクリック: 状態を追加・名前を編集 · 状態からドラッグ: 遷移を作成 · 右クリック: メニュー · Delete: 削除 · Ctrl+Z: 元に戻す</span></footer>
+<footer>
+  <div id="st" role="status" aria-live="polite"></div>
+  <span id="hInfo"></span>
+  <span class="sp"></span>
+  <span class="hint">右クリック: メニュー ／ ダブルクリック: 追加・編集 ／ 状態からドラッグ: 遷移</span>
+  <span id="hPos"></span>
+</footer>
 <div id="menu" hidden role="menu"></div>
-<input type="file" id="fileIn" accept=".mmd,.mermaid,.md,.markdown,.txt" hidden>
 <script>
 'use strict';
 /* ================= 定数 ================= */
@@ -233,34 +286,33 @@ stateDiagram-v2
         顧客へ通知する
     end note
 `;
-/* 図の配色・字体 (SVG 書き出し時は var() を実際の値に置き換えて埋め込む) */
+/* 図の配色・字体 (SVG 書き出し時は var() を実際の値に置き換えて埋め込む)
+   🤖 2026-12-18: seqedit の図のスタイルに合わせた (ユーザー指示「UI スタイルなど、seqedit にあわせて」)。
+   文字 13px・パネル色 4px の縁取り / 枠 = --frame 1.5px・塗り = パネル色 / 線・矢印 = --ink 1.5px / ノート = --note・--note-line 1px。
+   遷移ラベル背後の矩形 .lbg は透明 (選択枠・クリック範囲・その場編集の位置決めにだけ使う) */
 const SVG_CSS = `
-.sd text{font-family:var(--ui);fill:var(--ink)}
-.sd .ttl{font-size:16px;font-weight:700}
-.sd .box{fill:var(--st-fill);stroke:var(--st-line);stroke-width:1.3}
-.sd .dv{stroke:var(--st-line);stroke-width:1}
-.sd .nm{font-size:13px}
-.sd .ds{font-size:12px}
-.sd .ps{fill:var(--dark)}
-.sd .pe{fill:none;stroke:var(--dark);stroke-width:1.6}
-.sd .pei{fill:var(--dark)}
-.sd .ch{fill:var(--st-fill);stroke:var(--st-line);stroke-width:1.3}
-.sd .fj{fill:var(--dark)}
-.sd .cb{fill:var(--comp-fill);stroke:var(--st-line);stroke-width:1.3}
-.sd .chd{fill:var(--comp-head)}
-.sd .ct{font-size:13px;font-weight:600}
-.sd .sep{stroke:var(--st-line);stroke-width:1;stroke-dasharray:6 4}
-.sd .ln{fill:none;stroke:var(--edge);stroke-width:1.4}
-.sd .xe .ln{stroke-dasharray:5 4}
-.sd .ah{fill:var(--edge)}
+.sd text{font-family:var(--ui);font-size:13px;fill:var(--ink);paint-order:stroke fill;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round;stroke-linecap:round}
+.sd .ttl{font-weight:700}
+.sd .box{fill:var(--panel);stroke:var(--frame);stroke-width:1.5}
+.sd .dv{stroke:var(--frame);stroke-width:1}
+.sd .ps{fill:var(--frame)}
+.sd .pe{fill:none;stroke:var(--frame);stroke-width:1.5}
+.sd .pei{fill:var(--frame)}
+.sd .ch{fill:var(--panel);stroke:var(--frame);stroke-width:1.5}
+.sd .fj{fill:var(--frame)}
+.sd .cb{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}
+.sd .chd{fill:var(--tab)}
+.sd .ct{font-weight:700}
+.sd .sep{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
+.sd .ln{fill:none;stroke:var(--ink);stroke-width:1.5}
+.sd .xe .ln{stroke-dasharray:6 4}
+.sd .ah{fill:var(--ink)}
 .sd .ah2{fill:var(--accent)}
 .sd .hit{fill:none;stroke:transparent;stroke-width:14}
-.sd .lbg{fill:var(--panel);fill-opacity:.94}
-.sd .lb{font-size:12px}
-.sd .nt{fill:var(--note);stroke:var(--note-line);stroke-width:1.1}
-.sd .ntf{fill:none;stroke:var(--note-line);stroke-width:1.1}
-.sd .ntl{stroke:var(--note-line);stroke-width:1;stroke-dasharray:3 3}
-.sd .ntx{font-size:12px}
+.sd .lbg{fill:transparent}
+.sd .nt{fill:var(--note);stroke:var(--note-line);stroke-width:1}
+.sd .ntf{fill:none;stroke:var(--note-line);stroke-width:1}
+.sd .ntl{stroke:var(--note-line);stroke-width:1}
 `;
 document.head.insertAdjacentHTML('beforeend', '<style id="svgCss">' + SVG_CSS + '</style>');
 
@@ -277,14 +329,24 @@ const LS = {
 };
 document.body.classList.toggle('view-only', VIEW_MODE);
 ta.readOnly = VIEW_MODE;
+if (VIEW_MODE) {   // 🤖 2026-12-18: 表示モードの操作バーは、ポインタが 60px 以内に近づいた時だけ現れる (seqedit と同じ)
+  const hd = $('header');
+  document.addEventListener('mousemove', e => {
+    const r = hd.getBoundingClientRect();
+    const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+    hd.classList.toggle('near', Math.hypot(dx, dy) <= 60);
+  });
+  document.addEventListener('mouseleave', () => hd.classList.remove('near'));
+}
 const r1 = v => Math.round(v * 10) / 10;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const leadOf = s => s.length - s.trimStart().length;
 const ind = n => ' '.repeat(Math.max(0, n));
-const splitLab = s => String(s).split(/<br\s*\/?>|\\n/i);
+const splitLab = s => String(s).split(/<br\s*\/?>/i);   // 🤖 2026-12-18: 文字列の \n は改行にしない (本家 mermaid 11.17.2 は \n をそのまま表示)
+const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const qk = k => view.querySelector(`[data-key="${CSS.escape(k)}"]`);
 let stT = 0;
-function toast(msg) { const s = $('#st'); s.textContent = msg; s.classList.add('on'); clearTimeout(stT); stT = setTimeout(() => s.classList.remove('on'), 2600); }
+function toast(msg) { const s = $('#st'); s.textContent = msg; s.classList.add('on'); clearTimeout(stT); stT = setTimeout(() => s.classList.remove('on'), 2200); }
 
 /* 文字幅 (SVG と同じ字体で測る) */
 const cvs = document.createElement('canvas').getContext('2d');
@@ -302,21 +364,29 @@ function tw(s, size = 13, wt = 400) {
    行単位で読む。状態 ID の出現位置 (refs) を列単位で記録し、ID 変更・削除・書き換えに使う。
    状態は最初に現れた領域 (複合状態・並行領域) に属する。[*] は領域ごとに開始・終了の 2 つ */
 const ID_OK = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const KW = new Set(['state', 'note', 'end', 'class', 'classDef', 'style', 'direction', 'as', 'click', 'accTitle', 'accDescr', 'left', 'right', 'of', 'stateDiagram', 'stateDiagram-v2']);
-const IDC = '[^\\s:\\-\\[\\]"{}<>][^\\s:\\[\\]"{}<>]*?';
+const KW = new Set(['state', 'note', 'end', 'class', 'classDef', 'style', 'direction', 'as', 'click', 'accTitle', 'accDescr', 'left', 'right', 'of', 'stateDiagram', 'stateDiagram-v2', 'default', 'scale', 'href', 'hide']);
+/* 🤖 2026-12-18: 以下の解析規則は本家 mermaid.js 11.17.2 (cdn.jsdelivr.net/npm/mermaid@11) を実際に動かして確かめた結果に合わせた
+   (ユーザー指示「ちゃんとした mermaid に fix」)。本家が解釈エラーにする書き方はエラー、受理するが描かない・切り捨てる書き方は警告にする */
+const BAD_ID = new Set(['note', 'class', 'classDef', 'style', 'default', 'click', 'scale', 'href', 'state']);   // 本家で状態 ID に使えない語
+const IDC = '[^\\s:\\-\\[\\]"{}<>][^\\s:\\-\\[\\]"{}<>]*';   // ID に - は使えない (本家は解釈エラー)
+const KIND = '(<<(choice|fork|join)>>|\\[\\[(choice|fork|join)\\]\\])';
 const RX = {
-  header: /^stateDiagram(?:-v2)?\s*$/,
-  dir: /^direction\s+(TB|TD|BT|LR|RL)\s*$/,
+  header: /^stateDiagram(?:-v2)?\s*(?:%%.*)?$/,
+  dir: /^direction\s+(TB|BT|LR|RL)\s*$/,
   classDef: /^classDef\s+(\S+)\s+(.+?)\s*;?\s*$/,
   klass: /^class\s+(.+?)\s+([^\s,;]+)\s*;?\s*$/d,
   style: /^style\s+(\S+)\s+(.+?)\s*;?\s*$/d,
   note1: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*:\s?(.*)$/d,
   noteB: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*$/d,
+  noteF: /^note\s+"[^"]*"\s+as\s+\S+\s*$/,
   noteEnd: /^end\s+note\s*$/,
-  alias: /^state\s+"([^"]*)"\s+as\s+([^\s{<":]+)\s*(<<\s*(choice|fork|join)\s*>>)?\s*(\{)?\s*$/d,
-  decl: /^state\s+([^\s{<":]+)\s*(<<\s*(choice|fork|join)\s*>>)?\s*(\{)?\s*$/d,
+  alias: /^state\s+"([^"]*)"\s+as\s+([^\s{<":\[]+)\s*(\{)?\s*$/d,
+  aliasK: new RegExp('^state\\s+"[^"]*"\\s+as\\s+\\S+?\\s*' + KIND),
+  decl: new RegExp('^state\\s+([^\\s{<":\\[]+)\\s*' + KIND + '?\\s*(\\{)?\\s*$', 'd'),
+  misc: /^(?:hide\s+empty\s+description|scale\s+\d+\s+width|click\s+\S.*)$/,
   trans: new RegExp('^(\\[\\*\\]|' + IDC + ')(?::::([\\w-]+))?\\s*-->\\s*(\\[\\*\\]|' + IDC + ')(?::::([\\w-]+))?(?:\\s*:\\s?(.*?))?\\s*$', 'd'),
-  desc: new RegExp('^(' + IDC + ')(?::::([\\w-]+))?\\s*:\\s?(.*?)\\s*$', 'd'),
+  desc: new RegExp('^(' + IDC + ')\\s*:\\s?(.*?)\\s*$', 'd'),
+  descC: new RegExp('^(' + IDC + '):::([\\w-]+)\\s*:\\s?(.*?)\\s*$', 'd'),
   bare: new RegExp('^(' + IDC + ')(?::::([\\w-]+))?\\s*$', 'd')
 };
 function newScope(M, id, line0, parent) {
@@ -330,9 +400,10 @@ function newRegion(M, S, sepLine) {
 const inComp = s => !!s.comp || s.R.scope.id != null;   // 複合状態、または複合状態の内部
 function parse(lines, b0, b1) {
   const M = { lines, b0, b1, dir: 'TB', dirLine: -1, title: '', header: -1, states: new Map(), edges: [], notes: [], classDefs: new Map(), classStmts: [],
-    refs: [], errors: [], warns: [], byLine: new Map(), scopes: [], regions: [], unit: 4, accTitle: '', accDescr: '' };
+    refs: [], errors: [], warns: [], byLine: new Map(), scopes: [], regions: [], unit: 4, accTitle: '', accDescr: '', lateKinds: [] };
   const root = M.root = newScope(M, null, b0 - 1, null);
   const err = (line, msg) => M.errors.push({ line, msg });
+  const warn = (line, msg) => M.warns.push({ line, msg });
   let i = b0;
   while (i < b1 && !lines[i].trim()) i++;
   if (i < b1 && lines[i].trim() === '---') {   // フロントマター (title のみ使う)
@@ -345,23 +416,32 @@ function parse(lines, b0, b1) {
   else if (i < b1) err(i, '先頭に stateDiagram (または stateDiagram-v2) が必要');
   const stack = [{ S: root, R: root.regions[0] }];
   const touch = (R, ln, lead) => { if (R.first < 0) { R.first = ln; R.indent = lead; } R.last = ln; };
+  // how: 'declOnly' (state ID だけ)・'class'・'style' だけで現れた状態は、本家では描かれない → 解析の最後に取り除く
   const getS = (id, R, ln, c0, c1, how) => {
     let s = M.states.get(id);
-    if (!s) { s = { id, kind: 'state', labels: [], classes: [], style: [], R, comp: null, first: ln, declLine: -1, kindSpan: null }; M.states.set(id, s); R.nodes.push(id); }
+    if (!s) { s = { id, kind: 'state', labels: [], classes: [], style: [], R, comp: null, first: ln, declLine: -1, kindSpan: null, real: false }; M.states.set(id, s); R.nodes.push(id); }
+    if (how !== 'declOnly' && how !== 'class' && how !== 'style') s.real = true;
     M.refs.push({ id, line: ln, c0, c1, how });
     return s;
   };
   const pseudo = (R, kind) => {
     const id = '[*]' + kind + '@' + R.key;
     let s = M.states.get(id);
-    if (!s) { s = { id, kind, labels: [], classes: [], style: [], R, comp: null, first: -1, declLine: -1, kindSpan: null, pseudo: true }; M.states.set(id, s); R.nodes.push(id); }
+    if (!s) { s = { id, kind, labels: [], classes: [], style: [], R, comp: null, first: -1, declLine: -1, kindSpan: null, pseudo: true, real: true }; M.states.set(id, s); R.nodes.push(id); }
     return s;
   };
   const addCls = (s, c, ln) => { if (!c || s.pseudo) return; if (!s.classes.includes(c)) s.classes.push(c); (s.clsLines || (s.clsLines = [])).push(ln); };
+  const bad = (id, ln) => { if (!BAD_ID.has(id)) return false; err(ln, `${id} は本家 Mermaid で状態 ID に使えない語`); return true; };
+  // ラベルの文字: 本家は ; で文を切り、タグでない < 以降を捨てる
+  const labChk = (text, ln, semi) => {
+    if (semi && text.includes(';')) warn(ln, '; 以降は本家 Mermaid で表示されない');
+    else if (/<(?![A-Za-z\/])/.test(text)) warn(ln, '< 以降は本家 Mermaid で表示されない (改行は <br/>)');
+  };
   let note = null, acc = false;
   if (M.header < 0) i = b1;   // ヘッダが無ければ中身は読まない
   for (; i < b1; i++) {
-    const raw = lines[i], t = raw.trim(), lead = leadOf(raw);
+    const raw = lines[i], lead = leadOf(raw);
+    let t = raw.trim();
     const top = stack[stack.length - 1];
     if (note) {
       M.byLine.set(i, { k: 'note', key: 'n:' + note.idx });
@@ -371,6 +451,8 @@ function parse(lines, b0, b1) {
     }
     if (acc) { if (/\}\s*$/.test(t)) acc = false; continue; }
     if (!t || t.startsWith('%%')) continue;
+    const ci = t.indexOf('%%');   // 行末コメント (本家は : より後ろの %% をラベルの一部として扱う)
+    if (ci > 0 && !t.slice(0, ci).includes(':')) t = t.slice(0, ci).trimEnd();
     const R = top.R, S = top.S;
     let m;
     if (t === '}') {
@@ -378,17 +460,28 @@ function parse(lines, b0, b1) {
       else err(i, '対応する { がない');
       continue;
     }
-    if (t === '--') { top.R = newRegion(M, S, i); M.byLine.set(i, { k: 'sep', key: S.id != null ? 's:' + S.id : null }); continue; }
-    if ((m = RX.dir.exec(t))) {
-      const d = m[1] === 'TD' ? 'TB' : m[1];
-      if (S === root) { M.dir = d; M.dirLine = i; } else { S.dir = d; S.dirLine = i; }
-      M.byLine.set(i, { k: 'dir', key: S.id != null ? 's:' + S.id : null }); touch(R, i, lead);
+    if (t === '--') {
+      if (S === root) { err(i, '並行領域 -- は複合状態の中だけ (本家 Mermaid は解釈エラー)'); continue; }
+      top.R = newRegion(M, S, i); M.byLine.set(i, { k: 'sep', key: 's:' + S.id }); continue;
+    }
+    if (/^direction(\s|$)/.test(t)) {
+      if ((m = RX.dir.exec(t))) {
+        if (S === root) { M.dir = m[1]; M.dirLine = i; } else { S.dir = m[1]; S.dirLine = i; }
+        M.byLine.set(i, { k: 'dir', key: S.id != null ? 's:' + S.id : null }); touch(R, i, lead);
+      } else err(i, 'direction は TB / BT / LR / RL (本家 Mermaid は TD などを向きとして扱わない)');
       continue;
     }
     if (/^accTitle\s*:/.test(t)) { M.accTitle = t.replace(/^accTitle\s*:\s*/, ''); continue; }
     if (/^accDescr\s*:/.test(t)) { M.accDescr = t.replace(/^accDescr\s*:\s*/, ''); continue; }
     if (/^accDescr\s*\{/.test(t)) { acc = !/\}\s*$/.test(t); continue; }
-    if ((m = RX.classDef.exec(t))) { for (const nm of m[1].split(',')) if (nm) M.classDefs.set(nm, m[2]); M.byLine.set(i, { k: 'classDef' }); touch(R, i, lead); continue; }
+    if (RX.misc.test(t)) { M.byLine.set(i, { k: 'misc' }); touch(R, i, lead); continue; }   // 本家が受理する文 (図には現れない)
+    if (/^classDef\s/.test(t)) {
+      if (!(m = RX.classDef.exec(t))) err(i, 'classDef の形式: classDef 名前 属性:値,...');
+      else if (m[1].includes(',')) err(i, 'classDef の名前は 1 つ (本家 Mermaid は , 区切りを解釈できない)');
+      else if (m[1] === 'default') err(i, 'classDef default は本家 Mermaid で解釈エラー');
+      else { M.classDefs.set(m[1], m[2]); M.byLine.set(i, { k: 'classDef' }); touch(R, i, lead); }
+      continue;
+    }
     if (/^class\s/.test(t)) {
       if ((m = RX.klass.exec(t))) {
         const off = lead + m.indices[1][0], st = { line: i, lead, cls: m[2], ids: [] };
@@ -402,15 +495,17 @@ function parse(lines, b0, b1) {
         const off = lead + m.indices[1][0];
         for (const mm of m[1].matchAll(/[^,]+/g)) { const s = getS(mm[0], R, i, off + mm.index, off + mm.index + mm[0].length, 'style'); s.style.push(m[2]); }
         M.byLine.set(i, { k: 'style' }); touch(R, i, lead);
-        M.warns.push({ line: i, msg: 'style 文は Mermaid の stateDiagram 文書に記載なし' });
       } else err(i, 'style 文の形式: style 状態ID 属性:値,...');
       continue;
     }
     if (/^note\s/.test(t)) {
+      if (RX.noteF.test(t)) { warn(i, '浮動ノート (note "…" as 名前) は本家 Mermaid でも描かれない'); touch(R, i, lead); continue; }
       let single = true;
       if (!(m = RX.note1.exec(t))) { m = RX.noteB.exec(t); single = false; }
       if (m) {
-        const s = getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'note');
+        if (single && m[3].includes(':')) { err(i, '1 行のノートに : は使えない (本家 Mermaid は解釈エラー)。note … end note の複数行形式にする'); continue; }
+        if (single) labChk(m[3], i, true);
+        const s = m[2] === '[*]' ? pseudo(R, 'start') : getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'note');
         const n = { idx: M.notes.length, target: s.id, tok: m[2], side: m[1], text: single ? [m[3]] : [], line0: i, line1: single ? i : -1, R, lead,
           sideSpan: [lead + m.indices[1][0], lead + m.indices[1][1]] };
         M.notes.push(n); M.byLine.set(i, { k: 'note', key: 'n:' + n.idx });
@@ -419,17 +514,34 @@ function parse(lines, b0, b1) {
       continue;
     }
     if (/^state\s/.test(t)) {
-      let s = null, gk = 0;
+      if (RX.aliasK.test(t)) { err(i, '別名と <<choice>> / <<fork>> / <<join>> は同じ行に書けない (本家 Mermaid は別の状態として扱う)'); continue; }
+      if (/^state\s+[^\s":{]+\s*:/.test(t)) { warn(i, 'state ID : 説明 の形は本家 Mermaid で状態にならない (ID : 説明 と書く)'); continue; }
+      if (/\{\s*\S/.test(t.replace(/^state\s+"[^"]*"/, ''))) { err(i, '{ の後は改行が必要 (1 行に書いた複合状態は未対応。本家 Mermaid は受理する)'); continue; }
+      let s = null, open = false;
       if ((m = RX.alias.exec(t))) {
+        if (!m[1]) { err(i, '別名が空 (本家 Mermaid は解釈エラー)'); continue; }
+        if (bad(m[2], i)) continue;
+        labChk(m[1], i, false);
         s = getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'alias');
         s.labels.push({ text: m[1], line: i, c0: lead + m.indices[1][0], c1: lead + m.indices[1][1], t: 'alias' });
-        gk = 3;
-      } else if ((m = RX.decl.exec(t))) { s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'decl'); gk = 2; }
+        open = !!m[3];
+      } else if ((m = RX.decl.exec(t))) {
+        if (bad(m[1], i)) continue;
+        const isNew = !M.states.has(m[1]), kind = m[3] || m[4] || null;
+        open = !!m[5];
+        s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], kind || open ? 'decl' : 'declOnly');
+        if (kind) {
+          if (isNew) { s.kind = kind; s.kindSpan = { line: i, c0: lead + m.indices[2][0], c1: lead + m.indices[2][1] }; }
+          else {
+            warn(i, `<<${kind}>> は状態の最初の出現より前に書く (本家 Mermaid は後から書いた種別を無視する)`);
+            M.lateKinds.push({ id: m[1], line: i, first: Math.min(...M.refs.filter(r => r.id === m[1] && r.line < i).map(r => r.line)) });
+          }
+        }
+      }
       if (!s) { err(i, 'state 文の形式: state ID / state "名前" as ID / state ID <<choice>> / state ID {'); continue; }
       touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
       if (s.declLine < 0) s.declLine = i;
-      if (m[gk]) { s.kind = m[gk + 1]; s.kindSpan = { line: i, c0: lead + m.indices[gk][0], c1: lead + m.indices[gk][1] }; }
-      if (m[gk + 2]) {
+      if (open) {
         if (s.comp) err(i, `複合状態 ${s.id} を重ねて定義している`);
         else if (s.kind !== 'state') err(i, `${s.kind} は複合状態にできない`);
         else { s.comp = newScope(M, s.id, i, S); stack.push({ S: s.comp, R: s.comp.regions[0] }); }
@@ -438,6 +550,9 @@ function parse(lines, b0, b1) {
     }
     if ((m = RX.trans.exec(t))) {
       const I = m.indices;
+      if ((m[1] !== '[*]' && bad(m[1], i)) || (m[3] !== '[*]' && bad(m[3], i))) continue;
+      if (m[5] === '') { err(i, 'ラベルの無い : は本家 Mermaid で解釈エラー'); continue; }
+      if (m[5]) labChk(m[5], i, true);
       const sa = m[1] === '[*]' ? pseudo(R, 'start') : getS(m[1], R, i, lead + I[1][0], lead + I[1][1], 'edge');
       const sb = m[3] === '[*]' ? pseudo(R, 'end') : getS(m[3], R, i, lead + I[3][0], lead + I[3][1], 'edge');
       addCls(sa, m[2], i); addCls(sb, m[4], i);
@@ -448,14 +563,24 @@ function parse(lines, b0, b1) {
       M.edges.push(e); R.lastEdge = i; touch(R, i, lead); M.byLine.set(i, { k: 'edge', key: 'e:' + e.idx });
       continue;
     }
-    if ((m = RX.desc.exec(t)) && !KW.has(m[1])) {
-      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'desc'); addCls(s, m[2], i);
-      if (m[3]) s.labels.push({ text: m[3], line: i, c0: lead + m.indices[3][0], c1: lead + m.indices[3][1], t: 'desc' });
+    if (t === '[*]') { pseudo(R, 'start'); touch(R, i, lead); continue; }
+    // ID:::クラス は遷移の行でだけ有効 (本家は ID だけの行・説明行では適用しない)
+    if ((m = RX.bare.exec(t)) && !KW.has(m[1]) && !BAD_ID.has(m[1])) {
+      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'bare');
+      if (m[2]) warn(i, ':::クラス は遷移の行でだけ有効 (本家 Mermaid はこの形では適用しない)');
       touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
       continue;
     }
-    if ((m = RX.bare.exec(t)) && !KW.has(m[1])) {
-      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'bare'); addCls(s, m[2], i);
+    if ((m = RX.descC.exec(t)) && !KW.has(m[1]) && !BAD_ID.has(m[1])) {
+      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'desc');
+      warn(i, ':::クラス は遷移の行でだけ有効 (本家 Mermaid はこの形では適用しない)');
+      if (m[3]) { labChk(m[3], i, true); s.labels.push({ text: m[3], line: i, c0: lead + m.indices[3][0], c1: lead + m.indices[3][1], t: 'desc' }); }
+      touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
+      continue;
+    }
+    if ((m = RX.desc.exec(t)) && !KW.has(m[1]) && !BAD_ID.has(m[1])) {
+      const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'desc');
+      if (m[2]) { labChk(m[2], i, true); s.labels.push({ text: m[2], line: i, c0: lead + m.indices[2][0], c1: lead + m.indices[2][1], t: 'desc' }); }
       touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
       continue;
     }
@@ -463,12 +588,25 @@ function parse(lines, b0, b1) {
   }
   if (note) err(note.line0, 'end note がない');
   while (stack.length > 1) { const { S } = stack.pop(); err(S.line0, `state ${S.id} { を閉じる } がない`); S.line1 = b1 - 1; }
+  // state ID・class・style だけで現れた状態は本家では描かれない
+  for (const s of [...M.states.values()]) {
+    if (s.real) continue;
+    M.states.delete(s.id);
+    s.R.nodes.splice(s.R.nodes.indexOf(s.id), 1);
+    for (const r of M.refs) if (r.id === s.id) warn(r.line, 'この行だけでは本家 Mermaid は状態を描かない (ID だけの行・遷移・説明で状態を作る)');
+    M.refs = M.refs.filter(r => r.id !== s.id);
+  }
+  for (const S of M.scopes) {
+    if (S.id == null) continue;
+    if (S.regions.every(R => !R.nodes.length)) err(S.line0, '中身 (状態) の無い複合状態は本家 Mermaid で描画エラーになる');
+    else if (S.regions.length > 1) for (const R of S.regions) if (!R.nodes.length) err(R.sepLine >= 0 ? R.sepLine : S.regions[1].sepLine, '中身 (状態) の無い並行領域は本家 Mermaid で描画エラーになる (-- を消す)');
+  }
   for (const e of M.edges) {
     const a = M.states.get(e.from), b = M.states.get(e.to);
     e.cross = a.R !== b.R;
-    if (e.cross) M.warns.push({ line: e.line, msg: '領域 (複合状態・並行領域) をまたぐ遷移。Mermaid 文書: 異なる複合状態の内部状態間の遷移は定義できない' });
+    if (e.cross) warn(e.line, '領域 (複合状態・並行領域) をまたぐ遷移。Mermaid 文書: 異なる複合状態の内部状態間の遷移は定義できない');
   }
-  for (const s of M.states.values()) if (s.clsLines && inComp(s)) for (const ln of new Set(s.clsLines)) M.warns.push({ line: ln, msg: 'classDef は複合状態とその内部には適用されない (Mermaid 文書の制約)' });
+  for (const s of M.states.values()) if (s.clsLines && inComp(s)) for (const ln of new Set(s.clsLines)) warn(ln, 'classDef は複合状態とその内部には適用されない (Mermaid 文書の制約)');
   let unit = 0;
   outer: for (const S of M.scopes) {
     if (S.id == null) continue;
@@ -480,6 +618,7 @@ function parse(lines, b0, b1) {
   for (const e of M.edges) if (!e.cross) { const R = M.states.get(e.from).R; if (!M.edgesIn.has(R)) M.edgesIn.set(R, []); M.edgesIn.get(R).push(e); }
   M.notesOf = new Map();
   for (const n of M.notes) { if (!M.notesOf.has(n.target)) M.notesOf.set(n.target, []); M.notesOf.get(n.target).push(n); }
+  for (const arr of M.notesOf.values()) for (const n of arr.slice(0, -1)) warn(n.line0, '同じ状態のノートは本家 Mermaid では最後の 1 つだけ描かれる');
   return M;
 }
 
@@ -498,7 +637,7 @@ function stateBox(s, dir) {
   for (let k = 1; k < labs.length; k++) for (const t of splitLab(labs[k].text)) body.push({ t, k });
   let w = 0;
   for (const t of title) w = Math.max(w, tw(t, 13));
-  for (const b of body) w = Math.max(w, tw(b.t, 12));
+  for (const b of body) w = Math.max(w, tw(b.t, 13));
   w = Math.max(64, Math.ceil(w) + 30);
   const h = body.length ? 24 + title.length * 17 + body.length * 16 : Math.max(36, title.length * 17 + 19);
   return { shape: 'state', w, h, title, body };
@@ -517,13 +656,13 @@ function noteBox(n) {
   const lines = n.text.flatMap(t => splitLab(t));
   if (!lines.length) lines.push('');
   let w = 0;
-  for (const t of lines) w = Math.max(w, tw(t, 12));
+  for (const t of lines) w = Math.max(w, tw(t, 13));
   return { w: Math.max(44, Math.ceil(w) + 20), h: lines.length * 16 + 14, lines };
 }
 function labelSize(text) {
   const ls = text ? splitLab(text) : [];
   if (!ls.length) return { w: 0, h: 0 };
-  return { w: Math.ceil(Math.max(...ls.map(t => tw(t, 12)))) + 10, h: ls.length * 15 + 6 };
+  return { w: Math.ceil(Math.max(...ls.map(t => tw(t, 13)))) + 10, h: ls.length * 15 + 6 };
 }
 function sugiyama(N, E) {
   const n = N.length;
@@ -779,7 +918,7 @@ function flatten(SL, ox, oy, depth, out) {
 function layoutAll() {
   const SL = layoutScope(M.root, M.dir);
   const th = M.title ? 34 : 0;
-  const W = Math.max(SL.w + 48, M.title ? tw(M.title, 16, 700) + 48 : 0, 120);
+  const W = Math.max(SL.w + 48, M.title ? tw(M.title, 13, 700) + 48 : 0, 120);
   const out = { nodes: [], byId: new Map(), comps: [], edges: [], loops: [], notes: [], seps: [], regs: [], W, H: SL.h + 48 + th };
   flatten(SL, (W - SL.w) / 2, 24 + th, 0, out);
   for (const e of M.edges) if (e.cross) {   // 領域をまたぐ遷移 (Mermaid 文書では定義できない) は破線の直線で描く
@@ -791,7 +930,10 @@ function layoutAll() {
 
 /* ================= 描画 ================= */
 let LAY = null, sel = null, zoom = 1;
-const doc = { name: '', md: false, blocks: [], idx: 0, crlf: false, handle: null };
+/* 🤖 2026-12-18: seqedit の doc と同じ項目を持つ。isMd = 拡張子などで Markdown と分かっている / orig = 最後に読み書きしたファイル全文 /
+   mtime・size = その時の更新時刻と大きさ / perm = ファイルハンドルの読取許可 / savedSrc = 最後に保存・読込した時のソース (未保存判定) */
+const doc = { name: '', md: false, isMd: false, blocks: [], idx: 0, crlf: false, handle: null, orig: null, mtime: 0, size: -1, lastPrompted: null, perm: null };
+let savedSrc = '';
 function clipPt(nb, to) {
   const dx = to[0] - nb.cx, dy = to[1] - nb.cy;
   if (!dx && !dy) return [nb.cx, nb.cy];
@@ -835,6 +977,7 @@ function styleOf(s) {
     if (SHAPE_P.has(p)) a += `${p}:${v};`; else if (TEXT_P.has(p)) b += `${p === 'color' ? 'fill' : p}:${v};`;
   }
   if (fill && !color) { const ink = inkFor(fill); if (ink) b += `fill:${ink};`; }   // 塗りだけ指定 → 文字色を塗りの明るさで決める (暗いテーマでも読めるように)
+  if (fill) b += `stroke:${fill};`;   // 🤖 2026-12-18: 塗りを指定した状態は縁取りを塗りと同じ色に (パネル色の縁取りだと、濃い塗り + 明るい文字で文字が潰れる)
   return { shape: a ? ` style="${esc(a)}"` : '', text: b ? ` style="${esc(b)}"` : '' };
 }
 function inkFor(c) {
@@ -1013,11 +1156,11 @@ function update() {
   const lines = ta.value.split('\n');
   let b0 = 0, b1 = lines.length;
   doc.blocks = findBlocks(lines);
-  doc.md = doc.blocks.md;
+  doc.md = doc.blocks.md || doc.isMd;
   if (doc.md) {
     if (!doc.blocks.length) {
       M = null; LAY = null;
-      view.innerHTML = '<p class="empty">Markdown 内に stateDiagram の mermaid ブロックがない</p>';
+      view.innerHTML = '<p class="empty">Markdown 内に stateDiagram の mermaid ブロックがない' + (VIEW_MODE ? '' : ' (「＋ 状態」で末尾に図ブロックを追加)') + '</p>';
       afterRender(); return;
     }
     if (doc.idx >= doc.blocks.length) doc.idx = doc.blocks.length - 1;
@@ -1033,7 +1176,7 @@ function afterRender() {
   renderGutter();
   if (sel && !keyOk(sel)) sel = null;
   applySel(false);
-  syncBlk(); syncDir(); updateInfo(); persist();
+  syncBlk(); syncDir(); updateInfo(); showName(); caretPos(); persist();
   if (pendingAfter) {
     const pa = pendingAfter;
     pendingAfter = null;
@@ -1115,15 +1258,16 @@ function syncScroll() {
   errsEl.style.transform = `translateY(${-t}px)`;
   positionHl();
 }
-function updateInfo() {
-  const el = $('#info');
+function updateInfo() {   // ステータスバー左の件数 (seqedit の #hInfo と同じ書式)
+  const el = $('#hInfo');
   if (!M) { el.textContent = ''; el.title = ''; el.classList.remove('err'); return; }
   let ns = 0;
   for (const s of M.states.values()) if (!s.pseudo) ns++;
-  el.textContent = `状態 ${ns} · 遷移 ${M.edges.length}` + (M.errors.length ? ` · エラー ${M.errors.length}` : '') + (M.warns.length ? ` · 警告 ${M.warns.length}` : '');
+  el.textContent = `Mermaid ・ 状態 ${ns} ・ 遷移 ${M.edges.length}` + (M.errors.length ? ` ・ エラー ${M.errors.length}` : '') + (M.warns.length ? ` ・ 警告 ${M.warns.length}` : '');
   el.classList.toggle('err', M.errors.length > 0);
   el.title = M.errors.concat(M.warns).map(x => `${x.line + 1} 行目: ${x.msg}`).join('\n');
 }
+function caretPos() { const l = ta.value.slice(0, ta.selectionStart).split('\n'), t = `行 ${l.length}, 列 ${l[l.length - 1].length + 1}`, el = $('#hPos'); if (el.textContent !== t) el.textContent = t; }
 function syncBlk() {
   const s = $('#sBlk');
   if (!doc.md || doc.blocks.length < 2) { s.hidden = true; return; }   // 🤖 2026-12-18: 図が 1 つなら選択欄は出さない (seqedit と同じ。mdedit の埋め込みは常に 1 ブロック)
@@ -1133,10 +1277,23 @@ function syncBlk() {
   s.hidden = false;
 }
 function syncDir() { const s = $('#sDir'); s.disabled = !M || M.header < 0; if (M) s.value = M.dir; }
+/* 🤖 2026-12-18: seqedit の save() と同じ。300ms 後に localStorage (statediagram.src / statediagram.doc) と URL ハッシュ (#z= 圧縮。使えなければ #src=) へ書く */
+let saveT = 0, saveSeq = 0;
+function storeLocal() {
+  if (EMBEDDED_DATA || IN_MDEDIT) return;
+  LS.set('src', ta.value);
+  LS.set('doc', JSON.stringify({ name: doc.name, crlf: doc.crlf, md: doc.isMd, idx: doc.idx, saved: savedSrc }));
+}
 function persist() {
   if (IN_MDEDIT) { if (ta.value !== lastPosted) { lastPosted = ta.value; mdPost({ type: 'src', src: ta.value }); } return; }
   if (VIEW_MODE) return;
-  LS.set('src', ta.value); LS.set('name', doc.name || '');
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    saveT = 0;
+    storeLocal();
+    const seq = ++saveSeq;
+    makeHash(ta.value).then(h => { if (seq !== saveSeq) return; try { history.replaceState(null, '', location.href.replace(/#.*$/, '') + h); } catch (e) {} });
+  }, 300);
 }
 function caretSync() {
   if (!M) return;
@@ -1148,7 +1305,22 @@ function caretSync() {
    すべて「行配列を作って commit」。commit は前後の一致部分を除いた差分だけを execCommand('insertText') で置き換えるので、
    ソース欄の取り消し (Ctrl+Z) にそのまま載る */
 function curLines() { return M ? M.lines.slice() : ta.value.split('\n'); }
-function commit(lines, after) {
+/* 🤖 2026-12-18: GUI 操作の後始末 (本家 Mermaid で種別が無視されないように)。state ID <<choice>> などの宣言が、その状態の最初の出現より後ろになったら前へ移す */
+function fixKinds(lines) {
+  if (!M) return lines;
+  const b1 = M.b1 + lines.length - M.lines.length;
+  for (let g = 0; g < 20; g++) {
+    const m = parse(lines, M.b0, b1);
+    const k = m.lateKinds.find(x => isFinite(x.first) && x.first < x.line);
+    if (!k) break;
+    const text = lines[k.line].trim();
+    lines.splice(k.line, 1);
+    lines.splice(k.first, 0, ind(leadOf(lines[k.first])) + text);
+  }
+  return lines;
+}
+function commit(lines, after) { return commitRaw(fixKinds(lines), after); }
+function commitRaw(lines, after) {
   const nv = lines.join('\n'), ov = ta.value;
   if (nv === ov) { if (after) { pendingAfter = after; afterRender(); } return false; }
   let p = 0;
@@ -1273,6 +1445,33 @@ function opRenameId(id, nid) {
   for (const r of M.refs.filter(x => x.id === id).sort((a, b) => b.line - a.line || b.c0 - a.c0)) lines[r.line] = lines[r.line].slice(0, r.c0) + nid + lines[r.line].slice(r.c1);
   commit(lines, { sel: 's:' + nid });
 }
+/* 🤖 2026-12-18: 別名を外した行。state ID だけの行は本家 Mermaid では状態を作らないので、ID だけの行にする (複合状態の開始行は state ID { のまま) */
+const dropAlias = line => line.replace(/state\s+"[^"]*"\s+as\s+(\S+?)\s*(\{?)\s*$/, (m0, id, br) => br ? 'state ' + id + ' {' : id);
+/* 🤖 2026-12-18: 中身 (状態) の無くなった複合状態を普通の状態に戻す (本家 Mermaid は中身の無い複合状態で描画エラー) */
+function collapseEmptyComps(lines) {
+  const skip = l => /^\s*(?:|direction\s+\S+|%%.*)$/.test(l);
+  for (let i = 0; i < lines.length; i++) {   // 中身の無くなった並行領域の区切り -- を消す (本家 Mermaid は空の領域で描画エラー)
+    if (lines[i].trim() !== '--') continue;
+    let a = i - 1, b = i + 1;
+    while (a >= 0 && skip(lines[a])) a--;
+    while (b < lines.length && skip(lines[b])) b++;
+    const before = a < 0 || /^\s*state\s.*\{\s*$/.test(lines[a]) || lines[a].trim() === '--';
+    const after = b >= lines.length || lines[b].trim() === '}' || lines[b].trim() === '--';
+    if (before || after) { lines.splice(i, 1); i = Math.max(-1, i - 2); }
+  }
+  for (let guard = 0; guard < 50; guard++) {
+    let hit = false;
+    for (let i = 0; i < lines.length && !hit; i++) {
+      const m = /^(\s*)state\s+(?:("[^"]*")\s+as\s+)?([^\s{]+)\s*\{\s*$/.exec(lines[i]);
+      if (!m) continue;
+      let j = i + 1;
+      while (j < lines.length && /^\s*(?:|--|direction\s+\S+|%%.*)$/.test(lines[j])) j++;
+      if (j < lines.length && lines[j].trim() === '}') { lines.splice(i, j - i + 1, m[1] + (m[2] ? `state ${m[2]} as ${m[3]}` : m[3])); hit = true; }
+    }
+    if (!hit) break;
+  }
+  return lines;
+}
 function opSetLabel(id, text) {   // 表示名 (1 つ目の説明) を変える。説明が無ければ ID を変えるか、"名前" as ID を足す
   const s = M.states.get(id);
   if (!s || s.pseudo) return;
@@ -1281,7 +1480,7 @@ function opSetLabel(id, text) {   // 表示名 (1 つ目の説明) を変える�
   const lines = curLines();
   if (s.labels.length) {
     const lb = s.labels[0];
-    if (!text) { if (lb.t === 'alias') lines[lb.line] = lines[lb.line].replace(/state\s+"[^"]*"\s+as\s+/, 'state '); else lines.splice(lb.line, 1); }
+    if (!text) { if (lb.t === 'alias') lines[lb.line] = dropAlias(lines[lb.line]); else lines.splice(lb.line, 1); }
     else lines[lb.line] = lines[lb.line].slice(0, lb.c0) + (lb.t === 'alias' ? text.replace(/"/g, "'") : text) + lines[lb.line].slice(lb.c1);
     commit(lines, { sel: 's:' + id });
     return;
@@ -1303,7 +1502,7 @@ function opSetDesc(id, k, text) {
   if (!lb) return;
   text = text.replace(/\s*\n\s*/g, '<br/>').trim();
   const lines = curLines();
-  if (!text) { if (lb.t === 'desc') lines.splice(lb.line, 1); else lines[lb.line] = lines[lb.line].replace(/state\s+"[^"]*"\s+as\s+/, 'state '); }
+  if (!text) { if (lb.t === 'desc') lines.splice(lb.line, 1); else lines[lb.line] = dropAlias(lines[lb.line]); }
   else lines[lb.line] = lines[lb.line].slice(0, lb.c0) + (lb.t === 'alias' ? text.replace(/"/g, "'") : text) + lines[lb.line].slice(lb.c1);
   commit(lines, { sel: 's:' + id });
 }
@@ -1314,16 +1513,28 @@ function opAddDesc(id) {
   lines.splice(at, 0, ind(leadOf(lines[s.first])) + `${id} : 説明`);
   commit(lines, { sel: 's:' + id, edit: true, editOpts: { desc: s.labels.length } });
 }
-function opSetKind(id, kind) {
+function opSetKind(id, kind) {   // 🤖 2026-12-18: 本家 Mermaid の規則に合わせて書き直し (種別は状態の最初の出現で決まる。別名と同じ行には書けない)
   const s = M.states.get(id);
   if (!s || s.pseudo || s.kind === kind) return;
   if (s.comp && kind !== 'state') { toast('複合状態は種別を変えられない'); return; }
   const lines = curLines();
+  if (kind === 'state') {
+    if (!s.kindSpan) return;
+    lines[s.kindSpan.line] = ind(leadOf(lines[s.kindSpan.line])) + id;   // state ID だけの行は状態を作らないので ID だけの行に
+    commit(lines, { sel: 's:' + id });
+    return;
+  }
   if (s.kindSpan) {
     const L0 = lines[s.kindSpan.line];
-    lines[s.kindSpan.line] = kind === 'state' ? L0.slice(0, s.kindSpan.c0).replace(/\s+$/, '') + L0.slice(s.kindSpan.c1) : L0.slice(0, s.kindSpan.c0) + `<<${kind}>>` + L0.slice(s.kindSpan.c1);
-  } else if (s.declLine >= 0 && /^\s*state\s+(?:"[^"]*"\s+as\s+)?[^\s"{<]+\s*$/.test(lines[s.declLine])) lines[s.declLine] = lines[s.declLine].replace(/\s*$/, '') + ` <<${kind}>>`;
-  else lines.splice(s.first, 0, ind(leadOf(lines[s.first])) + `state ${id} <<${kind}>>`);
+    lines[s.kindSpan.line] = L0.slice(0, s.kindSpan.c0) + `<<${kind}>>` + L0.slice(s.kindSpan.c1);
+    commit(lines, { sel: 's:' + id });
+    return;
+  }
+  const decl = `state ${id} <<${kind}>>`, al = s.labels.find(l => l.t === 'alias');
+  const first = Math.min(...M.refs.filter(r => r.id === id).map(r => r.line)), L1 = lines[first];
+  const whole = (al && al.line === first) || new RegExp('^\\s*(?:state\\s+)?' + escRe(id) + '\\s*$').test(L1);   // 最初の出現がその状態だけの行なら置き換える
+  if (al && al.line !== first) lines.splice(al.line, 1);   // 選択・分岐・合流に名前は付けられない
+  if (whole) lines[first] = ind(leadOf(L1)) + decl; else lines.splice(first, 0, ind(leadOf(L1)) + decl);
   commit(lines, { sel: 's:' + id });
 }
 function opDeleteState(id) {
@@ -1346,11 +1557,12 @@ function opDeleteState(id) {
   }
   const out = [];
   lines.forEach((l, i) => { if (!del.has(i)) out.push(rew.has(i) ? rew.get(i) : l); });
-  commit(out, { sel: null });
+  commit(collapseEmptyComps(out), { sel: null });
 }
 function opAddNote(id, side) {
   const s = M.states.get(id);
   if (!s || s.pseudo) return;
+  if ((M.notesOf.get(id) || []).length) { toast('ノートは 1 つの状態に 1 つ (本家 Mermaid は最後の 1 つだけ描く)'); return; }   // 🤖 2026-12-18
   const lines = curLines(), at = regionEnd(s.R) + 1;
   lines.splice(at, 0, indOfRegion(s.R) + `note ${side} of ${id} : メモ`);
   commit(lines, { selLine: at, edit: true });
@@ -1371,7 +1583,8 @@ function opSetNote(n, text) {
   while (ls.length && !ls[0]) ls.shift();
   if (!ls.length) { opDeleteNote(n); return; }
   const lines = curLines(), lead = ind(n.lead);
-  const nl = ls.length === 1 ? [`${lead}note ${n.side} of ${n.tok} : ${ls[0]}`] : [`${lead}note ${n.side} of ${n.tok}`, ...ls.map(x => lead + ind(M.unit) + x), `${lead}end note`];
+  const one = ls.length === 1 && !/[:;]/.test(ls[0]);   // 🤖 2026-12-18: : や ; を含む文は 1 行形式で書けない (本家 Mermaid で解釈エラー・切り捨て)
+  const nl = one ? [`${lead}note ${n.side} of ${n.tok} : ${ls[0]}`] : [`${lead}note ${n.side} of ${n.tok}`, ...ls.map(x => lead + ind(M.unit) + x), `${lead}end note`];
   lines.splice(n.line0, (n.line1 >= 0 ? n.line1 : n.line0) - n.line0 + 1, ...nl);
   commit(lines, { selLine: n.line0 });
 }
@@ -1704,9 +1917,9 @@ stage.addEventListener('contextmenu', e => {
   showMenu(e.clientX, e.clientY, menuFor(key, svgPt(e)));
 });
 document.addEventListener('keydown', e => {
-  if (editing) return;
   const k = e.key || '', mod = e.ctrlKey || e.metaKey;
-  if (mod && !e.altKey && k.toLowerCase() === 's') { e.preventDefault(); if (!IN_MDEDIT && !VIEW_MODE) saveSrc(false); return; }
+  if (mod && !e.altKey && k.toLowerCase() === 's') { e.preventDefault(); if (!IN_MDEDIT && !VIEW_MODE) saveFile(); return; }   // 🤖 2026-12-18: 上書き保存 (その場編集中も確定して保存。表示モードでは無処理)
+  if (editing) return;
   const inText = e.target === ta || (e.target.matches && e.target.matches('input,textarea,select'));
   if (inText || VIEW_MODE) return;
   if (k === 'Escape') {
@@ -1723,26 +1936,60 @@ document.addEventListener('keydown', e => {
   else if (k === 'F2' || k === 'Enter') { e.preventDefault(); startEdit(sel); }
 });
 
-/* ================= ソース欄・分割・拡大縮小 ================= */
+/* ================= ソース欄・分割・拡大縮小 =================
+   🤖 2026-12-18: 分割・拡大縮小・Tab 入力・行/列表示を seqedit と同じ動きに合わせた */
 ta.addEventListener('input', update);
 ta.addEventListener('scroll', syncScroll);
 ta.addEventListener('keyup', caretSync);
 ta.addEventListener('click', caretSync);
-(() => {
-  const spl = $('#split');
-  let on = false;
-  spl.addEventListener('pointerdown', e => { on = true; spl.classList.add('on'); spl.setPointerCapture(e.pointerId); e.preventDefault(); });
-  spl.addEventListener('pointermove', e => {
-    if (!on) return;
-    const mr = $('main').getBoundingClientRect();
-    srcBox.style.width = Math.max(160, Math.min(mr.right - e.clientX, mr.width - 200)) + 'px';
+ta.addEventListener('keydown', e => {   // Tab = 空白 2 個
+  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || ta.readOnly) return;
+  e.preventDefault();
+  if (!document.execCommand('insertText', false, '  ')) { ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+});
+for (const t of ['keyup', 'click', 'focus', 'select']) ta.addEventListener(t, caretPos);
+(() => {   // ソース欄の分割ドラッグ (並び方向は実際の配置から判定)。端から 60px 未満まで寄せると閉じる。ダブルクリックで閉じる・開く
+  const sp = $('#split'), box = srcBox, main = $('main');
+  let on = false, pre = null;
+  sp.title = 'ドラッグで幅を変更 (端まで寄せるとコード欄を閉じる) / ダブルクリックで閉じる・開く';
+  const save = () => { LS.set('w', box.style.width || ''); LS.set('h', box.style.height || ''); };
+  const collapse = col => {
+    if (!box.classList.contains('zero')) { LS.set('w0', (pre ? pre.w : box.style.width) || ''); LS.set('h0', (pre ? pre.h : box.style.height) || ''); }
+    box.classList.add('zero');
+    if (col) box.style.height = '0px'; else box.style.width = '0px';
+  };
+  const expand = () => { box.classList.remove('zero'); box.style.width = LS.get('w0') || ''; box.style.height = LS.get('h0') || ''; };
+  const geom = () => {
+    const col = getComputedStyle(main).flexDirection.startsWith('column');
+    const r = main.getBoundingClientRect(), a = box.getBoundingClientRect(), b = stage.getBoundingClientRect();
+    return { col, r, first: col ? a.top <= b.top : a.left <= b.left };
+  };
+  sp.addEventListener('dblclick', e => { e.preventDefault(); if (box.classList.contains('zero')) expand(); else collapse(geom().col); save(); syncScroll(); });
+  sp.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    on = true; sp.classList.add('on');
+    pre = box.classList.contains('zero') ? null : { w: box.style.width, h: box.style.height };
+    try { sp.setPointerCapture(e.pointerId); } catch (err) {}
   });
-  const end = () => { if (!on) return; on = false; spl.classList.remove('on'); LS.set('w', String(parseFloat(srcBox.style.width) || '')); };
-  spl.addEventListener('pointerup', end);
-  spl.addEventListener('pointercancel', end);
+  sp.addEventListener('pointermove', e => {
+    if (!on) return;
+    const g = geom();
+    const v = g.col ? (g.first ? e.clientY - g.r.top : g.r.bottom - e.clientY) : (g.first ? e.clientX - g.r.left : g.r.right - e.clientX);
+    if (v < 60) collapse(g.col);
+    else {
+      box.classList.remove('zero');
+      if (g.col) box.style.height = Math.max(80, Math.min(g.r.height - 120, v)) + 'px';
+      else box.style.width = Math.max(160, Math.min(g.r.width - 200, v)) + 'px';
+    }
+    syncScroll();
+  });
+  const end = () => { if (!on) return; on = false; sp.classList.remove('on'); pre = null; save(); };
+  sp.addEventListener('pointerup', end);
+  sp.addEventListener('pointercancel', end);
 })();
 function applyZoom(z, anchor) {
-  z = Math.max(0.2, Math.min(3, z));
+  z = Math.max(0.1, Math.min(3, z));
   const svg = view.querySelector('svg');
   let fx = 0, fy = 0;
   if (svg && anchor) { const r = svg.getBoundingClientRect(); fx = (anchor[0] - r.left) / r.width; fy = (anchor[1] - r.top) / r.height; }
@@ -1751,56 +1998,295 @@ function applyZoom(z, anchor) {
     svg.setAttribute('width', r1(LAY.W * z)); svg.setAttribute('height', r1(LAY.H * z));
     if (anchor) { const r = svg.getBoundingClientRect(); stage.scrollLeft += r.left + fx * r.width - anchor[0]; stage.scrollTop += r.top + fy * r.height - anchor[1]; }
   }
-  $('#bZv').textContent = Math.round(z * 100) + '%';
+  $('#zv').textContent = Math.round(z * 100) + '%';
 }
+let zStep = 0, zOrig = 1;   // 倍率表示のクリック: 100% → 全体表示 → 元の倍率
+function setZoom(z, cyc, anchor) { stopEdit(true); applyZoom(z, anchor); if (!cyc) { zStep = 0; zOrig = zoom; } }
 function fitZoom() {
   if (!LAY) return 1;
-  const cs = getComputedStyle(stage);
-  const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  return Math.max(0.2, Math.min(3, w / LAY.W, h / LAY.H));
+  const cs = getComputedStyle(stage), px = v => parseFloat(v) || 0;
+  const w = stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  return Math.max(0.1, Math.min(3, w / LAY.W, h / LAY.H));
 }
-stage.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); applyZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), [e.clientX, e.clientY]); }, { passive: false });
-$('#bZm').onclick = () => applyZoom(zoom / 1.2);
-$('#bZp').onclick = () => applyZoom(zoom * 1.2);
-$('#bZv').onclick = () => applyZoom(Math.abs(zoom - 1) > 0.01 ? 1 : fitZoom());
+stage.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), false, [e.clientX, e.clientY]); }, { passive: false });
+$('#bZm').onclick = () => setZoom(zoom - 0.1);
+$('#bZp').onclick = () => setZoom(zoom + 0.1);
+$('#zv').onclick = () => {
+  const near = (a, b) => Math.abs(a - b) < 0.005;
+  const fit = () => { setZoom(fitZoom(), true); stage.scrollTo(0, 0); zStep = 2; };
+  if (zStep === 0) { zOrig = zoom; if (!near(zoom, 1)) { setZoom(1, true); zStep = 1; } else fit(); }
+  else if (zStep === 1) fit();
+  else if (!near(zOrig, zoom) && !near(zOrig, 1)) { setZoom(zOrig, true); zStep = 0; }
+  else { setZoom(1, true); zStep = 1; }
+};
 
-/* ================= ファイル・ボタン ================= */
-function showName() { $('#fn').textContent = doc.name || ''; }
-const baseName = () => (doc.name || 'statediagram').replace(/\.[^.]+$/, '');
-function loadText(text, name, handle, undoable) {
-  text = String(text);
-  doc.crlf = /\r\n/.test(text);
-  text = text.replace(/\r\n?/g, '\n');
-  doc.name = name || ''; doc.handle = handle || null; doc.idx = 0; sel = null;
-  if (IN_MDEDIT) lastPosted = text;
-  showName();
-  if (undoable && !VIEW_MODE && M) commit(text.split('\n'), { sel: null });
-  else { ta.value = text; update(); }
+/* ================= ファイル入出力・永続化 =================
+   🤖 2026-12-18: seqedit/seqedit.html の実装に合わせて書き直した (ユーザー指示「ファイル保存機能や UI スタイルなど、seqedit にあわせて」)。
+   開く・ドロップでファイルハンドルを保持 → 上書き保存 (Ctrl+S)・再読込・外部変更の自動追従。ハンドルは IndexedDB (statediagram) に残し、次回起動時に取り戻す。
+   seqedit に無く本ファイルだけにあるもの: SVG 画像の保存、Markdown (```mermaid) のコピー。seqedit にあって本ファイルに無いもの: PlantUML 形式 (状態遷移図の変換は持たない) */
+const EMBEDDED_DATA = (() => { try { const e = document.getElementById('embedded-data'); if (!e) return null; const d = JSON.parse(e.textContent); return d && typeof d.src === 'string' ? d : null; } catch (e) { return null; } })();
+const extOf = n => ((/\.([^.\\/]+)$/.exec(n || '') || [])[1] || '').toLowerCase();
+const fullText = () => doc.crlf ? ta.value.replace(/\n/g, '\r\n') : ta.value;
+const bodyText = () => M ? M.lines.slice(M.b0, M.b1).join('\n').replace(/\s+$/, '') : doc.md ? '' : ta.value.replace(/\s+$/, '');
+const baseName = () => (doc.name || 'statediagram').replace(/\.(mmd|mermaid|txt|md|markdown|html|htm|svg)$/i, '');
+const errMsg = e => (e && e.message) || e;
+function showName() {
+  const fn = $('#fn'), rl = $('#bReload');
+  let s = doc.name || '無題', ptr = false;
+  s += doc.md ? (M ? ' [mermaid ブロック]' : ' [Markdown・図なし]') : ' [mermaid]';
+  if (doc.handle) {
+    if (doc.perm === 'prompt') { s += ' [要許可:クリック]'; ptr = true; }
+    else s += ' [自動追従]';
+  } else if (doc.name) s += ' [追従不可]';
+  if (fn.textContent !== s) { fn.textContent = s; fn.title = s; }
+  const cur = ptr ? 'pointer' : '';
+  if (fn.style.cursor !== cur) fn.style.cursor = cur;
+  if (rl.hidden !== !doc.name) rl.hidden = !doc.name;
+  if (!IN_MDEDIT) document.title = s + ' - 状態遷移図エディタ';
 }
-async function saveBlob(name, text, type, types) {
-  if (window.showSaveFilePicker) {
-    try { const h = await showSaveFilePicker({ suggestedName: name, types }); const w = await h.createWritable(); await w.write(text); await w.close(); toast('保存した: ' + h.name); return h; }
-    catch (e) { if (e.name === 'AbortError') return null; }
+$('#fn').addEventListener('click', () => {   // [要許可:クリック] → 読取許可を求める
+  const h = doc.handle;
+  if (!h) return;
+  h.requestPermission({ mode: 'read' }).then(q => { if (doc.handle !== h) return; doc.perm = q; showName(); if (q === 'granted') checkFileUpdate(); }).catch(() => {});
+});
+async function pick(kind, opts) {   // 開く・保存のダイアログ。前回の場所 (id) と、開いているファイルの場所 (startIn) から始める
+  const fn = kind === 'open' ? window.showOpenFilePicker : window.showSaveFilePicker;
+  const o = Object.assign({ id: 'statediagram-md' }, opts);
+  if (doc.handle) o.startIn = doc.handle;
+  try { return await fn.call(window, o); }
+  catch (e) {
+    if ((e && e.name === 'AbortError') || !o.startIn) throw e;
+    delete o.startIn;
+    return await fn.call(window, o);
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' })); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-  toast('ダウンロード: ' + name);
-  return { name };
 }
-async function saveSrc(asNew) {
-  const text = doc.crlf ? ta.value.replace(/\n/g, '\r\n') : ta.value;
-  if (!asNew && doc.handle && doc.handle.createWritable) {
-    try { const w = await doc.handle.createWritable(); await w.write(text); await w.close(); toast('保存した: ' + doc.handle.name); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
+let reloadPending = false;
+async function openFile() {
+  stopEdit(true);
+  if (window.showOpenFilePicker) {
+    try {
+      const hs = await pick('open', { types: [{ description: 'Markdown / Mermaid', accept: { 'text/plain': ['.md', '.mmd', '.mermaid', '.markdown', '.txt'] } }] });
+      const h = hs[0], f = await h.getFile();
+      loadText(await f.text(), f.name, h, { mtime: f.lastModified, size: f.size });
+    } catch (e) { if (!e || e.name !== 'AbortError') toast('読込失敗: ' + errMsg(e)); }
+  } else { const inp = $('#file'); reloadPending = false; inp.value = ''; inp.click(); }
+}
+function loadFile(f, h) {
+  return f.text().then(t => loadText(t, f.name, h || null, { mtime: f.lastModified, size: f.size }), e => toast('読込失敗: ' + errMsg(e)));
+}
+$('#bOpen').onclick = openFile;
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0], rl = reloadPending;
+  reloadPending = false;
+  if (!f) return;
+  if (rl && f.name === doc.name) {
+    try { reloadFromExternal(await f.text(), { mtime: f.lastModified, size: f.size }); } catch (err) { toast('再読込失敗: ' + errMsg(err)); }
+  } else loadFile(f, null);
+});
+if (!VIEW_MODE && !IN_MDEDIT) {
+  const hasFiles = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+  window.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); document.body.classList.add('drop'); });
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+  window.addEventListener('drop', async e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    document.body.classList.remove('drop');
+    const f = e.dataTransfer.files[0], it = e.dataTransfer.items && e.dataTransfer.items[0];
+    if (!f) return;
+    let hp = null, h = null;
+    try { if (it && it.getAsFileSystemHandle) hp = it.getAsFileSystemHandle(); } catch (err) { hp = null; }
+    try { const x = hp ? await hp : null; if (x && x.kind === 'file') h = x; } catch (err) { h = null; }
+    loadFile(f, h);
+  });
+}
+function scrollToBlk() { if (M && doc.md) ta.scrollTop = Math.max(0, (M.b0 - 2) * 20); syncScroll(); }
+function loadText(t, name, handle, meta, silent) {
+  stopEdit(false);
+  closeMenu();
+  t = String(t == null ? '' : t);
+  const ext = extOf(name);
+  Object.assign(doc, { name: name || '', handle: handle || null, crlf: /\r\n/.test(t), isMd: ext === 'md' || ext === 'markdown', idx: 0, orig: t,
+    mtime: meta ? meta.mtime : 0, size: meta ? meta.size : -1, lastPrompted: null, perm: handle ? 'granted' : null });
+  ta.value = t.replace(/\r\n?/g, '\n');
+  savedSrc = ta.value;
+  if (IN_MDEDIT) lastPosted = ta.value;
+  sel = null;
+  update();
+  if (!IN_MDEDIT && !VIEW_MODE && !EMBEDDED_DATA) keepHandle();
+  if (!silent) {
+    if (doc.md && !doc.blocks.length) toast('Markdown として開いた (状態遷移図ブロックなし。「＋ 状態」で末尾に図ブロックを追加)');
+    else if (doc.blocks.length >= 2) toast(`状態遷移図 ${doc.blocks.length} 個: 上のプルダウンで編集対象を選択`);
   }
-  const h = await saveBlob(doc.name || (doc.md ? 'statediagram.md' : 'statediagram.mmd'), text, 'text/plain', [{ description: 'Mermaid / Markdown', accept: { 'text/plain': ['.mmd', '.md', '.mermaid', '.txt'] } }]);
-  if (h && h.name) { doc.handle = h; doc.name = h.name; showName(); LS.set('name', doc.name); }
+  scrollToBlk();
 }
-function saveSvg() {
+async function reloadFile() {
+  if (!doc.name) return;
+  stopEdit(true);
+  if (ta.value !== savedSrc && !confirm('未保存の変更があります。破棄して再読込しますか?')) return;
+  if (!doc.handle) { const inp = $('#file'); reloadPending = true; inp.value = ''; inp.click(); return; }
+  try {
+    const h = doc.handle;
+    if (await h.requestPermission({ mode: 'read' }) !== 'granted') return;
+    doc.perm = 'granted';
+    const f = await h.getFile(), t = await f.text();
+    if (doc.handle !== h) return;
+    reloadFromExternal(t, { mtime: f.lastModified, size: f.size });
+  } catch (e) { if (!e || e.name !== 'AbortError') toast('再読込失敗: ' + errMsg(e)); }
+}
+$('#bReload').onclick = reloadFile;
+function mapOffset(o, n) {
+  const mn = Math.min(o.length, n.length);
+  let p = 0;
+  while (p < mn && o.charCodeAt(p) === n.charCodeAt(p)) p++;
+  let q = 0;
+  while (q < mn - p && o.charCodeAt(o.length - 1 - q) === n.charCodeAt(n.length - 1 - q)) q++;
+  return x => x <= p ? x : x >= o.length - q ? x + n.length - o.length : Math.min(x, n.length - q);
+}
+function reloadFromExternal(t, meta) {   // カーソル・選択・スクロールを保ったまま読み直す
+  stopEdit(false);
+  closeMenu();
+  t = String(t == null ? '' : t);
+  const old = ta.value, nt = t.replace(/\r\n?/g, '\n');
+  const sS = ta.selectionStart, sE = ta.selectionEnd, dir = ta.selectionDirection;
+  const sT = ta.scrollTop, sL = ta.scrollLeft, gT = stage.scrollTop, gL = stage.scrollLeft, keep = sel;
+  doc.crlf = /\r\n/.test(t); doc.orig = t; doc.lastPrompted = null;
+  if (meta) { doc.mtime = meta.mtime; doc.size = meta.size; }
+  ta.value = nt;
+  savedSrc = nt;
+  sel = keep;
+  update();
+  const mp = mapOffset(old, nt);
+  try { ta.setSelectionRange(mp(sS), mp(sE), dir); } catch (e) {}
+  ta.scrollTop = sT; ta.scrollLeft = sL; stage.scrollTop = gT; stage.scrollLeft = gL;
+  syncScroll(); caretPos();
+  toast('外部変更を反映: ' + (doc.name || '無題'));
+}
+let checking = false;
+async function checkFileUpdate() {   // 外部変更の自動追従 (1.5 秒毎・フォーカス時・タブを表示した時)
+  if (VIEW_MODE || IN_MDEDIT || !doc.handle || checking || editing || (drag && drag.started) || connMode) return;
+  checking = true;
+  try {
+    const h = doc.handle, perm = await h.queryPermission({ mode: 'read' });
+    if (doc.handle !== h) return;
+    if (perm !== doc.perm) { doc.perm = perm; showName(); }
+    if (perm !== 'granted') return;
+    const f = await h.getFile();
+    if (doc.handle !== h || (f.lastModified === doc.mtime && f.size === doc.size)) return;
+    const t = await f.text();
+    if (doc.handle !== h) return;
+    if (t === doc.orig || (doc.orig == null && t.replace(/\r\n?/g, '\n') === savedSrc)) { doc.orig = t; doc.mtime = f.lastModified; doc.size = f.size; return; }
+    if (ta.value !== savedSrc) {
+      if (doc.lastPrompted !== t) { doc.lastPrompted = t; toast('⚠ 外部で更新されました(未保存変更があるため自動再読込を保留)'); }
+      return;
+    }
+    if (editing || (drag && drag.started) || connMode) return;
+    reloadFromExternal(t, { mtime: f.lastModified, size: f.size });
+  } catch (e) {}
+  finally { checking = false; }
+}
+setInterval(() => { if (!document.hidden) checkFileUpdate(); }, 1500);
+window.addEventListener('focus', () => checkFileUpdate());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkFileUpdate(); });
+async function writeHandle(h, data) {
+  const w = await h.createWritable();
+  await w.write(data);
+  await w.close();
+  return await h.getFile();
+}
+async function saveFile() {   // 上書き保存 (Ctrl+S)。開いたファイルが無ければ名前を付けて保存
+  stopEdit(true);
+  if (!doc.handle) return saveAs();
+  const h = doc.handle;
+  try {
+    if (await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('書込権限なし');
+    const cur = await (await h.getFile()).text();
+    if (doc.orig != null) {
+      if (cur !== doc.orig && !confirm('ファイルが読込後に外部で変更されています。上書きしますか?')) return;
+    } else if (cur.replace(/\r\n?/g, '\n') !== savedSrc && !confirm('ファイルの内容が、エディタが最後に読み書きした内容と異なります(外部で変更された可能性)。上書きしますか?')) return;
+    const data = fullText(), f = await writeHandle(h, data);
+    Object.assign(doc, { name: h.name, orig: data, mtime: f.lastModified, size: f.size, perm: 'granted', lastPrompted: null });
+    keepHandle();
+    savedSrc = ta.value;
+    showName();
+    persist();
+    toast('保存: ' + doc.name);
+  } catch (e) { if (!e || e.name !== 'AbortError') toast('保存失敗: ' + errMsg(e)); }
+}
+function dl(name, data, mime) {
+  const url = URL.createObjectURL(new Blob([data], { type: (mime || 'text/plain') + ';charset=utf-8' })), a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+async function saveAs(forceMode) {   // 形式を選んで保存: 既定 = Markdown (.md) / 'mmd' = Mermaid (.mmd、編集中の図だけ)。保存先の拡張子で内容を決める
+  stopEdit(true);
+  const mode = forceMode || 'md', defName = baseName() + (mode === 'mmd' ? '.mmd' : '.md');
+  const T = { mmd: { description: 'Mermaid (.mmd)', accept: { 'text/plain': ['.mmd', '.txt'] } }, md: { description: 'Markdown (.md)', accept: { 'text/markdown': ['.md'] } } };
+  const build = name => {
+    const ext = extOf(name);
+    if (ext === 'mmd' || ext === 'txt' || ext === 'mermaid') return { kind: 'mmd', data: bodyText() + '\n' };
+    if (doc.md) return { kind: 'md', data: fullText() };
+    return { kind: 'md', wrapped: true, data: '```mermaid\n' + ta.value.replace(/\s+$/, '') + '\n```\n' };
+  };
+  if (mode === 'mmd' && doc.md && !M) { toast('保存する状態遷移図がない'); return; }
+  try {
+    let name = defName;
+    if (window.showSaveFilePicker) {
+      const h = await pick('save', { suggestedName: defName, types: mode === 'mmd' ? [T.mmd, T.md] : [T.md, T.mmd] });
+      const o = build(h.name), f = await writeHandle(h, o.data);
+      if (o.wrapped) { doc.isMd = true; doc.idx = 0; doc.crlf = false; ta.value = o.data; }
+      else if (o.kind !== 'md') { doc.isMd = false; doc.idx = 0; doc.crlf = false; ta.value = o.data.replace(/\n$/, ''); }
+      else doc.isMd = true;
+      Object.assign(doc, { handle: h, name: h.name, orig: o.data, mtime: f.lastModified, size: f.size, perm: 'granted', lastPrompted: null });
+      keepHandle();
+      name = h.name;
+    } else { const o = build(defName); dl(defName, o.data, o.kind === 'md' ? 'text/markdown' : 'text/plain'); }
+    savedSrc = ta.value;
+    update();
+    toast('保存: ' + name);
+  } catch (e) { if (!e || e.name !== 'AbortError') toast('保存失敗: ' + errMsg(e)); }
+}
+function buildStandaloneHtml(name) {   // 図のソースを埋め込んだ、このエディタ単体の HTML
+  const root = document.documentElement.cloneNode(true), q = s => root.querySelector(s);
+  root.removeAttribute('data-theme'); root.removeAttribute('class');
+  root.querySelectorAll('#embedded-data,#svgCss').forEach(e => e.remove());
+  const ti = q('title');
+  if (ti) ti.textContent = (name || doc.name || '状態遷移図') + ' - 状態遷移図エディタ';
+  const sc = document.createElement('script');
+  sc.id = 'embedded-data'; sc.type = 'application/json';
+  sc.textContent = JSON.stringify({ src: ta.value, name: doc.name, md: doc.isMd, idx: doc.idx, crlf: doc.crlf }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  q('head').appendChild(sc);
+  const body = q('body');
+  body.classList.remove('view-only', 'drop');
+  q('header').classList.remove('near'); q('#split').classList.remove('on'); q('#stage').classList.remove('connecting'); q('#hInfo').classList.remove('err'); q('#st').classList.remove('on'); q('.src').classList.remove('zero');
+  for (const el of [body, q('header'), q('#stage'), q('#hInfo'), q('#st')]) if (!el.getAttribute('class')) el.removeAttribute('class');
+  for (const s of ['#view', '#lnI', '#errs', '#fn', '#sBlk', '#st', '#hInfo', '#hPos', '#menu']) q(s).innerHTML = '';
+  for (const s of ['#hl', '.src', '#lnI', '#errs', '#fn', '#view', '#ied', '#ied2', '#src', '#menu', '#stage']) q(s).removeAttribute('style');
+  for (const s of ['#sBlk', '#bReload', '#ied', '#ied2', '#menu']) q(s).setAttribute('hidden', '');
+  q('#fn').removeAttribute('title'); q('#hInfo').removeAttribute('title'); q('#sDir').removeAttribute('disabled');
+  const s = q('#src');
+  s.textContent = ''; s.removeAttribute('readonly');
+  q('#zv').textContent = '100%';
+  return '<!doctype html>\n' + root.outerHTML;
+}
+async function saveAsHtml() {
+  stopEdit(true);
+  const defName = baseName() + '.html';
+  try {
+    let name = defName;
+    if (window.showSaveFilePicker) {
+      const h = await pick('save', { suggestedName: defName, types: [{ description: 'HTML (.html)', accept: { 'text/html': ['.html', '.htm'] } }] });
+      await writeHandle(h, buildStandaloneHtml(h.name));
+      name = h.name;
+    } else dl(defName, buildStandaloneHtml(defName), 'text/html');
+    toast('HTML 保存: ' + name);
+  } catch (e) { if (!e || e.name !== 'AbortError') toast('保存失敗: ' + errMsg(e)); }
+}
+function svgText() {
   const svg = view.querySelector('svg');
-  if (!svg || !LAY) { toast('図がない'); return; }
+  if (!svg || !LAY) return null;
   const NS = 'http://www.w3.org/2000/svg', c = svg.cloneNode(true), cs = getComputedStyle(document.documentElement);
   c.querySelectorAll('.conn,.hit,.L-ovl,.L-hnd').forEach(x => x.remove());
   c.querySelectorAll('.sel,.drop').forEach(x => x.classList.remove('sel', 'drop'));
@@ -1811,59 +2297,141 @@ function saveSvg() {
   const bg = document.createElementNS(NS, 'rect');
   bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', cs.getPropertyValue('--panel').trim() || '#ffffff');
   c.insertBefore(bg, c.firstChild); c.insertBefore(st, c.firstChild);
-  saveBlob(baseName() + '.svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c), 'image/svg+xml', [{ description: 'SVG 画像', accept: { 'image/svg+xml': ['.svg'] } }]);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c);
+}
+async function saveSvg() {
+  stopEdit(true);
+  const data = svgText(), defName = baseName() + '.svg';
+  if (data == null) { toast('図がない'); return; }
+  try {
+    let name = defName;
+    if (window.showSaveFilePicker) {
+      const h = await pick('save', { suggestedName: defName, types: [{ description: 'SVG 画像 (.svg)', accept: { 'image/svg+xml': ['.svg'] } }] });
+      await writeHandle(h, data);
+      name = h.name;
+    } else dl(defName, data, 'image/svg+xml');
+    toast('SVG 保存: ' + name);
+  } catch (e) { if (!e || e.name !== 'AbortError') toast('保存失敗: ' + errMsg(e)); }
 }
 async function copyMd() {
-  const blk = M ? M.lines.slice(M.b0, M.b1).join('\n') : ta.value;
-  try { await navigator.clipboard.writeText('```mermaid\n' + blk.replace(/\s+$/, '') + '\n```\n'); toast('Markdown (```mermaid) をコピーした'); }
-  catch (e) { toast('コピーできない: ' + e.message); }
+  const blk = bodyText();
+  try { await navigator.clipboard.writeText('```mermaid\n' + blk + '\n```\n'); toast('Markdown (```mermaid) をコピーした'); }
+  catch (e) { toast('コピーできない: ' + errMsg(e)); }
 }
-async function openFile() {
-  if (window.showOpenFilePicker) {
-    try { const [h] = await showOpenFilePicker({ types: [{ description: 'Mermaid / Markdown', accept: { 'text/plain': ['.mmd', '.mermaid', '.md', '.markdown', '.txt'] } }] }); const f = await h.getFile(); loadText(await f.text(), f.name, h, true); }
-    catch (e) { if (e.name !== 'AbortError') toast('開けない: ' + e.message); }
-    return;
-  }
-  $('#fileIn').click();
+/* ファイルハンドルの保持 (IndexedDB) */
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('statediagram', 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
 }
-$('#fileIn').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadText(await f.text(), f.name, null, true); });
-window.addEventListener('dragover', e => { if (!IN_MDEDIT && !VIEW_MODE) e.preventDefault(); });
-window.addEventListener('drop', async e => { if (IN_MDEDIT || VIEW_MODE) return; e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadText(await f.text(), f.name, null, true); });
-$('#bSample').onclick = () => loadText(SAMPLE, '', null, true);
-$('#bOpen').onclick = openFile;
+async function keepHandle() {
+  try {
+    const h = doc.handle, db = await idbOpen();
+    await new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite'), st = tx.objectStore('kv');
+      if (h) st.put(h, 'handle'); else st.delete('handle');
+      tx.oncomplete = () => res();
+      tx.onerror = tx.onabort = () => rej(tx.error);
+    });
+    db.close();
+  } catch (e) {}
+}
+async function loadHandle() {
+  try {
+    const db = await idbOpen();
+    const h = await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get('handle'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    db.close();
+    return h || null;
+  } catch (e) { return null; }
+}
+/* URL ハッシュ (#z= は deflate-raw + base64url) */
+function b64u(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const b = atob(s), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u;
+}
+async function pack(text) { return b64u(new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())); }
+async function unpack(s) { return await new Response(new Blob([unb64u(s)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+async function makeHash(text) {
+  if (typeof CompressionStream === 'function') { try { return '#z=' + await pack(text); } catch (e) {} }
+  return '#src=' + encodeURIComponent(text);
+}
+async function readHashSrc() {
+  const h = window.MDEDIT_HASH || location.hash;
+  try {
+    if (h.startsWith('#z=')) return await unpack(h.slice(3));
+    if (h.startsWith('#src=')) return decodeURIComponent(h.slice(5));
+  } catch (e) {}
+  return null;
+}
+let hashSeq = 0;
+window.addEventListener('hashchange', async () => {
+  if (IN_MDEDIT) return;
+  const seq = ++hashSeq, s = await readHashSrc();
+  if (seq !== hashSeq || s == null || s === ta.value) return;
+  loadText(s, '', null, null, true);
+});
+
+/* ================= ボタン ================= */
 $('#bSave').onclick = e => {
-  const r = e.currentTarget.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 4, [
-    { label: 'ソースを保存', k: 'Ctrl+S', fn: () => saveSrc(false) },
-    { label: '名前を付けて保存…', fn: () => saveSrc(true) },
-    { label: 'SVG 画像で保存…', fn: saveSvg },
-    { label: 'Markdown (```mermaid) をコピー', fn: copyMd }
-  ]);
+  stopEdit(true);
+  const r = e.currentTarget.getBoundingClientRect(), items = [];
+  if (doc.handle) items.push({ label: `💾 上書き保存 (${doc.name})`, k: 'Ctrl+S', fn: saveFile });
+  items.push({ label: 'Markdown形式 *.md', fn: () => saveAs() }, { label: 'HTML形式 *.html', fn: saveAsHtml }, { label: 'Mermaid形式 *.mmd', fn: () => saveAs('mmd') },
+    '-', { label: 'SVG画像 *.svg', fn: saveSvg }, { label: 'Markdown (```mermaid) をコピー', fn: copyMd });
+  const col = /^column/.test(getComputedStyle(e.currentTarget.parentNode).flexDirection);   // レールが縦並びの時はボタンの右横、横並びの時は直下
+  showMenu(col ? r.right + 4 : r.left, col ? r.top : r.bottom + 4, items);
 };
+function loadSample() {   // デモ図 (ソースの取り消しで戻せる)
+  stopEdit(true);
+  closeMenu();
+  const t = SAMPLE.replace(/\r\n?/g, '\n');
+  Object.assign(doc, { name: '', handle: null, crlf: false, isMd: false, idx: 0, orig: t, mtime: 0, size: -1, lastPrompted: null, perm: null });
+  savedSrc = t; sel = null;
+  if (ta.value !== t) commitRaw(t.split('\n'), { sel: null }); else update();
+  keepHandle();
+  toast('デモ図を読み込んだ (Ctrl+Z で戻せる)');
+}
+$('#bSample').onclick = loadSample;
+function appendBlock() {   // Markdown に状態遷移図ブロックが無い時: 末尾に追加
+  const lines = ta.value.split('\n');
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (lines.length) lines.push('');
+  lines.push('```mermaid', 'stateDiagram-v2', '    State1', '```', '');
+  doc.idx = 0;
+  commitRaw(lines, { sel: 's:State1', edit: true, isNew: true });
+}
 $('#bAdd').onclick = () => {
-  if (!M) { toast('stateDiagram の図がない'); return; }
+  if (!M) { if (doc.md && !VIEW_MODE) appendBlock(); else toast('stateDiagram の図がない'); return; }
   const s = sel && sel[0] === 's' ? M.states.get(sel.slice(2)) : null;
   opAddState(s ? (s.comp ? s.comp.regions[0] : s.R) : M.root.regions[0]);
 };
 $('#sDir').onchange = e => { if (M) opSetDir(M.root, e.target.value); };
-$('#sBlk').onchange = e => { doc.idx = +e.target.value; sel = null; update(); };
-function goMode(edit) {
-  if (!VIEW_MODE) persist();
-  const u = new URL(location.href), p = new URLSearchParams(u.search);
-  if (edit) p.set('e', ''); else p.delete('e');
-  const qs = p.toString().replace(/=(?=&|$)/g, '');
-  u.search = qs ? '?' + qs : '';
-  if (u.hash.startsWith('#src=')) u.hash = '#src=' + encodeURIComponent(ta.value);
-  location.href = u.toString();
+$('#sBlk').onchange = e => { stopEdit(true); doc.idx = +e.target.value; sel = null; update(); scrollToBlk(); };
+function setQueryFlag(u, k, on) {
+  u = new URL(u);
+  u.searchParams.delete(k);
+  if (on) u.searchParams.set(k, '');
+  return u.href.replace(/([?&]e)=(?=[&#]|$)/g, '$1');
 }
-$('#bView').onclick = () => goMode(false);
-$('#bEdit').onclick = () => goMode(true);
-function readHashSrc() {
-  const h = window.MDEDIT_HASH || location.hash;
-  try { if (h.startsWith('#src=')) return decodeURIComponent(h.slice(5)); } catch (e) {}
-  return null;
-}
-window.addEventListener('hashchange', () => { if (IN_MDEDIT) return; const s = readHashSrc(); if (s != null && s !== ta.value) loadText(s, '', null, false); });
+$('#bEdit').onclick = () => { location.href = setQueryFlag(location.href, 'e', true); };
+$('#bView').onclick = async () => {
+  stopEdit(true);
+  clearTimeout(saveT); saveT = 0; saveSeq++;
+  storeLocal();
+  const h = await makeHash(ta.value);
+  location.href = setQueryFlag(location.href.replace(/#.*$/, ''), 'e', false) + h;
+};
 
 /* ================= mdedit 連携 (?mdedit 付きで iframe 内に開かれた時のみ) =================
    seqedit / table と同じ取り決め。子 → 親: {mdedit:1,type} ready / src {src} (変更毎の全文) / commit {src} (Ctrl+S) /
@@ -1880,12 +2448,13 @@ function mdInline() {
     'html.mdx-inline main{display:block;height:auto!important;background:transparent}',
     'html.mdx-inline #stage{overflow-x:auto;overflow-y:hidden;padding:10px;background:transparent}',
     'html.mdx-inline body:not(.view-only) #stage{padding-bottom:46px}',
-    'html.mdx-inline header.bar,html.mdx-inline .dock{position:absolute;top:auto;bottom:6px;z-index:20;margin:0;min-height:0;opacity:0;transition:opacity .15s}',
-    'html.mdx-inline header.bar{left:auto;right:8px;padding:3px 6px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow);flex-wrap:nowrap}',
-    'html.mdx-inline header.bar .brand,html.mdx-inline #fn,html.mdx-inline header.bar .sp{display:none}',
+    'html.mdx-inline .rail{display:none!important}',   // 🤖 2026-12-18: 以下は seqedit の mdInline と同じ指定 (文書バー div.bar とドックを下に浮かせ、ホバーで表示)
+    'html.mdx-inline div.bar,html.mdx-inline .dock{position:absolute;bottom:6px;z-index:20;margin:0;min-height:0;opacity:0;transition:opacity .15s}',
+    'html.mdx-inline div.bar{right:8px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow)}',
+    'html.mdx-inline div.bar .sp,html.mdx-inline #fn{display:none}',
     'html.mdx-inline .dock{left:8px}',
-    'html.mdx-inline body:hover header.bar,html.mdx-inline body:hover .dock,html.mdx-inline header.bar:focus-within,html.mdx-inline .dock:focus-within{opacity:1}',
-    'html.mdx-inline body.view-only header.bar{display:none!important}',
+    'html.mdx-inline body:hover div.bar,html.mdx-inline body:hover .dock,html.mdx-inline div.bar:focus-within,html.mdx-inline .dock:focus-within{opacity:1}',
+    'html.mdx-inline body.view-only header{display:none!important}',
     'html.mdx-inline footer{display:block!important;position:fixed;left:50%;top:8px;z-index:70;min-height:0;padding:0;border:0;overflow:visible;transform:translateX(-50%);pointer-events:none}',
     'html.mdx-inline footer>:not(#st){display:none}',
     'html.mdx-inline #st.on{padding:5px 12px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow)}'
@@ -1901,7 +2470,7 @@ function mdInline() {
     const d = e.data;
     if (e.source !== parent || !d || d.mdedit !== 1) return;
     if (d.type === 'theme') { if (d.theme) document.documentElement.dataset.theme = d.theme; else delete document.documentElement.dataset.theme; render(); applySel(false); }
-    else if (d.type === 'set' && typeof d.src === 'string' && d.src !== ta.value) loadText(d.src, '', null, false);
+    else if (d.type === 'set' && typeof d.src === 'string' && d.src !== ta.value) loadText(d.src, '', null, null, true);
     else if (d.type === 'measure') sched();
   });
   if (VIEW_MODE) document.addEventListener('dblclick', () => mdPost({ type: 'wantEdit' }));
@@ -1909,7 +2478,7 @@ function mdInline() {
 }
 if (IN_MDEDIT) {
   const st0 = document.createElement('style');
-  st0.textContent = '.fileops{display:none!important}';
+  st0.textContent = '#bOpen,#bReload,#bSave,#bSample,#bView{display:none!important}';   // 🤖 2026-12-18: seqedit と同じ一覧
   document.head.appendChild(st0);
   window.addEventListener('message', e => {
     const d = e.data;
@@ -1923,16 +2492,48 @@ if (IN_MDEDIT) {
   if (QS.has('inline')) mdInline();
 }
 
-/* ================= 起動 ================= */
-(() => {
-  const w = parseFloat(LS.get('w'));
-  if (w >= 160) srcBox.style.width = Math.min(w, Math.max(160, innerWidth - 260)) + 'px';
-  let src = readHashSrc(), name = '';
-  if (src == null && !IN_MDEDIT) { src = LS.get('src'); if (src != null) name = LS.get('name') || ''; }
-  if (src == null) src = SAMPLE;
-  loadText(src, name, null, false);
-  if (IN_MDEDIT) mdPost({ type: 'ready' });
-})();
+/* ================= 起動 =================
+   🤖 2026-12-18: seqedit の init() と同じ順: URL ハッシュ (#z= / #src=) → 埋め込みデータ (HTML 形式で保存したもの) → localStorage → デモ図。
+   ファイル名を覚えていれば IndexedDB のファイルハンドルを取り戻し、自動追従を再開する */
+async function init() {
+  const colM = getComputedStyle($('main')).flexDirection.startsWith('column'), w = parseFloat(LS.get('w')), h = parseFloat(LS.get('h'));
+  if (w === 0 && !colM) { srcBox.classList.add('zero'); srcBox.style.width = '0px'; }
+  else if (w >= 160) srcBox.style.width = Math.min(w, Math.max(160, innerWidth - 200)) + 'px';
+  if (h === 0 && colM) { srcBox.classList.add('zero'); srcBox.style.height = '0px'; }
+  else if (h >= 80 && colM) srcBox.style.height = Math.min(h, Math.max(80, innerHeight - 160)) + 'px';
+  let src = await readHashSrc();
+  if (src == null && EMBEDDED_DATA) {
+    const E = EMBEDDED_DATA;
+    loadText(E.crlf ? E.src.replace(/\r?\n/g, '\r\n') : E.src, E.name || '', null, null, true);
+    if (E.md && !doc.isMd) { doc.isMd = true; update(); }
+    if (E.idx > 0 && E.idx < doc.blocks.length) { doc.idx = E.idx; update(); scrollToBlk(); }
+    return;
+  }
+  const ls = !EMBEDDED_DATA && !IN_MDEDIT ? LS.get('src') : null;
+  if (src == null) src = ls;
+  if (src != null && src === ls) {
+    let d = {};
+    try { d = JSON.parse(LS.get('doc') || '{}') || {}; } catch (e) { d = {}; }
+    const name = typeof d.name === 'string' ? d.name : LS.get('name') || '';
+    Object.assign(doc, { name, crlf: !!d.crlf, isMd: d.md != null ? !!d.md : /\.(md|markdown)$/i.test(name), idx: d.idx | 0, handle: null, orig: null, mtime: 0, size: -1, lastPrompted: null, perm: null });
+    savedSrc = typeof d.saved === 'string' ? d.saved : src;
+    ta.value = src;
+    sel = null;
+    update();
+    scrollToBlk();
+  } else if (src != null) loadText(src, '', null, null, true);
+  else loadText(SAMPLE, '', null, null, true);
+  if (!VIEW_MODE && !EMBEDDED_DATA && !IN_MDEDIT && doc.name && !doc.handle) {
+    const n0 = doc.name, hd = await loadHandle();
+    if (hd && doc.name === n0 && !doc.handle && hd.name === doc.name) {
+      doc.handle = hd;
+      try { doc.perm = await hd.queryPermission({ mode: 'read' }); } catch (e) { doc.perm = 'prompt'; }
+      showName();
+      checkFileUpdate();
+    }
+  }
+}
+init().catch(e => { console.error(e); toast('起動に失敗: ' + errMsg(e)); }).then(() => { if (IN_MDEDIT) mdPost({ type: 'ready' }); });
 </script>
 </body>
 </html>
