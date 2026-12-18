@@ -6,7 +6,8 @@
 //   ボタンの有効・無効は render() が state だけから決める。どの処理も run() で包み、失敗しても state を整合した値に戻す。
 // - 映像: 各画面の映像フレームを MediaStreamTrackProcessor で受け取り、Mixer が Worker のタイマー (ticker.js) で一定 fps で
 //   横並びに描き、MediaStreamTrackGenerator の映像トラックにする (録画ページが裏のタブでも間引かれない。静止画面でもフレームが途切れない)。
-// - 音声: 音声トラックが 1 本ならそのまま、複数なら AudioContext で 1 本に混ぜる。
+//   🤖 2026-12-18: 画面が 1 つのときはキャンバスに描かず、元のフレームをそのまま渡す (Mixer.soloFrame)。画面の変化量の計算は Worker (framediff.js)。
+// - 音声: 音声トラックが 1 本ならそのまま、複数なら AudioContext で 1 本に混ぜる。マイクは常に取得して混ぜる (2026-12-18)。
 // - 録画: 1 本の MediaRecorder (キーフレーム 2 秒ごと) を WebmCutter に通す。待機中は直前 10 秒をメモリに残し、録画開始時にファイル先頭へ。
 //   分割はキーフレーム位置で書き出し先を切り替え、前ファイルの末尾 10 秒分を新ファイルの先頭へ重複 (オーバーラップ) させる (MediaRecorder を作り直さないので、つなぎ目で音声が欠けない)。
 // - 保存: 記憶済みのフォルダ (File System Access) に逐次書き込む。書き込み許可がない間はメモリにため、「📁 保存を許可」か停止のクリックで許可を得て書き出す。
@@ -15,7 +16,14 @@
 //   無音かつ静止 30 秒で自動停止し、自動開始を ON にして待機へ戻る。手動停止では自動開始を OFF (2026-12-03 / 12-04 ユーザー指示)。
 "use strict";
 const $ = (id) => document.getElementById(id);
-const log = (m) => { const el = $("log"); el.textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`; el.scrollTop = el.scrollHeight; };
+// 🤖 AI: 2026-12-18 追記は末尾に足すだけ (毎回全文を作り直さない)。長時間の自動録画で増え続けないよう LOG_MAX 件で古い順に捨てる
+const LOG_MAX = 1000;
+const log = (m) => {
+  const el = $("log");
+  el.append(`[${new Date().toLocaleTimeString()}] ${m}\n`);
+  while (el.childNodes.length > LOG_MAX) el.firstChild.remove();
+  el.scrollTop = el.scrollHeight;
+};
 const errText = (e) => `${e?.name || "Error"}: ${e?.message || e}`;
 const pref = {
   get(k, def) { try { const v = localStorage.getItem(`chrome-recorder.${k}`); return v === null ? def : v; } catch { return def; } },
@@ -89,12 +97,19 @@ async function uniqueName(dir, suffix) {
 async function openFile(dir, suffix) {
   const name = await uniqueName(dir, suffix);
   const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
-  let chain = Promise.resolve(), bytes = 0, err = null;
+  // 🤖 AI: 2026-12-18 書き込みをまとめる。WebmCutter はブロック (映像 1 フレーム / 音声 1 パケット) ごとに write() を呼ぶため、
+  // そのまま書くと毎秒 16〜26 回のファイル書き込みになっていた (計測)。同じ処理の中で渡された分を 1 回の書き込みにする
+  let chain = Promise.resolve(), bytes = 0, err = null, parts = [];
+  const flush = () => {
+    if (!parts.length) return;
+    const blob = new Blob(parts); parts = [];
+    chain = chain.then(() => w.write(blob)).catch((e) => { err ??= e; });
+  };
   return {
     name, dir,
-    write(u8) { if (!u8.length) return; bytes += u8.length; chain = chain.then(() => w.write(u8)).catch((e) => { err ??= e; }); },
+    write(u8) { if (!u8.length) return; bytes += u8.length; if (!parts.length) queueMicrotask(flush); parts.push(u8); },
     async close() {
-      await chain;
+      flush(); await chain;
       try { await w.close(); } catch (e) { err ??= e; }
       if (err) log(`エラー: 書き込み ${name}: ${errText(err)}`);
       if (!bytes) { try { await dir.removeEntry(name); } catch {} log(`空のため削除: ${name}`); }
@@ -148,7 +163,7 @@ function addSource(stream, tabId = null, title = "") {
 function removeSource(s, why = "削除") {
   const i = sources.indexOf(s); if (i < 0) return;
   sources.splice(i, 1);
-  detachMeter(s);
+  detachMeter(s); differ.postMessage({ drop: s.id });
   try { s.reader.cancel(); } catch {}
   s.vclone.stop(); s.frame?.close(); s.frame = null;
   s.stream.getTracks().forEach((t) => t.stop());
@@ -206,8 +221,43 @@ async function captureTab(tabId) {
   }
   return { stream, playCtx, title: t.title };
 }
+// 🤖 AI: 2026-12-18 ユーザー要望「自分のマイクの声が録音されない」→ 同日指示「マイクのチェック不要。常時マイクを拾え」:
+// 録画ページを開いたらマイク (getUserMedia) を取得し、常に画面の音声と混ぜて録音する。取得できなければログに出して画面の音声だけで続ける
+let mic = null; // { stream, meter, meterEl }
+async function openMic() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const t = stream.getAudioTracks()[0];
+  mic = { stream, meterEl: $("micMeter").firstElementChild };
+  mctx ??= new AudioContext(); mctx.resume().catch(() => {});
+  if (!master) { master = mctx.createAnalyser(); master.fftSize = 1024; masterBuf = new Float32Array(1024); }
+  const src = mctx.createMediaStreamSource(stream), an = mctx.createAnalyser(); an.fftSize = 1024;
+  src.connect(an); src.connect(master); // 音量グラフ・自動開始/停止の判定にも入る
+  mic.meter = { src, an, buf: new Float32Array(1024) };
+  t.addEventListener("ended", () => {
+    if (mic?.stream !== stream) return;
+    src.disconnect(); mic = null; $("micBox").classList.add("off");
+    log("警告: マイクが使えなくなりました (デバイスの切断など)。録画ページを開き直すと再取得します");
+    if (state !== "recording") sourcesChanged();
+  });
+  $("micBox").classList.remove("off");
+  log(`マイク: ${t.label || "既定のマイク"}`);
+  sourcesChanged(); // 待機中・停止中は合成 (音声) を作り直す
+}
+// 録画開始前の合成で待つ (開いた直後の右クリック録画などでマイクが間に合わないことを防ぐ。許可の確認中は最大 3 秒)
+const micReady = new Promise((res) => setTimeout(res, 0)).then(() => openMic()).catch((e) => {
+  $("micBox").classList.add("off");
+  log(`警告: マイクを取得できません (${errText(e)})。画面の音声だけを録音します。マイクの許可はアドレスバーのアイコンまたはサイトの設定で変更`);
+});
 $("addScreen").onclick = () => run("画面の追加", async () => {
   const stream = await displayMedia();
+  // 🤖 AI: 2026-12-18 同じ画面を 2 回追加すると両方の映像が止まる (Edge 158 で確認: 同じ「画面全体」を 2 回共有すると、受け取るフレームが 3 秒間 1 枚のまま更新されない。
+  // 変更前のコードでも同じ。別々のタブ 2 つでは止まらない) ため、追加済みの画面は追加しない。同じかどうかは映像トラックの名前 (例 screen:0:0) で見る
+  const label = stream.getVideoTracks()[0]?.label;
+  if (label && sources.some((s) => live(s) && s.stream.getVideoTracks()[0]?.label === label)) {
+    stream.getTracks().forEach((t) => t.stop());
+    log(`追加済みの画面です (${label})。同じ画面を 2 回共有すると映像が止まるため、追加しません`);
+    return;
+  }
   addSource(stream); sourcesChanged();
 });
 
@@ -226,32 +276,45 @@ class Mixer {
     m.gen = new MediaStreamTrackGenerator({ kind: "video" }); m.writer = m.gen.writable.getWriter();
     m.draw(); m.ticker = new Ticker(1000 / fps(), () => m.draw());
     // 音声: 1 本ならそのまま、複数なら混ぜる
-    const audios = list.flatMap((s) => s.stream.getAudioTracks()).filter((t) => t.readyState === "live");
+    const audios = [...list.flatMap((s) => s.stream.getAudioTracks()), ...(mic ? mic.stream.getAudioTracks() : [])].filter((t) => t.readyState === "live"); // 🤖 AI: マイクも混ぜる
+    m.mic = mic;
     let audio = audios[0] || null;
     if (audios.length > 1) {
       m.ac = new AudioContext(); const dest = m.ac.createMediaStreamDestination();
       audios.forEach((t) => m.ac.createMediaStreamSource(new MediaStream([t])).connect(dest));
       await Promise.race([m.ac.resume(), new Promise((r) => setTimeout(r, 1000))]);
       if (m.ac.state === "running") audio = dest.stream.getAudioTracks()[0];
-      else log(`警告: 音声を混ぜられません (AudioContext=${m.ac.state})。${list.find((s) => s.stream.getAudioTracks()[0] === audios[0]).name} の音声だけ録音します`);
+      else log(`警告: 音声を混ぜられません (AudioContext=${m.ac.state})。${list.find((s) => s.stream.getAudioTracks()[0] === audios[0])?.name ?? "マイク"} の音声だけ録音します`);
     }
     m.stream = new MediaStream(audio ? [m.gen, audio] : [m.gen]);
     m.list = list;
     $("preview").srcObject = new MediaStream([m.gen]); $("preview").hidden = false;
-    log(`合成: ${list.map((s) => s.name).join(", ")} (${W}x${H}, ${fps()} fps, 音声 ${audios.length ? (audios.length > 1 && audio !== audios[0] ? `${audios.length} 本を合成` : "1 本") : "なし"})`);
+    log(`合成: ${list.map((s) => s.name).join(", ")} (${W}x${H}, ${fps()} fps, 音声 ${audios.length ? (audios.length > 1 && audio !== audios[0] ? `${audios.length} 本を合成` : "1 本") : "なし"}${m.mic ? "、マイク含む" : ""})`);
     return m;
   }
+  // 🤖 AI: 2026-12-18 画面が 1 つで大きさが枠と同じなら、キャンバスに描かずに元のフレームをそのまま渡す (direct)。
+  // 計測 (Edge 158、1920x1080・I420): キャンバスに描いて VideoFrame にする方法は 1 フレーム 11〜24ms (10fps で毎秒 0.2 秒前後)、
+  // そのまま渡す方法は 0.1ms 未満。画面が複数・大きさが変わった・画面を削除した (黒) 場合は従来どおりキャンバスに描く
+  soloFrame() {
+    if (this.slots.length !== 1) return null;
+    const { s, w, h } = this.slots[0], f = sources.includes(s) ? s.frame : null;
+    return f && f.displayWidth === w && f.displayHeight === h ? f : null;
+  }
   draw() {
-    const g = this.g; let x = 0;
-    g.fillStyle = "#000"; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    for (const { s, w, h } of this.slots) {
-      const f = sources.includes(s) ? s.frame : null;
-      if (f) { try { const k = Math.min(w / f.displayWidth, h / f.displayHeight); g.drawImage(f, x, 0, f.displayWidth * k, f.displayHeight * k); } catch {} }
-      x += w;
+    const solo = this.soloFrame(); this.direct = !!solo;
+    if (!solo) {
+      const g = this.g; let x = 0;
+      g.fillStyle = "#000"; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      for (const { s, w, h } of this.slots) {
+        const f = sources.includes(s) ? s.frame : null;
+        if (f) { try { const k = Math.min(w / f.displayWidth, h / f.displayHeight); g.drawImage(f, x, 0, f.displayWidth * k, f.displayHeight * k); } catch {} }
+        x += w;
+      }
     }
     if (this.busy) return; // 前のフレームの受け渡しが終わっていなければ 1 回飛ばす
+    let vf;
+    try { vf = new VideoFrame(solo || this.canvas, { timestamp: Math.round(performance.now() * 1000) }); } catch { return; }
     this.busy = true;
-    const vf = new VideoFrame(this.canvas, { timestamp: Math.round(performance.now() * 1000) });
     this.writer.write(vf).catch(() => {}).finally(() => { vf.close(); this.busy = false; });
   }
   stop() {
@@ -269,9 +332,11 @@ async function rebuildMixer() {
   if (my !== mixerSeq) { m.stop(); return; } // 作成中に作り直しが始まった
   mixer = m;
 }
+let micWaited = false; // 🤖 AI: 待つのは最初の 1 回だけ (許可の確認に答えないままでも、2 回目以降の開始を 3 秒遅らせない)
 async function ensureMixer() {
+  if (!micWaited) { await Promise.race([micReady, new Promise((r) => setTimeout(r, 3000))]); micWaited = true; }
   const list = liveSources();
-  if (!mixer || mixer.list.length !== list.length || mixer.list.some((s, i) => s !== list[i])) await rebuildMixer();
+  if (!mixer || mixer.mic !== mic || mixer.list.length !== list.length || mixer.list.some((s, i) => s !== list[i])) await rebuildMixer();
   if (!mixer) throw new DOMException("共有中の画面がありません", "NotFoundError");
 }
 
@@ -486,17 +551,27 @@ let hasSound = false, runAbove = 0, runBelow = 0, hasMotion = false, mAbove = 0,
 // 音量 ≥ 音声しきい値 または 変化量 ≥ 動きしきい値 の tick が続いた数 (runActive)。1 秒 (ON_TICKS) 続いたら開始。actCause = カウントを始めたきっかけ
 let runActive = 0, actCause = "";
 const MOTION_ON = 4, MOTION_OFF = 120, CHANGE_EVERY = 5; // 変化量は 250ms ごと: 1 秒連続で「動きあり」、30 秒連続で「動きなし」
-const CW = 96, CH = 54, small = new OffscreenCanvas(CW, CH), sg = small.getContext("2d", { willReadFrequently: true });
-let mctx = null, master = null, masterBuf = null, prevAll = null;
+let mctx = null, master = null, masterBuf = null;
 const scaleCh = (v) => Math.sqrt(Math.min(1, Math.max(0, v)));
 const toLevel = (buf) => { let sum = 0; for (const x of buf) sum += x * x; const db = 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-9); return Math.min(1, Math.max(0, (db + 60) / 60)); };
-// img を縮小して前回の画素と比べ、変化した画素の割合を返す (前回が無ければ null)。画素の変化 = RGB の差の合計が 48 超
-function frameDiff(img, prev) {
-  sg.drawImage(img, 0, 0, CW, CH);
-  const d = sg.getImageData(0, 0, CW, CH).data; let frac = null;
-  if (prev) { let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]) > 48) n++; frac = n / (d.length / 4); }
-  return { px: d, frac };
+// 🤖 AI: 2026-12-18 変化量の計算は Worker (framediff.js) で行う (計算の内容は従来と同じ: 96x54 に縮小し、前回と比べて RGB の差の合計が 48 を超えた画素の割合)。
+// 録画ページ側で行うと 1 回 8〜20ms かかり (計測、1920x1080)、毎秒 8 回で操作や録画の処理を止めていた。
+// id = "all" (合成した全体) または画面の id。結果は少し遅れて届き、change / s.change を更新する
+const differ = new Worker("framediff.js"), diffBusy = new Set();
+let diffAll = false; // Worker が "all" の前回画素を持っているか
+function requestDiff(id, make) {
+  if (diffBusy.has(id)) return; // 前回の結果がまだ届いていなければ 1 回飛ばす
+  let f; try { f = make(); } catch { return; }
+  diffBusy.add(id); differ.postMessage({ id, frame: f }, [f]);
 }
+differ.onmessage = (e) => {
+  const { id, frac } = e.data; diffBusy.delete(id);
+  if (frac === null) return;
+  if (id === "all") { change = frac; return; }
+  const s = sources.find((x) => x.id === id); if (!s) return;
+  s.change = frac;
+  if (mixer?.direct && mixer.slots[0].s === s) change = frac; // 画面 1 つをそのまま録画しているときは、その画面の変化量 = 全体の変化量
+};
 function attachMeter(s) {
   $("levelPanel").hidden = false;
   const tracks = s.stream.getAudioTracks(); if (!tracks.length) return;
@@ -511,20 +586,29 @@ function detachMeter(s) {
   if (sources.length) return;
   for (const a of [lvHist, chHist]) a.fill(0);
   for (const a of [sndHist, motHist, recHist]) a.fill(false);
-  hasSound = hasMotion = false; runAbove = runBelow = mAbove = mBelow = runActive = 0; change = 0; prevAll = null;
+  hasSound = hasMotion = false; runAbove = runBelow = mAbove = mBelow = runActive = 0; change = 0; differ.postMessage({ drop: "all" }); diffAll = false;
   $("levelPanel").hidden = true;
 }
 function tick() {
   tickN++;
-  for (const s of sources) if (s.meter) { s.meter.an.getFloatTimeDomainData(s.meter.buf); if (s.meterEl) s.meterEl.style.width = `${toLevel(s.meter.buf) * 100}%`; }
+  const shown = !document.hidden; // 🤖 AI: 2026-12-18 棒・グラフ・数値の更新は録画ページが見えているときだけ (裏のタブでは判定と録画だけ続ける)
+  if (shown) {
+    if (mic?.meter) { mic.meter.an.getFloatTimeDomainData(mic.meter.buf); mic.meterEl.style.transform = `scaleX(${toLevel(mic.meter.buf)})`; }
+    for (const s of sources) if (s.meter && s.meterEl) { s.meter.an.getFloatTimeDomainData(s.meter.buf); s.meterEl.style.transform = `scaleX(${toLevel(s.meter.buf)})`; }
+  }
   if (tickN % CHANGE_EVERY === 0) {
-    if (mixer) { const r = frameDiff(mixer.canvas, prevAll); prevAll = r.px; if (r.frac !== null) change = r.frac; }
-    for (const s of sources) if (s.frame) { try { const r = frameDiff(s.frame, s.prev); s.prev = r.px; if (r.frac !== null) s.change = r.frac; } catch {} if (s.changeEl) s.changeEl.style.width = `${scaleCh(s.change) * 100}%`; }
+    // 全体の変化量: 画面 1 つをそのまま録画している間はその画面の結果を使う (同じ映像を 2 回計算しない)。合成しているときはキャンバスを調べる
+    if (mixer && !mixer.direct) { diffAll = true; requestDiff("all", () => new VideoFrame(mixer.canvas, { timestamp: 0 })); }
+    else if (diffAll) { diffAll = false; differ.postMessage({ drop: "all" }); } // 合成に戻ったとき、古い画素と比べない
+    for (const s of sources) {
+      if (s.frame) requestDiff(s.id, () => s.frame.clone());
+      if (shown && s.changeEl) s.changeEl.style.transform = `scaleX(${scaleCh(s.change)})`;
+    }
     if (change >= changeLv) { mAbove++; mBelow = 0; } else { mBelow++; mAbove = 0; }
     if (!hasMotion && mAbove >= MOTION_ON) hasMotion = true; else if (hasMotion && mBelow >= MOTION_OFF) hasMotion = false;
   }
   let lv = 0;
-  if (master && sources.some((s) => s.meter)) { master.getFloatTimeDomainData(masterBuf); lv = toLevel(masterBuf); }
+  if (master && (sources.some((s) => s.meter) || mic?.meter)) { master.getFloatTimeDomainData(masterBuf); lv = toLevel(masterBuf); }
   if (lv >= soundLv) { runAbove++; runBelow = 0; } else { runBelow++; runAbove = 0; }
   if (!hasSound && runAbove >= ON_TICKS) hasSound = true; else if (hasSound && runBelow >= OFF_TICKS) hasSound = false;
   for (const [a, v] of [[lvHist, lv], [sndHist, hasSound], [chHist, change], [motHist, hasMotion], [recHist, state === "recording"]]) { a.push(v); a.shift(); }
@@ -538,7 +622,7 @@ function tick() {
     if (r && !sess.pending && !sess.splitting && !busyCount && Date.now() - sess.t0 >= r) run("自動分割", split);
   }
   if (tickN % 20 === 0) renderStatus();
-  if (sources.length) { drawLevel(); if (tickN % 2 === 0) renderLevels(lv, sOn, vOn); }
+  if (shown && sources.length) { drawLevel(); if (tickN % 2 === 0) renderLevels(lv, sOn, vOn); }
 }
 // 🤖 AI: 2026-12-04 ユーザー指示「音声と画面両方のレベルを表示」: 現在の音量・変化量 (しきい値以上は太字) とカウント
 function renderLevels(lv, sOn, vOn) {
@@ -551,14 +635,23 @@ function renderLevels(lv, sOn, vOn) {
   $("count").textContent = c;
 }
 new Ticker(LEVEL_MS, tick);
+// 🤖 AI: 2026-12-18 色 (CSS 変数) は配色 (ライト / ダーク) が変わったときだけ、キャンバスの大きさは表示の大きさが変わったときだけ読み直す。
+// 以前は毎回 (毎秒 20 回) getComputedStyle と大きさの再設定 (消去と再確保、レイアウトの再計算を伴う) をしていた
+let lvColors = null, lvSize = null;
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { lvColors = null; });
+new ResizeObserver(() => { lvSize = null; }).observe($("level"));
 function drawLevel() {
-  const c = $("level"), g = c.getContext("2d"), cs = getComputedStyle(document.documentElement), dpr = devicePixelRatio;
-  const w = c.width = c.clientWidth * dpr, h = c.height = c.clientHeight * dpr, bw = w / LEVEL_N, th = 3 * dpr;
+  const c = $("level"), g = c.getContext("2d"), dpr = devicePixelRatio;
+  if (!lvColors) { const cs = getComputedStyle(document.documentElement); lvColors = { rec: cs.getPropertyValue("--rec-bg"), a: cs.getPropertyValue("--audio"), v: cs.getPropertyValue("--video") }; }
+  if (!lvSize || lvSize.dpr !== dpr) { lvSize = { w: Math.round(c.clientWidth * dpr), h: Math.round(c.clientHeight * dpr), dpr }; c.width = lvSize.w; c.height = lvSize.h; }
+  const { w, h } = lvSize, bw = w / LEVEL_N, th = 3 * dpr;
+  if (!w || !h) return;
+  const runs = (arr, fn) => { for (let i = 0; i < LEVEL_N; i++) { if (!arr[i]) continue; let j = i; while (j < LEVEL_N && arr[j]) j++; fn(i * bw, (j - i) * bw); i = j; } }; // true が続く区間ごと
   g.clearRect(0, 0, w, h);
-  g.fillStyle = cs.getPropertyValue("--rec-bg"); // 録画中の時間帯は薄いオレンジの背景
-  for (let i = 0; i < LEVEL_N; i++) { if (!recHist[i]) continue; let j = i; while (j < LEVEL_N && recHist[j]) j++; g.fillRect(i * bw, 0, (j - i) * bw, h); i = j; }
+  g.fillStyle = lvColors.rec; // 録画中の時間帯は薄いオレンジの背景
+  runs(recHist, (x, len) => g.fillRect(x, 0, len, h));
   const hline = (y, on, color) => { // しきい値の細線。判定中 (on) の区間は太線
-    g.fillStyle = color; on.forEach((v, i) => { if (v) g.fillRect(i * bw, y - th / 2, Math.ceil(bw), th); });
+    g.fillStyle = color; runs(on, (x, len) => g.fillRect(x, y - th / 2, len, th));
     g.strokeStyle = color; g.lineWidth = dpr; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   };
   const line = (arr, color, f) => {
@@ -566,7 +659,7 @@ function drawLevel() {
     arr.forEach((v, i) => { const x = (i + 0.5) * bw, y = h - Math.min(1, f(v)) * (h - g.lineWidth) - g.lineWidth / 2; i ? g.lineTo(x, y) : g.moveTo(x, y); });
     g.stroke();
   };
-  const ca = cs.getPropertyValue("--audio"), cv = cs.getPropertyValue("--video");
+  const ca = lvColors.a, cv = lvColors.v;
   hline(h * (1 - soundLv), sndHist, ca); line(lvHist, ca, (v) => v);
   hline(h * (1 - scaleCh(changeLv)), motHist, cv); line(chHist, cv, scaleCh);
 }

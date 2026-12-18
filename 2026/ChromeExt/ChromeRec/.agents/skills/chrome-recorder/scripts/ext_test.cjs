@@ -1,4 +1,4 @@
-// 🤖 AI: ChromeRecorder 拡張の動作確認 (Playwright)。2026-12-04 書き直し版 (2026-12-01 の録画ページ) 向けに更新
+// 🤖 AI: ChromeRec (旧 ChromeRecorder) 拡張の動作確認 (Playwright)。2026-12-04 書き直し版 (2026-12-01 の録画ページ) 向けに更新
 // 使い方: node ext_test.cjs <ブラウザ exe> <拡張ディレクトリ> <出力ディレクトリ> <FAKE|MANUAL>
 //   playwright-core は PW_CORE (パス) または通常の require で解決。ROUNDS (既定 2) 回、ページを再読み込みして録画
 //   各回: ⏺ → 4 秒 → ⏺ (分割) → 4 秒 → ■。最後に「停止処理中の例外で保存中のまま残らないこと」を確認

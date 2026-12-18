@@ -2,7 +2,7 @@
 name: mermaid-statediagram
 description: Mermaid stateDiagram / stateDiagram-v2 の単一HTML状態遷移図エディタ (statediagram/statediagram.html) の構成・対応構文・配置規則・mdedit 連携・検証手順のリファレンス。状態遷移図エディタの改修や mdedit への組み込み時に参照。
 generated: AI
-update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映)
+update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html への組み込み)
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。statediagram.html の実装、Playwright + Chrome の操作結果、Mermaid 公式文書 (https://mermaid.js.org/syntax/stateDiagram.html、v13.0.0 表示) に基づく -->
@@ -13,7 +13,7 @@ update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映)
 
 - `statediagram/statediagram.html`: 2026-12-17 ユーザー指示「statediagram-v2 を実装して」で作成 (空ファイルはユーザーが用意)。単一 HTML、外部ライブラリなし、file:// で動く
 - 形は `seqedit/seqedit.html`・`table/table.html` と同じ: 上=操作バー / 左=図 / 右=ソース (行番号・エラー帯) / 下=ステータスバー。背景白、操作できる所はカーソルを変える
-- mdedit.html (2026-12-18 に mdedit_a.html から改名) には未組み込み (2026-12-18 時点。mdedit_b/c は削除済み)。組み込む場合は mdedit スキルの editors 表・検出条件に追加が要る <!-- 🤖 2026-12-18 更新 -->
+- 🤖 mdedit.html に組み込み済み (2026-12-18、ユーザー指示「statediagram.html を mdedit.html から呼び出せるようにして」)。親側の変更点は mdedit スキル「状態遷移図の組み込み」の節
 
 ## モード
 
@@ -68,3 +68,9 @@ update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映)
 - 構文 6 項目 (旧ヘッダ・`:::`・空白なし矢印・日本語 ID・入れ子・別名付き複合、警告 3 種、エラー、ヘッダ無し、空から追加、LR の自己遷移 + 左右ノート)
 - 4 方向 × ライト/ダークでデモ図の図形・ノート・ラベルの重なり無し、ノートと遷移線の交差無し
 - 既知: LR で自己遷移と左右両方のノートがあると、下側ノートの点線が自己遷移ラベルを横切る
+
+## mdedit.html 組み込み時の修正 (2026-12-18) <!-- 🤖 AI 追記: ヘッドレス Chrome (CDP 直接操作) の計測結果に基づく -->
+
+- 🤖 `syncBlk`: ブロック選択欄 `#sBlk` は図が 2 つ以上の時だけ出す (seqedit の `labels.length<2` と同じ)。mdedit の埋め込みは常に 1 ブロックで、編集状態の操作バーに「1: 状態遷移図 (1 行目)」が出ていた
+- 🤖 インラインでメニューが開いた直後に閉じる不具合: メニュー表示 → `size` で親が iframe を伸ばす → 子の `resize` → `closeMenu()` (計測: 表示 60ms、resize 95ms で閉じる、iframe 351 → 376 → 351px)。インライン (`?mdedit&inline`) では幅が変わった resize だけで閉じるようにした。単体は従来どおり resize で閉じる
+- 🤖 検証 (2026-12-18): 単体 5 項目 (図 2 つで選択欄あり・切替、図 1 つの .md / .mmd で選択欄なし、resize でメニューが閉じる)、JS エラーなし

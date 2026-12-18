@@ -2,7 +2,7 @@
 name: mdedit
 description: Markdown エディタ mdedit.html (seqedit (シーケンス図)・table (表) をプレビュー内に組み込んだ再構成案 a。2026-12-18 にユーザーが mdedit_a.html から改名、改名前の mdedit.html は mdedit.261218.html。案 b/c は同日削除) の構成・連携プロトコル・検証手順のリファレンス。mdedit の改修時に参照。 # 🤖 2026-12-18 更新
 generated: AI
-update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html、上書き保存) # 🤖 2026-12-18
+update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html、上書き保存、状態遷移図 statediagram の組み込み) # 🤖 2026-12-18
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。mdedit.html / mdedit_a.html / mdedit_c.html / build-b.mjs の実装と Playwright + Chrome の操作結果に基づく -->
@@ -53,6 +53,15 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 - 🤖 実ファイル (2026-12-18、file://): CDP `Input.dispatchDragEvent` の `data.files` に実パスを渡してドロップするとハンドルが取れる (read = granted、readwrite = prompt)。ヘッドレスでは書き込み許可を出せず、`requestPermission` が granted にならないため `download()` に落ちる。実ファイルへの書き込みは自動テストでは確かめられない
 - 🤖 ファイルの絶対パスは取得できない: `FileSystemHandle` のプロパティは kind と name だけ (MDN https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle)。`--app` のウィンドウでは `(display-mode: standalone)` が真、通常のタブでは偽 (2026-12-18、`--headless=new` の Chrome 159 で確認)
 - 🤖 既存の動作 (変更前の版でも同じ、2026-12-18 確認): `syncUrl` の `location.replace("#md=…")` が hashchange を起こし、ハンドラが本文の 3 行以上続く改行を 2 行に詰めて「URL から読み込みました」と通知する。読み込みの約 1.5 秒後に本文が変わり、その内容が上書き保存される (未修正)
+
+## 状態遷移図の組み込み (2026-12-18、mdedit.html) <!-- 🤖 AI 追記: ユーザー指示「statediagram.html を mdedit.html から呼び出せるようにして」の実装とヘッドレス Chrome の操作結果 -->
+
+- 🤖 検出: `blocks()` のフェンス処理で `lang === "mermaid"` かつ `isStateDiagram(buf)` (空行・フロントマター・`%%` を飛ばした最初の行が `stateDiagram` / `stateDiagram-v2`。statediagram.html の `findBlocks` と同じ判定) → `ed = "state"`。閉じフェンスの条件 (開きと同じ字下げ・記号列) は seq と共通。state を先に判定し、seq は `!state` の時だけ
+- 🤖 `EDITORS.state = { url: "statediagram/statediagram.html", tpl: "ed-state", name: "状態遷移図" }`。埋め込み・書き戻し・配色・Ctrl+S・`measure` は既存の共通処理のまま (種別ごとの分岐は追加なし)
+- 🤖 ツールバー「状態図」(`data-act="state"`) = `insertEdBlock(STATE_NEW, "state")`。カーソルのブロックの後に `stateDiagram-v2` / `[*] --> State1` / `State1 --> [*]` のブロックを挿入して編集状態。「GUI編集」の title と該当なしの通知文に状態遷移図を追加
+- 🤖 子 (statediagram.html) 側の修正 2 件 (ブロック選択欄、メニューが resize で閉じる) は mermaid-statediagram スキル参照
+- 🤖 検証 (2026-12-18、この PC に Playwright が見当たらず、node 26.15.0 の WebSocket で Chrome 159.0.8154.59 の CDP (`--remote-debugging-port`) を直接操作、`--headless=new`、file://、1400×1000): 20 項目 PASS・JS エラーなし。検出 (state / seq / table、flowchart はコードのまま)、表示状態 (操作バーなし・高さ一致)、ホバーボタン / ダブルクリック / 「GUI編集」/ 直接編集 ON で編集状態、子のダブルクリック編集 → ソース反映、子の Ctrl+Z → ソースが戻る、ソース編集 → 図に反映、表示に戻す、配色、子の Ctrl+S → `save()`、「状態図」挿入、右クリックメニューが開いたまま収まる
+- 🤖 未確認: 印刷、狭い画面 (820px 以下) での図の操作、mdedit.261218.html (モーダル版) からの呼び出し (未組み込み)
 
 ## 案 b: 1 ファイル統合 (`mdedit_b.html`, `build-b.mjs`) — 2026-12-18 削除、経緯として残す <!-- 🤖 2026-12-18 -->
 

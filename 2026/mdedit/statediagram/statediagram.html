@@ -1126,7 +1126,7 @@ function updateInfo() {
 }
 function syncBlk() {
   const s = $('#sBlk');
-  if (!doc.md || !doc.blocks.length) { s.hidden = true; return; }
+  if (!doc.md || doc.blocks.length < 2) { s.hidden = true; return; }   // 🤖 2026-12-18: 図が 1 つなら選択欄は出さない (seqedit と同じ。mdedit の埋め込みは常に 1 ブロック)
   const opts = doc.blocks.map((b, i) => `${i + 1}: ${b.title || '状態遷移図'} (${b.line + 1} 行目)`);
   if (s.options.length !== opts.length || [...s.options].some((o, i) => o.textContent !== opts[i])) s.innerHTML = opts.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join('');
   s.value = String(doc.idx);
@@ -1550,7 +1550,15 @@ function showMenu(x, y, items) {
 }
 function closeMenu() { if (!menu.hidden) { menu.hidden = true; menu.innerHTML = ''; } }
 document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
-window.addEventListener('resize', closeMenu);
+/* 🤖 2026-12-18: mdedit のインライン埋め込みでは、メニューを収めるために親が iframe の高さを伸ばす → その resize でメニューが閉じていた
+   (ヘッドレス Chrome で計測: 表示の 35ms 後に resize で閉じる)。インラインでは幅が変わった時だけ閉じる */
+let menuW = innerWidth;
+window.addEventListener('resize', () => {
+  const w = innerWidth, same = w === menuW;
+  menuW = w;
+  if (same && IN_MDEDIT && QS.has('inline')) return;
+  closeMenu();
+});
 stage.addEventListener('scroll', closeMenu);
 
 /* ================= 図の操作 ================= */

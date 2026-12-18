@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Chrome Rec</title>
-<!-- 🤖 AI: 見出し (CHROME RECORDER / Desktop Recorder) は 2026-11-11 ユーザー指示で削除。デザインは Open WebUI (openwebui.com / docs.openwebui.com, 2026-11-10 確認) の配色・余白に合わせる
-     背景 #fafafa / 文字 #1a1a1a / 補助 #676767 / 主ボタン黒 / パネル #f3f3f3 角丸 16px / 見出し weight 300 -->
+<!-- 🤖 AI: 見出し (CHROME RECORDER / Desktop Recorder) は 2026-11-11 ユーザー指示で削除。デザインは Open WebUI (openwebui.com / docs.openwebui.com, 2026-11-10 確認) の配色に合わせる
+     背景 #fafafa / 文字 #1a1a1a / 補助 #676767 / 主ボタン黒 / パネル #f3f3f3
+     2026-12-18 ユーザー指示「UI をスタイルよくコンパクトに」: 余白・文字・ボタンを詰め、保存フォルダを操作バー右端のボタンにまとめた (配色・並び順・各 id は従来どおり) -->
 <style>
   :root {
+    color-scheme: light dark; /* 🤖 AI: スクロールバー・入力欄などブラウザ標準の部品もダーク表示に合わせる */
     --bg: #fafafa; --fg: #1a1a1a; --muted: #676767; --panel: #f3f3f3; --hover: rgba(0,0,0,.05);
-    --line: rgba(0,0,0,.08); --audio: #0b6b3a; --video: #1d4ed8; --rec-bg: rgba(255,152,0,.18); --primary: #000; --on-primary: #fff; --rec: #e00; --radius: 16px;
+    --line: rgba(0,0,0,.08); --audio: #0b6b3a; --video: #1d4ed8; --rec-bg: rgba(255,152,0,.18); --primary: #000; --on-primary: #fff; --rec: #e00; --radius: 12px;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0d0d0d; --fg: #ececec; --muted: #9b9b9b; --panel: #1a1a1a; --hover: rgba(255,255,255,.07);
@@ -16,66 +18,83 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 14px/1.6 -apple-system, ui-sans-serif, system-ui, "Segoe UI", "Noto Sans JP", sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 40px 24px; display: grid; gap: 16px; }
-  .panel { background: var(--panel); border-radius: var(--radius); padding: 16px; }
-  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .label { color: var(--muted); font-size: 12px; }
+         font: 13px/1.5 -apple-system, ui-sans-serif, system-ui, "Segoe UI", "Noto Sans JP", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 12px 16px; display: grid; gap: 8px; }
+  .panel { background: var(--panel); border-radius: var(--radius); padding: 8px 12px; }
+  .row { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+  .label { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .spacer { flex: 1; }
-  button { font: inherit; border: 0; cursor: pointer; border-radius: 999px; padding: 6px 14px;
-           background: var(--hover); color: var(--fg); }
+  button { font: inherit; border: 0; cursor: pointer; border-radius: 999px; padding: 3px 12px;
+           background: var(--hover); color: var(--fg); white-space: nowrap; transition: opacity .12s, background .12s; }
   button:hover:not(:disabled) { background: var(--line); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--video); outline-offset: 1px; }
   button:disabled { opacity: .35; cursor: default; }
-  button.primary { background: var(--primary); color: var(--on-primary); padding: 8px 18px; }
+  button.primary { background: var(--primary); color: var(--on-primary); }
   button.primary:hover:not(:disabled) { opacity: .85; background: var(--primary); }
   /* 🤖 AI: 録画中は 録画=分割 (控えめ) / 停止=赤の強調。停止が押せないときは枠線のみ */
-  button.split { background: transparent; box-shadow: inset 0 0 0 1px var(--line); padding: 8px 18px; }
-  #stop { padding: 8px 18px; box-shadow: inset 0 0 0 1px var(--line); background: transparent; }
+  #start, #stop { padding: 5px 16px; font-weight: 500; }
+  button.split { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+  #stop { box-shadow: inset 0 0 0 1px var(--line); background: transparent; }
   #stop:not(:disabled) { background: var(--rec); color: #fff; box-shadow: none; }
   #stop:not(:disabled):hover { background: var(--rec); opacity: .85; }
-  button.ghost { background: transparent; color: var(--muted); }
-  input[type=number], select { font: inherit; width: 4.5em; padding: 4px 8px; border-radius: 8px;
+  button.ghost { background: transparent; color: var(--muted); padding: 0 8px; }
+  input[type=number] { font: inherit; width: 3.8em; padding: 1px 4px 1px 6px; border-radius: 6px;
                        border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  input[type=checkbox] { accent-color: var(--primary); margin: 0 3px 0 0; vertical-align: -2px; }
+  /* 操作バー (画面をスクロールしても上に残る) */
+  #bar { position: sticky; top: 0; z-index: 1; box-shadow: 0 0 0 8px var(--bg); }
+  #chdir { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
   #dir { font-weight: 500; }
   /* 画面一覧 */
-  #sources { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
+  #sources { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
   #sources:empty::before { content: "画面未追加 (⏺ で共有する画面を選択、または Web ページの右クリック → Record)"; color: var(--muted); font-size: 12px; }
-  #sources li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--bg); }
+  #sources li { display: flex; align-items: center; gap: 8px; padding: 2px 2px 2px 10px; border-radius: 8px; background: var(--bg); }
   #sources .name { font-weight: 500; }
   #sources .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-  #sources .meters { display: grid; gap: 3px; flex: none; }
-  #sources .meter { width: 80px; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-  #sources .meter[hidden] { display: none; }
-  #sources .meter i { display: block; height: 100%; width: 0; }
-  #sources .meter.a i { background: var(--audio); }
-  #sources .meter.v i { background: var(--video); }
+  #sources .badge { font-size: 11px; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--muted); }
+  /* 音量 (緑)・変化量 (青) の棒。🤖 AI: 幅ではなく transform で伸縮 (レイアウトの再計算を起こさない) */
+  .meters { display: grid; gap: 2px; flex: none; }
+  .meter { display: block; width: 64px; height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
+  .meter[hidden] { display: none; }
+  .meter i { display: block; height: 100%; transform: scaleX(0); transform-origin: left; }
+  .meter.a i { background: var(--audio); }
+  .meter.v i { background: var(--video); }
+  #micBox { display: inline-flex; align-items: center; gap: 6px; } /* 🤖 AI: マイクの音量 */
+  #micBox.off { text-decoration: line-through; opacity: .6; }
   #level { width: 100%; height: 32px; display: block; cursor: row-resize; touch-action: none; }
   #levelPanel[hidden] { display: none; }
-  #levelPanel .th { margin-top: 8px; gap: 20px; }
-  .cur { display: inline-block; min-width: 3.5em; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+  #levelPanel .th { margin-top: 4px; gap: 4px 16px; }
+  .cur { display: inline-block; min-width: 3.2em; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
   .cur.a { color: var(--audio); } .cur.v { color: var(--video); }
   .cur.over { font-weight: 700; }
-  #sources .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--muted); }
   /* 録画操作。U+23FA BLACK CIRCLE FOR RECORD / U+23F9 BLACK SQUARE FOR STOP を文字表示 (U+FE0E) で使う */
   .rec-mark { color: var(--rec); }
   #start:disabled .rec-mark { color: inherit; }
-  #status { font-variant-numeric: tabular-nums; color: var(--muted); }
-  #status.on { color: var(--rec); }
+  #status { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  #status.on { color: var(--rec); font-weight: 500; }
   #status.on::before { content: "\25CF  "; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
-  video { width: 100%; max-height: 60vh; object-fit: contain; background: #000; border-radius: var(--radius); display: block; }
+  /* 🤖 AI: プレビューは縦横比のまま収める (高さの上限で左右に黒帯が出ないよう、幅は自動にして中央に置く) */
+  video { max-width: 100%; max-height: 42vh; margin: 0 auto; background: #000; border-radius: var(--radius); display: block; }
   video[hidden] { display: none; }
-  #log { margin: 0; white-space: pre-wrap; height: 10em; overflow-y: auto; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--muted); }
+  #log { margin: 0; white-space: pre-wrap; height: 7.5em; min-height: 3em; overflow-y: auto; resize: vertical; scrollbar-width: thin; font: 11.5px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-  <!-- 保存先 -->
-  <section class="panel row">
-    <span class="label">保存フォルダ</span>
-    <span id="dir">未設定</span>
+  <!-- 操作バー: 設定 → 録画・停止 → 状態 → 保存フォルダ (fps は録画ボタンの左: ユーザー指示) -->
+  <section class="panel row" id="bar">
+    <label class="label">fps <input id="fps" type="number" value="10" min="1" max="60"></label>
+    <!-- 🤖 AI: 自動ローテーション (0 = なし) -->
+    <label class="label" title="指定時間ごとに新しいファイルへ切り替え (0 = 切り替えない)">分割 <input id="rotate" type="number" value="0" min="0" step="any"> 分</label>
+    <label class="label" title="音または画面の動きがあったら録画を開始"><input type="checkbox" id="autoStart">自動開始</label>
+    <label class="label" title="無音かつ画面が静止した状態が 30 秒続いたら保存して停止"><input type="checkbox" id="autoStop" checked>自動停止</label>
+    <button id="start" class="primary" title="録画開始" aria-label="録画開始"><span class="rec-mark">&#x23FA;&#xFE0E;</span> 録画</button>
+    <button id="stop" title="停止" aria-label="停止" disabled>&#x23F9;&#xFE0E; 停止</button>
+    <span id="status"></span>
     <span class="spacer"></span>
-    <button id="chdir">変更</button>
+    <!-- 🤖 AI: 保存フォルダ (名前のみ表示。クリックで選び直す) -->
+    <button id="chdir" title="保存フォルダ (クリックで変更)" aria-label="保存フォルダを変更">&#x1F4C1; <span id="dir">未設定</span></button>
   </section>
 
   <!-- 🤖 AI: 複数画面の同時録画 (追加した画面を横並びで 1 ファイルに録画) -->
@@ -83,21 +102,11 @@
     <div class="row">
       <span class="label">画面</span>
       <span class="spacer"></span>
+      <!-- 🤖 AI: 2026-12-18 マイクは常に画面の音声と混ぜて録音 (チェックなし: ユーザー指示)。棒 = マイクの音量、取得できないときは取り消し線 -->
+      <span class="label" id="micBox" title="マイクの音量 (常に録音)">マイク <span class="meter a" id="micMeter"><i></i></span></span>
       <button id="addScreen">+ 画面を追加</button>
     </div>
     <ul id="sources"></ul>
-  </section>
-
-  <!-- 録画操作 (fps は録画ボタンの左: ユーザー指示) -->
-  <section class="row">
-    <label class="label">fps <input id="fps" type="number" value="10" min="1" max="60"></label>
-    <!-- 🤖 AI: 自動ローテーション (0 = なし) -->
-    <label class="label" title="指定時間ごとに新しいファイルへ切り替え (0 = 切り替えない)">分割 <input id="rotate" type="number" value="0" min="0" step="any"> 分</label>
-    <label class="label" title="音または画面の動きがあったら録画を開始"><input type="checkbox" id="autoStart"> 自動開始</label>
-    <label class="label" title="無音かつ画面が静止した状態が 30 秒続いたら保存して停止"><input type="checkbox" id="autoStop" checked> 自動停止</label>
-    <button id="start" class="primary" title="録画開始" aria-label="録画開始"><span class="rec-mark">&#x23FA;&#xFE0E;</span> 録画</button>
-    <button id="stop" title="停止" aria-label="停止" disabled>&#x23F9;&#xFE0E; 停止</button>
-    <span id="status"></span>
   </section>
 
   <!-- 🤖 AI: 音量 (緑) と画面の変化量 (青) の推移 (直近 30 秒、全画面の合計)。細い横線は各しきい値 -->
@@ -113,7 +122,7 @@
 
   <video id="preview" muted autoplay hidden></video>
 
-  <!-- ログ (最下部・高さ固定でスクロール) -->
+  <!-- ログ (最下部・高さ固定でスクロール。下端のドラッグで高さを変更) -->
   <section class="panel"><pre id="log"></pre></section>
 </main>
 <script src="webmcut.js"></script>

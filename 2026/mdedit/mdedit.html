@@ -324,7 +324,9 @@ button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--acc
   <button data-act="fence" title="コードブロック">```</button>
   <button data-act="table" title="表を挿入 (プレビュー内でそのまま編集)">表</button>
   <button data-act="seq" title="シーケンス図 (Mermaid) を挿入し、プレビュー内でそのまま編集">図</button>
-  <button data-act="gui" title="カーソル位置の表・シーケンス図をプレビュー内で編集 (編集状態にしてフォーカス)。表示中のブロックはダブルクリックでも編集状態になる">GUI編集</button>
+  <!-- 🤖 2026-12-18: 状態遷移図 (statediagram/statediagram.html) の挿入ボタンを追加 -->
+  <button data-act="state" title="状態遷移図 (Mermaid stateDiagram-v2) を挿入し、プレビュー内でそのまま編集">状態図</button>
+  <button data-act="gui" title="カーソル位置の表・シーケンス図・状態遷移図をプレビュー内で編集 (編集状態にしてフォーカス)。表示中のブロックはダブルクリックでも編集状態になる">GUI編集</button>
   <button data-act="hr" title="区切り線">―</button>
   <span class="hint" id="cursor">1:1</span>
 </div>
@@ -512,8 +514,21 @@ function list(lines, i){
   return { html: "<" + tag + attrs + ">" + html + "</" + tag + ">", i };
 }
 
+/* 🤖 2026-12-18: statediagram/statediagram.html が対象にする Mermaid ブロックか。同ファイルの findBlocks と同じ判定
+   （空行・フロントマター --- ～ ---・%% コメントを飛ばした最初の行が stateDiagram または stateDiagram-v2） */
+function isStateDiagram(buf){
+  let k = 0;
+  while(k < buf.length && !buf[k].trim()) k++;
+  if(k < buf.length && buf[k].trim() === "---"){
+    for(k++; k < buf.length && buf[k].trim() !== "---"; k++);
+    k++;
+  }
+  while(k < buf.length && (!buf[k].trim() || buf[k].trim().startsWith("%%"))) k++;
+  return k < buf.length && /^stateDiagram(?:-v2)?\s*$/.test(buf[k].trim());
+}
+
 /* 🤖 map（最上位の呼び出しのみ渡す）: 出力した各ブロック要素に対応するソース行範囲 {l0, l1(排他), ed} を積む。
-   ed = "seq"（seqedit で編集できる Mermaid sequenceDiagram / PlantUML のコードブロック）| "table" | ""。
+   ed = "seq"（seqedit で編集できる Mermaid sequenceDiagram / PlantUML のコードブロック）| "state"（🤖 2026-12-18: statediagram で編集できる Mermaid stateDiagram）| "table" | ""。
    ed のある要素は空の入れ物 <div class="emb"> にする（中身の iframe は renderPreview が入れる。案 a） */
 function blocks(lines, map){
   const out = [];
@@ -538,11 +553,13 @@ function blocks(lines, map){
       while(i < lines.length && !close.test(lines[i])) buf.push(lines[i++]);
       // seqedit が認識する形（閉じフェンスが開きと同じ字下げ・同じ記号列）のときだけ編集対象にする
       const ind = line.match(/^ */)[0];
-      const seq = i < lines.length && lines[i].replace(/[ \t]+$/, "") === ind + m[1] &&
+      const same = i < lines.length && lines[i].replace(/[ \t]+$/, "") === ind + m[1];
+      const state = same && lang === "mermaid" && isStateDiagram(buf);   // 🤖 2026-12-18: 状態遷移図は statediagram へ
+      const seq = same && !state &&
         (lang === "plantuml" || lang === "puml" || (lang === "mermaid" && /^[ \t]*sequenceDiagram\b/m.test(buf.join("\n"))));
       if(i < lines.length) i++;
       add('<pre class="code"' + (lang ? ' data-lang="' + esc(lang) + '"' : "") +
-        "><code>" + esc(buf.join("\n")) + "</code></pre>", seq ? "seq" : "");
+        "><code>" + esc(buf.join("\n")) + "</code></pre>", state ? "state" : seq ? "seq" : "");
       continue;
     }
     if(m = line.match(RE_HEAD)){
@@ -946,6 +963,7 @@ const ACTS = {
           },
   hr:     () => insertBlock("---"),
   seq:    () => insertEdBlock(SEQ_NEW, "seq"),
+  state:  () => insertEdBlock(STATE_NEW, "state"),   // 🤖 2026-12-18
   gui:    () => embAtCaret()
 };
 document.querySelectorAll(".tools button").forEach(b => {
@@ -1633,16 +1651,18 @@ mdEl.addEventListener("keydown", e => {
 
 /* =========================================================
    6. 🤖 埋め込みエディタ連携（2026-12-17 案 a）
-   最上位の表 → table/table.html、シーケンス図 → seqedit/seqedit.html を
+   最上位の表 → table/table.html、シーケンス図 → seqedit/seqedit.html、状態遷移図 → statediagram/statediagram.html（🤖 2026-12-18 追加）を
    プレビュー内の iframe（?mdedit&inline、直接編集 ON または個別に編集状態にした時は ?e も付く）で表示する。
    子 → 親: ready / size {h} / src {src}（変更毎の全文）/ commit {src}（Ctrl+S）/ wantEdit（表示中のダブルクリック）
    親 → 子: set {src}（ソース側の変更）/ theme {theme} / measure（本文幅の変更時に高さの再計測を頼む。🤖 2026-12-17 追加）
    ========================================================= */
 const EDITORS = {
   seq:   { url: "seqedit/seqedit.html", tpl: "ed-seq",   name: "シーケンス図" },
+  state: { url: "statediagram/statediagram.html", tpl: "ed-state", name: "状態遷移図" },   // 🤖 2026-12-18
   table: { url: "table/table.html",     tpl: "ed-table", name: "表" }
 };
 const SEQ_NEW = ["```mermaid", "sequenceDiagram", "  participant A", "  participant B", "  A->>B: メッセージ", "```"];
+const STATE_NEW = ["```mermaid", "stateDiagram-v2", "    [*] --> State1", "    State1 --> [*]", "```"];   // 🤖 2026-12-18
 const embKey = (ed, text) => "emb:" + ed + ":" + text;
 const embAll = () => Array.from(mdEl.querySelectorAll(":scope > .emb")).filter(b => b._emb);
 const normNL = t => String(t).replace(/\r\n?/g, "\n").replace(/\n+$/, "");
@@ -1832,7 +1852,7 @@ function embAtCaret(){
   }else{
     box = embAtLine(lineOfOffset(src.selectionStart));
   }
-  if(!box) return toast("カーソル位置に表・シーケンス図がありません");
+  if(!box) return toast("カーソル位置に表・シーケンス図・状態遷移図がありません");
   if(document.body.dataset.view === "write") setView("split");
   embForce(box, true);
 }

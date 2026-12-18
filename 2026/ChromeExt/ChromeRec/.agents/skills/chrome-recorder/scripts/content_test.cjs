@@ -1,4 +1,4 @@
-// 🤖 AI: ChromeRecorder の録画内容の検証 (Playwright + ffmpeg)。2026-12-04 作成
+// 🤖 AI: ChromeRec (旧 ChromeRecorder) の録画内容の検証 (Playwright + ffmpeg)。2026-12-04 作成
 // 使い方: node content_test.cjs <ブラウザ exe> <拡張ディレクトリ> <出力ディレクトリ>
 //   録画ページ内で合成の画面 (320x180 canvas) と音 (440Hz、スピーカーには出さない) を作り addSource() で一覧へ入れる。
 //   映像: 上部 16 ブロック = 経過時間 (10ms 単位、16bit の白黒)、中央の白い四角 = 音が鳴っている間
@@ -108,8 +108,10 @@ const fmt = (x) => (typeof x === "number" ? x.toFixed(3) : x);
       check(Math.abs(r.adur - (f.at(-1).pts - f[0].pts)) < 0.3, `A: ${nm} 音声 ${fmt(r.adur)} 秒 ≒ 映像 ${fmt(f.at(-1).pts - f[0].pts)} 秒`);
     }
     if (aRes.length === 2) {
-      const d = aRes[1].frames[0].tc - aRes[0].frames.at(-1).tc;
-      check(d >= 0 && d <= 200, `A: つなぎ目の映像時刻差 ${d} ms (1 ファイル目末尾 → 2 ファイル目先頭)`);
+      // 🤖 AI: 2026-12-18 分割は前ファイル末尾の約 10 秒を次ファイルの先頭に重複させる (2026-12-10 実装) ため、
+      // 2 ファイル目の先頭は 1 ファイル目の末尾より前 (重複 = 0〜12.5 秒、1 ファイル目の先頭より前には戻らない)。以前の「0〜200ms 後」の確認は重複なしの頃のもの
+      const d = aRes[0].frames.at(-1).tc - aRes[1].frames[0].tc;
+      check(d >= 0 && d <= 12500 && aRes[1].frames[0].tc >= aRes[0].frames[0].tc, `A: つなぎ目の重複 ${d} ms (2 ファイル目の先頭が 1 ファイル目の末尾より前、1 ファイル目の範囲内)`);
     }
 
     const st = () => p.evaluate(() => state); // recorder.js のグローバル let
