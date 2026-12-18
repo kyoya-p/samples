@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Chrome Rec (AI-generated)",
   "version": "0.1.0",
-  "description": "デスクトップ画面とシステム音を共有して webm ファイルに保存する",
+  "description": "画面 (タブ・ウィンドウ・画面全体) と音声 (システム音・マイク) を webm ファイルに録画する",
   "icons": { "16": "icons/rec16.png", "32": "icons/rec32.png", "48": "icons/rec48.png", "128": "icons/rec128.png" },
   "action": { "default_title": "録画ページを開く", "default_icon": { "16": "icons/rec16.png", "32": "icons/rec32.png" } },
   "background": { "service_worker": "background.js" },

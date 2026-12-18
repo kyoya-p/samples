@@ -51,6 +51,9 @@ const rounds = Number(process.env.ROUNDS || 2);
       if (sel === "MANUAL") console.log("共有ダイアログで画面を選んでください (90 秒)");
       await waitLog(/保存先:|保存を許可|エラー/, sel === "MANUAL" ? 90000 : 15000);
       check(await st() === "recording", `round ${r}: 録画中 (state=${await st()})`);
+      // 🤖 AI: 2026-12-18 開始に 5 秒以上かかるとクリックの効力 (transient activation) が切れ、保存フォルダの選択・許可を出せずに
+      // 「📁 保存を許可」待ち (メモリ録画) になる (PC の負荷が高いとき・画面が静止していて最初のフレームが遅いとき)。その場合は ⏺ を 1 回押して許可してから進む
+      if (await p.evaluate(() => !!sess?.pending)) { console.log(`  round ${r}: 保存の許可待ちになったため ⏺ (保存を許可) を押す`); await p.click("#start"); await waitLog(/保存先:/, 15000); }
       if (r > 1) check(picks === before, `round ${r}: フォルダ選択なし (記憶したフォルダを使用)`);
       await p.waitForTimeout(4000);
       await p.click("#start"); // 分割
