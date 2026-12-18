@@ -35,7 +35,6 @@ description = "ClaudeCodeTools を ~/.claude/usage へ配置し、~/.claude/sett
 dir = "AgUtils"
 run = "node usage-install.mjs claude"
 
-# 🤖 2026-12-15: enable-hook と AgUtils/mise.toml の on-hooks を on-hooks に統一
 ["on-hooks"]
 description = "Antigravity (T3 Code & CLI) および Claude Code の Usage 採取フックを一括登録 (agy-hook + claude-hook + t3code-hook。再実行しても重複しない)"
 depends = ["agy-hook", "claude-hook", "t3code-hook"]
