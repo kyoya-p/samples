@@ -2,7 +2,7 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram / PlantUML シーケンス図の単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-12-17
+update: 2026-12-19 # 🤖 2026-12-19 Specification.md・Mermaid 公式との照合を追記 (前回 2026-12-17)
 ---
 
 <!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-16 更新（seqedit.html・launch-app.mjs 実コードおよび Chrome 実機確認に基づく） -->
@@ -365,3 +365,12 @@ update: 2026-12-17
   - 保存は 300ms 遅延。localStorage を書き換えてから再読込する検査は 500ms 以上待ってから行う
   - c は `#pumlPop` 要素を使い回す。検査側で要素を `remove()` すると以後 c はダイアログを出せない (キャンセルボタンで閉じる)
   - 図の上下端ちょうど (例: 項目上端 y=496) や移動量ちょうど 5px (ドラッグ開始閾値) の点は、ページ配置の差による浮動小数誤差 (495.99999999999994 等) で結果が分かれる。比較対象から外すか点をずらす
+
+## Specification.md・Mermaid 公式との照合 (2026-12-19 code ck) <!-- 🤖 AI 追記: ユーザー選択「seqedit 本体と仕様書を照合」。seqedit/seqedit.html と seqedit/Specification.md (AI 生成) を読み比べ、https://mermaid.js.org/syntax/sequenceDiagram.html を取得して照合 -->
+
+- 🤖 一致: Mermaid パーサの中核 (`parse`)、矢印 16 種、相互変換表
+- 🤖 仕様と異なる実装 (seqedit.html): PlantUML 複数行 Note の end note 不足をエラーにし相対字下げを残す (仕様はエラーなし・各行 trim。719-724・811)、`NOTE` 正規表現はコロン省略可 (854)、Note の横ドラッグはスロットに吸着し pos も変える (1497-1516)、右クリックメニューの編集項目はメニュー内の入力欄で即時反映 (3250 ほか)、色見本 24 種 (仕様 16)、画面構成 (図が左・ソースが右 36%。仕様はソース左 38%)、PlantUML 出力の `pumlId` による引用符 (1467・1481)、SAMPLE に付録 A に無い Note
+- 🤖 仕様に無い実装: 図中テキストの簡易 Markdown (865-867)、ドラッグの Esc 取消・端 40px の自動スクロール、メニューのドラッグ移動・ピン留め、分割バー (localStorage `seqedit.h` / `w0` / `h0` は仕様の永続化表に無し)、hashchange で再読込、ステータスバー、toMermaid の destroy の並べ替え
+- 🤖 仕様書の不整合: 対象 `seqedit_c.html` が存在せず行番号の参照も合わない、PlantUML の改行変換が B.1 (`\n` のみ) と §8.1 (`<br>` と `\n`) で矛盾、`NOTE` 定数 (コロン必須) と PlantUML パーサ規則 (コロン無しの複数行 Note 可) の関係が未記載
+- 🤖 Mermaid 公式との矛盾: 公式の矢印表に無い逆向き 6 種 (`<-` `<--` `<<-` `<<--` `(-` `(--`) を解析・メニュー・変換で出力 (505-510・3315・4184)。未対応: 半矢印、`()` の central connection (ID の一部として誤解析)、`participant X@{...}`、`;` 区切りと entity code、`autonumber <start> <increment>` の引数 (無視)、`link` / `links` (解析エラー)。色なし box を塗る (公式は transparent。1165)。rect に rgb()/rgba() 以外 (transparent・hsla・色名) を書く
+- 🤖 一致を確認: `+` / `-` の活性化 (公式例どおり。仕様 B.14 の「確認不可」は解消)、hex 色の box を色として扱わない (587)

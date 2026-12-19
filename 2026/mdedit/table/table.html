@@ -249,7 +249,7 @@ body.view-only #stage{padding:24px 28px}
  * =================================================================== */
 const $=s=>document.querySelector(s);
 const ta=$('#src'),view=$('#view'),stage=$('#stage'),st=$('#st'),menu=$('#menu');
-const QS=new URLSearchParams(window.MDEDIT_QS||location.search);   // 🤖 MDEDIT_QS / MDEDIT_HASH: mdedit_b が srcdoc で開く時にクエリ・ハッシュの代わりに渡す (2026-12-17)
+const QS=new URLSearchParams(location.search);   // 🤖 2026-12-19 code ck d: 案 b (mdedit_b が srcdoc で開く時) 用の window.MDEDIT_QS を削除 (mdedit_b は 2026-12-18 削除済み)
 const VIEW_MODE=!QS.has('e');   // 🤖 2026-12-17: location.search → QS
 const IN_MDEDIT=(()=>{try{return window.parent!==window&&QS.has('mdedit');}catch(e){return false;}})();   // 🤖 mdedit.html からブロック編集用に iframe で開かれた時
 const LH=20,PAD=8;
@@ -1537,7 +1537,7 @@ function persist(){
   const w=+localStorage.getItem('mdtable.w');if(w) $('.src').style.width=w+'px';
   $('#cFmt').checked=fmt;
   if(document.fonts&&!VIEW_MODE) try{await Promise.race([document.fonts.load(`13px ${getComputedStyle(ta).fontFamily}`,'あ漢Aa|-'),new Promise(r=>setTimeout(r,800))]);}catch(e){}   // 整形の実測前にソース欄フォントを読込
-  let src=null;const h=window.MDEDIT_HASH||location.hash;   // 🤖 2026-12-17: MDEDIT_HASH (mdedit_b の srcdoc 用) を優先
+  let src=null;const h=location.hash;   // 🤖 2026-12-19 code ck d: 案 b 用の window.MDEDIT_HASH を削除
   try{ if(h.startsWith('#z=')) src=await unpack(h.slice(3)); else if(h.startsWith('#src=')) src=decodeURIComponent(h.slice(5)); }catch(e){}
   let ls=null,meta=null;
   if(!IN_MDEDIT) try{ls=localStorage.getItem('mdtable.src');meta=JSON.parse(localStorage.getItem('mdtable.doc')||'null');}catch(e){}
@@ -1580,7 +1580,10 @@ if(IN_MDEDIT){
       flush();setTimeout(()=>mdPost({type:'commit',src:ta.value}),0);
     }
   },true);
-  for(const t of ['dragover','drop'])window.addEventListener(t,e=>{e.preventDefault();e.stopImmediatePropagation();},true);
+  for(const t of ['dragenter','dragover','drop'])window.addEventListener(t,e=>{
+    e.preventDefault();e.stopImmediatePropagation();
+    if(t!=='drop'&&e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files'))mdPost({type:'fileDrag'});
+  },true);   // 🤖 2026-12-19: iframe 上への直接ファイルドラッグ進入時に親へ通知し pointer-events:none で親へ通す
   if(QS.has('inline')) mdInline();   // 🤖 2026-12-17: mdedit_a / mdedit_b のインライン埋め込み
   mdPost({type:'ready'});
 }

@@ -2,7 +2,7 @@
 name: mdedit
 description: Markdown エディタ mdedit.html (seqedit (シーケンス図)・table (表) をプレビュー内に組み込んだ再構成案 a。2026-12-18 にユーザーが mdedit_a.html から改名、改名前の mdedit.html は mdedit.261218.html。案 b/c は同日削除) の構成・連携プロトコル・検証手順のリファレンス。mdedit の改修時に参照。 # 🤖 2026-12-18 更新
 generated: AI
-update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html、上書き保存、状態遷移図 statediagram の組み込み) # 🤖 2026-12-18
+update: 2026-12-19 (案 b/c 削除、mdedit_a の左右入れ替え・ソース欄の開閉・セパレータのつまみ、ユーザーによる改名 mdedit_a.html → mdedit.html、上書き保存、状態遷移図 statediagram の組み込み、code ck の照合結果、2026-12-19: code ck 指摘の対応 (初期本文・案 b 残骸・DOCTYPE・チェックボックス・Memo.md)、mdedit.md 作成・Memo.md 削除・URL パラメータを ?e + #z= 圧縮のみへ変更、drop 直後/表示モード drop の Ctrl+S 上書き保存対応、保存処理を seqedit 準拠化・全画面 Ctrl+S capture フック、Ctrl+S 拡張子一致フォーマット保存・.html/.htm オープン対応) # 🤖 2026-12-18、2026-12-19
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。mdedit.html / mdedit_a.html / mdedit_c.html / build-b.mjs の実装と Playwright + Chrome の操作結果に基づく -->
@@ -14,7 +14,7 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 - `mdedit.html`: 現行版 = 下記「案 a」の実装 (2026-12-18 にユーザーが `mdedit_a.html` から改名) <!-- 🤖 2026-12-18 更新 -->
 - `mdedit.261218.html`: 改名前の mdedit.html。2026-12-18 にユーザーが改名、内容は改名前のコミット済み mdedit.html と同一 (git hash-object で確認)。表・シーケンス図はモーダル内 iframe で `table/table.html` / `seqedit/seqedit.html` を開く (2026-12-15)。DOCTYPE も charset meta も無い (quirks モード)。改行 CRLF <!-- 🤖 2026-12-18 更新 (元は mdedit.html の項) -->
 - 読み替え: 以下の 2026-12-17 以前の記述では「mdedit.html」= 現 `mdedit.261218.html`、「mdedit_a.html」「案 a」= 現 `mdedit.html` <!-- 🤖 2026-12-18 追記 -->
-- `Memo.md`: ユーザーの使い方メモ (操作仕様の出典)。指示なしに書き換えない
+- `mdedit.md`: 構成ファイル配置・編集対象ファイルの入出力/保存仕様・URL パラメータ・基本操作・表の操作リファレンス <!-- 🤖 2026-12-19: ユーザー指示で作成し、旧 `Memo.md` のツール機能説明を転記して `Memo.md` を削除 -->
 - 2026-12-17 ユーザー指示「mdedit を再構成せよ。seqedit と table を組み込むように」→ 方式の選択肢 a/b/c に「a,b,c すべて試せ」。3 案を別ファイルで作成 (mdedit.html は変更なし)
   - `mdedit_a.html` 案 a「インライン埋め込み」 — 🤖 2026-12-18 ユーザーが mdedit.html に改名
   - `mdedit_b.html` 案 b「1 ファイル統合」(生成物。`node build-b.mjs` で mdedit_a + 両エディタから作る。直接編集しない) — 🤖 2026-12-18 ユーザー指示「mdedit_a を残し他を削除」で build-b.mjs とともに削除 (git 管理下)
@@ -27,7 +27,7 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 - **差分描画 `renderPreview`**: 最上位要素ごとの `_key` (埋め込み = `emb:種別:本文`、他 = outerHTML) で先頭・末尾の一致分を残し、中間の埋め込みは同種別を順に対応付けて使い回す (本文の変更は `set` で送る)。要素は動かさない (DOM 移動で iframe が再読込されるため)。直接編集で DOM が変わった後 (`domDirty`) は埋め込み以外の `_key` を無効にして作り直す
 - **表示/編集**: 直接編集 ON = 全埋め込みが編集状態 (`?e`)、OFF = 表示状態。OFF 時はホバーの「✎ … を編集」/ 表示中のダブルクリック (`wantEdit`) で個別に編集状態 (`_emb.force`)。切替は iframe 再読込
 - **書き戻し**: 子の `src` → `embFromChild` がその埋め込みの行範囲 (`mdToHtml` の map の ed 付き k 番目、本文一致を確認、ずれていれば本文検索) を `setRangeText` で置換 → `schedule()`。ソース欄の Undo には載らない (子の Undo を使う)。HTML→Markdown (`blockNode`) は埋め込みを `_emb.src` のまま返す
-- 子の Ctrl+S (`commit`) は親の保存 (`download()`)。配色ボタンは全埋め込みへ `theme`
+- 子の Ctrl+S (`commit`) は親の保存 (`save()`。開いたファイルが無ければ `download()`。下記「上書き保存」)。配色ボタンは全埋め込みへ `theme` <!-- 🤖 2026-12-18 code ck: download() → save() に訂正 (mdedit.html:1777-1779) -->
 - ツールバー: 「図」= カーソルのブロックの後に Mermaid ブロックを挿入して編集状態・フォーカス、「GUI編集」= カーソル位置の埋め込みを編集状態・フォーカス (ソースのみ表示中は分割表示へ)、「表」= ソースはカーソル位置に Markdown の表 (既存動作)、直接編集中はカーソルのブロックの後に挿入して編集状態
 - 撤去: モーダル、mdedit 独自の表編集 (行列メニュー・行/列/セル選択・ドラッグ移動・表の右への Tab/→/Enter 処理、約 870 行)。`.tmenu` の CSS は表示形式メニューが使うので残す (2026-12-17 一度消して表示メニューが崩れた)
 - `schedule` の rAF コールバックで `raf = 0` に戻す (描画待ちの判定に使用)
@@ -45,23 +45,43 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 ## 上書き保存 (2026-12-18、mdedit.html) <!-- 🤖 AI 追記: ユーザー指示「Ctrl-S で開いたファイルに上書き保存する」の実装と Playwright (channel: 'chrome') の操作結果 -->
 
 - 🤖 「開く」は `showOpenFilePicker` (無いブラウザは従来の file input)。ドロップは `DataTransferItem.getAsFileSystemHandle()` を drop の処理中に同期で呼ぶ (await の後では取れない。2026-12-18 ユーザー指示「Dropしたファイルも上書き保存したい」)。得たハンドルが上書き保存の対象 (`file` = {h, bom, crlf, mtime, size})。ハンドルが取れないドロップ・file input で開いた時は対象から外す (前に開いたファイルへ別の本文を書かないため)
-- 🤖 `save()` を呼ぶのはソース欄とプレビュー直接編集の Ctrl+S、埋め込みエディタの `commit` (子の Ctrl+S。2026-12-18 ユーザー選択「埋め込みの表・図エディタ内での Ctrl+S も上書き保存にする」)。保存ボタンと、その他にフォーカスがある時の Ctrl+S は従来どおり (2026-12-18 に一度広げたが依頼外として Stop hook で NG となり戻した)。対象が無ければ `download()`
+- 🤖 `save()` を呼ぶのは `window` capture フェーズの `Ctrl+S`（全画面・全モード・IME ON `code === "KeyS"` 含む。`embedded` / `asking > 0` は抑止のみ、`VIEW_MODE` は抑止して通知）、`保存` ボタン（`#btn-dl`）、および埋め込みエディタの `commit` (子の Ctrl+S。`VIEW_MODE` は抑止して通知)。`save()` は `seqedit.html` 方式（2026-12-19 統一）: ハンドル無し時は `showSaveFilePicker`（`pickFile`、`startIn` 付き）で初回保存してハンドルを保持し 2 回目以降は上書き（非対応ブラウザのみ `download()`）。上書き失敗時は `download()` へ落とさず `保存失敗: …` を通知。ヘッダー `#filestate` に `[上書き]` / `[要許可]`（クリックで `requestPermission`）を表示
+- 🤖 drop 改善 (2026-12-19、ユーザー指示「dropして開いたファイルはそのままCtrlSで保存したい」): `body.file-drag .emb iframe{pointer-events:none}` でファイルドラッグ中に埋め込み iframe 上のドロップを親へ透過し、子 3 ファイル（`table` / `seqedit` / `statediagram`）の `dragenter`/`dragover` から `{type:'fileDrag'}` を親へ通知して直接 iframe 上への進入時も透過。`dragend` で解除、`e.dataTransfer.items` から `kind === "file"` の項目を同期検索して `getAsFileSystemHandle()`、`openText()` で `LS.draft` を即時保存、`init()` で `await fileLoad()`。表示モード (`?e` 無し) でのドロップは `enterEditMode()` で再読込なしに `?e` 編集モードへ移行しハンドルを保持
+- 🤖 拡張子一致フォーマット保存 (2026-12-19、ユーザー指示「Ctrl-Sで保存する場合、Openしたファイルの拡張子と同じフォーマットで保存する。デフォルトは.mdフォーマット」): `saveFile()` が `fileExt((doc.handle && doc.handle.name) || doc.name) || 'md'` でフォーマットを決定。`.html`/`.htm` は `buildStandaloneHtml(h.name)` でスタンドアロン HTML 保存（読込・外部再読込時も `extractEmbeddedHtml` で `#embedded-data` の `src` を抽出し、埋め込み `name` と直接起動時の `location.pathname` で拡張子を維持）。その他拡張子は `saveTypesForExt(ext)` でピッカー先頭形式を合わせテキスト保存。`#bOpen` / `#file` に `.html`/`.htm` を追加。メニュー「HTML形式 *.html」は未オープン時のみハンドルを紐付け（`.md` ハンドルを奪わない）
 - 🤖 `save()` の手順: 直接編集の書き戻し待ち (`pRaf`) を反映 → `requestPermission({mode:"readwrite"})` → `getFile()` の lastModified / size が読込・前回保存時と違えば confirm → `createWritable()` で書く。BOM と CRLF は開いた時の形式に戻して書く。書けない時は `download()` で残す
 - 🤖 対象は IndexedDB (DB `mdedit` / store `kv` / key `file`) に保存。起動時、本文 (URL または下書き) が前回の下書きと同じなら復元し、違えば消す。hashchange で別の本文 (`p.text !== src.value`) に替わったら外す
 - 🤖 file:// (2026-12-18、ヘッドレス Chrome 159): `isSecureContext` = true、`showOpenFilePicker` あり、IndexedDB 可、OPFS (`navigator.storage.getDirectory()`) は SecurityError。テストは 127.0.0.1 の一時サーバーで開き、OPFS のファイルハンドルを `showOpenFilePicker` の代わりに渡す (12 項目 OK)。file:// は偽ハンドルで書き込み内容 (BOM・CRLF) を確認
 - 🤖 子の Ctrl+S で届く `commit` の処理中も、親の `navigator.userActivation.isActive` は true (2026-12-18 確認)。そのため親で `requestPermission` を呼べる
 - 🤖 実ファイル (2026-12-18、file://): CDP `Input.dispatchDragEvent` の `data.files` に実パスを渡してドロップするとハンドルが取れる (read = granted、readwrite = prompt)。ヘッドレスでは書き込み許可を出せず、`requestPermission` が granted にならないため `download()` に落ちる。実ファイルへの書き込みは自動テストでは確かめられない
 - 🤖 ファイルの絶対パスは取得できない: `FileSystemHandle` のプロパティは kind と name だけ (MDN https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle)。`--app` のウィンドウでは `(display-mode: standalone)` が真、通常のタブでは偽 (2026-12-18、`--headless=new` の Chrome 159 で確認)
-- 🤖 既存の動作 (変更前の版でも同じ、2026-12-18 確認): `syncUrl` の `location.replace("#md=…")` が hashchange を起こし、ハンドラが本文の 3 行以上続く改行を 2 行に詰めて「URL から読み込みました」と通知する。読み込みの約 1.5 秒後に本文が変わり、その内容が上書き保存される (未修正)
+- 🤖 既存の動作 (変更前の版でも同じ、2026-12-18 確認): `syncUrl` の `location.replace("#md=…")` が hashchange を起こし、ハンドラが本文の 3 行以上続く改行を 2 行に詰めて「URL から読み込みました」と通知する。読み込みの約 1.5 秒後に本文が変わり、その内容が上書き保存される → 2026-12-19 解消: `#z=` 化と同時に `history.replaceState(null, "", h)` + `lastSelfHash` 判定へ変更し、自身の URL 反映で `hashchange` 通知・書き換えが起きないようにした (検証 2c で確認)
 
 ## 状態遷移図の組み込み (2026-12-18、mdedit.html) <!-- 🤖 AI 追記: ユーザー指示「statediagram.html を mdedit.html から呼び出せるようにして」の実装とヘッドレス Chrome の操作結果 -->
 
 - 🤖 検出: `blocks()` のフェンス処理で `lang === "mermaid"` かつ `isStateDiagram(buf)` (空行・フロントマター・`%%` を飛ばした最初の行が `stateDiagram` / `stateDiagram-v2`。statediagram.html の `findBlocks` と同じ判定) → `ed = "state"`。閉じフェンスの条件 (開きと同じ字下げ・記号列) は seq と共通。state を先に判定し、seq は `!state` の時だけ
-- 🤖 `EDITORS.state = { url: "statediagram/statediagram.html", tpl: "ed-state", name: "状態遷移図" }`。埋め込み・書き戻し・配色・Ctrl+S・`measure` は既存の共通処理のまま (種別ごとの分岐は追加なし)
+- 🤖 `EDITORS.state = { url: "statediagram/statediagram.html", name: "状態遷移図" }`。埋め込み・書き戻し・配色・Ctrl+S・`measure` は既存の共通処理のまま (種別ごとの分岐は追加なし) (2026-12-19: 案 b 用の `tpl` を削除)
 - 🤖 ツールバー「状態図」(`data-act="state"`) = `insertEdBlock(STATE_NEW, "state")`。カーソルのブロックの後に `stateDiagram-v2` / `[*] --> State1` / `State1 --> [*]` のブロックを挿入して編集状態。「GUI編集」の title と該当なしの通知文に状態遷移図を追加
 - 🤖 子 (statediagram.html) 側の修正 2 件 (ブロック選択欄、メニューが resize で閉じる) は mermaid-statediagram スキル参照
 - 🤖 検証 (2026-12-18、この PC に Playwright が見当たらず、node 26.15.0 の WebSocket で Chrome 159.0.8154.59 の CDP (`--remote-debugging-port`) を直接操作、`--headless=new`、file://、1400×1000): 20 項目 PASS・JS エラーなし。検出 (state / seq / table、flowchart はコードのまま)、表示状態 (操作バーなし・高さ一致)、ホバーボタン / ダブルクリック / 「GUI編集」/ 直接編集 ON で編集状態、子のダブルクリック編集 → ソース反映、子の Ctrl+Z → ソースが戻る、ソース編集 → 図に反映、表示に戻す、配色、子の Ctrl+S → `save()`、「状態図」挿入、右クリックメニューが開いたまま収まる
 - 🤖 未確認: 印刷、狭い画面 (820px 以下) での図の操作、mdedit.261218.html (モーダル版) からの呼び出し (未組み込み)
+
+## URL パラメータ (?e / #z= 圧縮のみ、2026-12-19、mdedit.html) <!-- 🤖 AI 追記: ユーザー指示「urlパラメタはseqeditのものを参照。データはz（圧縮）のみに」の実装とヘッドレス Chrome 検証結果 -->
+
+- 🤖 `?e` クエリ: 無し = 表示モード (`VIEW_MODE = !QS.has("e")`、`body.view-only`、編集 UI / `.emb-btn` 非表示、`src.readOnly = true`、`previewEdit = false`、`LS.pedit`・`localStorage`・`IndexedDB`・URL ハッシュ未書換、チェックボックス・埋め込み `wantEdit` 無効、右上 60px 以内ホバーで `#viewbar` / `#btn-editmode` 表示。ファイルドロップ時は `enterEditMode()` で編集モードへ移行しハンドルを保持)。有り = 編集モード（上部 `#btn-viewmode` で `?e` 無し + `#z=` へ遷移）
+- 🤖 データハッシュは `#z=`（`deflate-raw` 圧縮 + Base64URL、`seqedit.html` と同一の `pack`/`unpack`）のみ対応。`#md=` / `#t=` / `#src=` は非対応、非圧縮フォールバックなし。`MAX_URL = 60000` 超で停止、`CompressionStream` 非対応時はステータスバーに「非対応」表示
+- 🤖 編集モードで入力停止 0.3 秒後に `history.replaceState(null, "", h)` で `#z=` 反映（`lastSelfHash` で自己 `hashchange` 無視）。`#btn-url` は `?e` 無しの閲覧用 URL（`...#z=...`）をコピー
+- 🤖 起動処理は非同期 `async function init()` へ統合し、`hashchange` は `hashSeq` で展開レースを防止
+- 🤖 検証 (2026-12-19、ヘッドレス Chrome CDP、`file://`): 26/26 PASS・JS エラー 0 件（表示モード UI/永続化保護・右上ホバー・編集モード初期 `#z=` 反映・圧縮往復・旧形式 `#md=`/`#t=`/`#src=` 拒否・モード遷移ボタン・`#btn-url` コピー・`hashchange`・狭幅 700×900）
+
+## コード確認 (2026-12-18 code ck、mdedit.html) <!-- 🤖 AI 追記: ユーザー指示「code ck」でコードを読み、Memo.md・HTML 標準と照合した結果 -->
+
+- 🤖 DOCTYPE 無し: 先頭は AI コメントと `<meta charset="utf-8">` のみ。`document.compatMode` = `BackCompat` (quirks モード。HTML 標準の initial 挿入モードの規定どおり。2026-12-18 ヘッドレス Chrome 159 の --dump-dom で確認) → 2026-12-19 対応: 2 行目に `<!DOCTYPE html>` を追加 (CSS1Compat)。標準モードで変わった 2 点は CSS で戻した: コードブロックが 1 行で +8px (pre 自身の字形・行高が行の高さに効く) → `.md pre.code code{display:block}`、リスト・引用内の表の行が高くなる (32.5→39.5px。quirks では表内が line-height:normal 相当) → `.md table{line-height:normal}`。検証 (ヘッドレス Chrome 159、1400×1000・700×1400、初期本文と見出し〜表〜コードを含む文書): 141 要素の位置・寸法を元の quirks 版と比べ、差は引用内の表のインラインコード 0.5px のみ
+- 🤖 初期本文 SAMPLE (mdedit.html:618-675) が現行と不一致: 「1 ファイル完結」(621。現行は table / seqedit / statediagram の 3 ファイルを iframe で開く)、「右ペインで直接編集」「左のソースへ即反映」(633・636。現行は左 = プレビュー、右 = ソース)、表セルの Enter / Shift+Enter の説明 (637。最上位の表は table.html の埋め込みで、Enter = 確定して下へ、Shift/Alt+Enter = セル内改行、表の下への段落作成なし) → 2026-12-19 621・633・636・637 を現行に合わせて書換え、657 に状態遷移図を追記、さらに `?e` / `#z=` 仕様へ更新
+- 🤖 Memo.md との差 (Memo.md はユーザー文書のため変更しない): 左右配置 (Memo: 左 = ソース)、「1ファイル完結」、狭い画面の閾値 (Memo: 820px 未満 / CSS・matchMedia: `max-width:820px` = 820px 以下)。「表の操作」節は、最上位の表では table.html の操作 (差は md-table スキル)。リスト・引用内の表 (埋め込みにしない) は mdedit 側の Enter = `<br>` のみで、Tab のセル移動・右クリックメニュー・選択は無い → 2026-12-19 Memo.md を現行動作に更新後、ユーザー指示で `mdedit.md` へ転記・統合し `Memo.md` は削除
+- 🤖 案 b の残骸 (動作上は無害): `edDoc` / `EDITORS.*.tpl` / srcdoc 経路 (mdedit.html:1670-1677・1707-1711)、子 3 ファイルの `window.MDEDIT_QS` / `MDEDIT_HASH`。`<script type="text/html" id="ed-…">` が無いので常に URL で開く → 2026-12-19 mdedit.html 側 (`edCache` / `edDoc` / `tpl` / srcdoc 分岐) を削除。子 3 ファイルの `MDEDIT_QS` / `MDEDIT_HASH` は残置
+- 🤖 既存不具合 (未修正。mdedit.261218.html も同じコード): 直接編集 OFF のチェックボックス切替 (mdedit.html:1462-1473) は、プレビューの n 番目のチェックボックスをソースの正規表現の n 番目の一致へ対応付ける。正規表現はフェンス内の `- [ ]` と本文なしの `- [x]` を数え、引用内の `> - [ ]` を数えない (プレビューは逆) ため、別の行が切り替わる。node で `mdToHtml` を実行して数の不一致を確認 (フェンス: プレビュー 2 / 正規表現 3、引用: 2 / 1、本文なし: 1 / 2) → 2026-12-19 修正 (mdedit.html のみ): `toggleTaskInSource(cb)` = 押されたチェックボックスを含む最上位ブロックの行範囲 (map) で `[ ]` `[x]` の候補を 1 つずつ反転して `mdToHtml` で描画し、ブロック内で押された 1 個だけが変わる候補を書き換える。見つからなければチェックを戻して通知。検証 (ヘッドレス Chrome 159): フェンス・引用・本文なし・入れ子・番号付き・項目内フェンス・引用内の入れ子の 7 種 13 個すべて正しい行 (修正前は 7 個が別の行・無反応)
+- 🤖 既存不具合 (2026-12-19 確認、未修正): インラインコード内の `<br>` が改行になる。`inline()` がコードスパンより先に `<br>` を置換するため (mdedit.html の `inline()` 冒頭)。旧 SAMPLE 637 行の「（`<br>`）」の描画で確認
+- 🤖 「保存」ボタン (`#btn-dl`) の title は「Markdown を保存 (Ctrl+S)」だが、ボタンは常に `download()`、Ctrl+S は `save()` (開いたファイルへ上書き) → 2026-12-19 確認: 現行 `mdedit.html:323` で「Markdown をダウンロード (Ctrl+S は開いたファイルへ上書き保存)」に修正済み
 
 ## 案 b: 1 ファイル統合 (`mdedit_b.html`, `build-b.mjs`) — 2026-12-18 削除、経緯として残す <!-- 🤖 2026-12-18 -->
 
@@ -86,7 +106,7 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 
 ## 埋め込みプロトコル (`?mdedit&inline`、両エディタ共通の `mdInline()`)
 
-- 子 → 親: `ready` / `size {h}` (内容の高さ。`#menu` 等のポップアップ表示中はその自然高さ + 余白を含める → 親が iframe を伸ばす) / `src {src}` (変更毎の全文) / `commit {src}` (Ctrl+S) / `wantEdit` (表示状態でのダブルクリック)
+- 子 → 親: `ready` / `size {h}` (内容の高さ。`#menu` 等のポップアップ表示中はその自然高さ + 余白を含める → 親が iframe を伸ばす) / `src {src}` (変更毎の全文) / `commit {src}` (Ctrl+S) / `wantEdit` (表示状態でのダブルクリック) / `fileDrag` (🤖 2026-12-19: iframe 上への直接ファイルドラッグ進入通知 → 親が `body.file-drag` を付与して透過)
 - 親 → 子: `set {src}` (seqedit = `loadText(...,true)`、table = `setSrc(src,'mdedit')`) / `theme {theme}` (seqedit は図の色を描画時に CSS 変数から読むので受信時に `render()`) / `measure` (2026-12-17 追加。親が `#md` の ResizeObserver で本文幅の変化を検知して送り、子は高さを再計測して `size` を返す)
 - 画面外の iframe (2026-12-17 Chrome で確認): file:// の URL で開く案 a の iframe は、画面外にあると `requestAnimationFrame` が 1.5 秒以内に呼ばれず、ResizeObserver も呼ばれない (observe 直後・幅変更後とも 0 回、画面内に入ると 1 回)。`setTimeout` は即時に動く。srcdoc の案 b は画面外でも rAF 0ms・ResizeObserver 呼び出しあり。旧実装 (rAF で通知) では直接編集の切替・スプリッタ操作の後、画面外の表・図の iframe 高さが古いまま (表 312px に対し内容 944px 等) で、スクロールして画面内に入った時に変わっていた。子の通知を `setTimeout` に変え、幅の変化は親から `measure` で知らせる
 - 子の画面: レール・ソース欄・分割バー・表名/キャプション非表示、背景透過。編集状態のみ文書バー (seqedit = 記法、table = 元に戻す/やり直し/整形) とドック (seqedit) をホバー時に内容の下へ浮かせる (そのため下に余白)。通知 (`#st`) は上中央に浮かせる
@@ -102,3 +122,12 @@ update: 2026-12-18 (案 b/c 削除、mdedit_a の左右入れ替え・ソース�
 - 画面外 iframe の高さ (修正後): a・b とも、直接編集 OFF 後・スプリッタで縮小後の画面外の表・図の iframe 高さが内容と一致 (修正前の a は不一致)
 - 全幅化・高さ通知修正後の回帰 (2026-12-17): a・b 25 項目、c 10 項目、回帰 12 項目すべて PASS。ただし a の 25 項目テストの 1 回目はステップ 2 で図の iframe が見つからず停止 (`page.$` が null)。再実行 4 回はすべて 25/25 PASS で再発なし、原因は未特定
 - 未確認: 印刷、大量の図・表を含む文書の性能、IME 入力 (狭幅 820px 以下は 2026-12-18 に mdedit_a で確認) <!-- 🤖 2026-12-18 更新 -->
+
+## seqedit.html ベース再構築 (2026-12-19) <!-- 🤖 AI 追記 -->
+
+- 発端: ユーザー指示「seqedit.htmlをベースにmdedit.htmlを作成しなおせ」。旧版は `mdedit.161219.html` のまま残し、新規 `mdedit.html` を作成 (子 3 エディタは無変更)。
+- 画面構成 (`seqedit/seqedit.html` 準拠): 左 `.rail` (62px: 開く / 再読込 / 保存 / Demo / 配色 / 表示)、上 `div.bar` (`#fn` + Markdown 書式ツールバー + `#bPedit` / `#bSrc` / 表示モード時 `#bEdit`)、中央 `main` (`#stage > #md` 左 + `#split` + `.src` 右 `wrap="off"` / `#ln` / `#hl`)、下 `footer` (`#st` ピル通知 + `#hInfo` + `.hint` + `#hPos`)。Google Fonts CDN 撤去、システムフォント・白地 + ティール (`#0f766e` / ダーク `#2dd4bf`)。狭幅 `<=820px` は横レール + プレビュー上 / ソース下。
+- 引き継ぎ機能 (`mdedit.161219.html`): `<!doctype html>` 標準モード、`.md pre.code code{display:block}`、`.md table{line-height:normal}`、`inline()` のコードスパン内 `<br>` 保護、`toggleTaskInSource(cb)`、直接編集 (`#bPedit`)・paste 正規化、3 種インライン埋め込み (`table` / `seq` / `state`, `?mdedit&inline`, `measure` 再計測, `body.file-drag .emb iframe{pointer-events:none}`)、`#z=` のみ (`deflate-raw` + Base64URL, `MAX_URL=60000`)。
+- `seqedit.html` 由来機能: `#bSave` → `#menu` (上書き保存 / `*.md` / `*.html` / URL コピー / MD コピー / 印刷)、`buildStandaloneHtml` (`<script id="embedded-data">` 埋め込み・`</>` エスケープ)、`openFile` / `reloadFile` / `reloadFromExternal` (キャレット・スクロール維持) / `checkFileUpdate` (1.5秒間隔) / `saveFile` (BOM・CRLF 維持・失敗時ダウンロード非フォールバック)、IndexedDB (`mdedit` / `kv` / `handle`)、`#fn` の `[自動追従]` / `[要許可:クリック]` / `[追従不可]`、`#split` 60px 折畳み・dblclick・矢印キーと `#bSrc` 同期、全画面 `Ctrl+S` capture (`code==='KeyS'`)、起動優先順 `#z=` > `EMBEDDED_DATA` > `localStorage` (`mdedit:draft`) > `SAMPLE`。
+- 検証 (2026-12-19、ヘッドレス Chrome CDP `test_mdedit.mjs`、`file://`): **10/10 PASS・JS エラー 0** — 編集モード (`CSS1Compat`・レール 62px・左右配置)、3 埋め込み iframe (`table` 164px / `seq` 246px / `state` 448px すべて `ready:true`)、ソース編集→プレビュー・`#ln`・`#z=` 更新、`#bPedit` OFF + `toggleTaskInSource`、`#split` dblclick 折畳み & `#bSrc` 同期、`#bSave` メニュー + `buildStandaloneHtml` (`#embedded-data`)、`#bTheme` 切替、`#z=` 往復復元、表示モード (編集 UI 非表示・右上近接 `#bEdit`・`localStorage` 非変更)、狭幅 `700×900` (横レール・プレビュー上 / ソース下)。
+

@@ -1,0 +1,2107 @@
+<!-- 🤖 AI 生成 (2026-12-17): mdedit.html を再構成した案 a「インライン埋め込み」。表・シーケンス図をプレビュー内で table/table.html・seqedit/seqedit.html の iframe としてその場で表示・編集する。モーダル呼び出しと mdedit 独自の表編集 (行列メニュー・選択・ドラッグ) は撤去 -->
+<!DOCTYPE html><!-- 🤖 2026-12-19 code ck b: 標準モード化 (DOCTYPE が無いと quirks モード。Chrome で compatMode = CSS1Compat を確認) -->
+<meta charset="utf-8">
+<title>クエリ Markdown エディタ</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#e9ebef; --panel:#ffffff; --panel-2:#f4f5f8; --panel-3:#eceef3;
+  --ink:#14171d; --ink-2:#3c434f; --muted:#5f6875;
+  --line:#d5d9e1; --line-2:#c3c9d4;
+  --accent:#2d5bb9; --accent-ink:#ffffff; --accent-soft:rgba(45,91,185,.10);
+  --ok:#2c7a52; --warn:#a06611; --danger:#a8362e;
+  --ui:"IBM Plex Sans",ui-sans-serif,system-ui,"Yu Gothic UI","Hiragino Sans",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,"Courier New",monospace;
+  --prose:"IBM Plex Sans","Yu Gothic UI","Yu Gothic","Hiragino Kaku Gothic ProN",
+          "Noto Sans JP","Meiryo",sans-serif;
+  --split:50%;
+  --r:6px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#101317; --panel:#181b21; --panel-2:#1e222a; --panel-3:#242932;
+    --ink:#e7eaf0; --ink-2:#c3cad5; --muted:#98a1ae;
+    --line:#2b3039; --line-2:#39404b;
+    --accent:#82a9f0; --accent-ink:#0e1117; --accent-soft:rgba(130,169,240,.14);
+    --ok:#67b98c; --warn:#d6a75a; --danger:#e2867d;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101317; --panel:#181b21; --panel-2:#1e222a; --panel-3:#242932;
+  --ink:#e7eaf0; --ink-2:#c3cad5; --muted:#98a1ae;
+  --line:#2b3039; --line-2:#39404b;
+  --accent:#82a9f0; --accent-ink:#0e1117; --accent-soft:rgba(130,169,240,.14);
+  --ok:#67b98c; --warn:#d6a75a; --danger:#e2867d;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--ui); font-size:14px; line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:3px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+
+/* ---------- command bar ---------- */
+.bar{
+  display:flex; align-items:center; gap:8px;
+  padding:8px 12px; background:var(--panel);
+  border-bottom:1px solid var(--line); flex:none;
+}
+.brand{display:flex; align-items:baseline; gap:9px; min-width:0}
+.brand b{
+  font-family:var(--mono); font-weight:500; font-size:12px; color:var(--muted);
+  letter-spacing:.06em; white-space:nowrap;
+}
+.brand b::after{content:"/"; margin-left:9px; color:var(--line-2)}
+.docname{
+  font-family:var(--prose); font-size:14px; font-weight:500; color:var(--ink-2);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:28vw;
+}
+.filestate{font-family:var(--mono); font-size:11px; color:var(--muted); background:var(--panel-2); border:1px solid var(--line); border-radius:999px; padding:1px 8px; white-space:nowrap}   /* 🤖 2026-12-19: ハンドル状態表示 (seqedit 準拠) */
+.filestate.need-perm{color:var(--warn); border-color:var(--warn); cursor:pointer}
+.bar .sp{flex:1}
+
+button{
+  font:inherit; font-size:12.5px; color:var(--ink-2);
+  background:var(--panel-2); border:1px solid var(--line);
+  border-radius:var(--r); padding:5px 9px; cursor:pointer;
+  display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+}
+button:hover{background:var(--panel-3); color:var(--ink)}
+button:active{transform:translateY(.5px)}
+button.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:500}
+button.primary:hover{background:var(--accent); color:var(--accent-ink); filter:brightness(1.08)}
+
+#btn-view #view-label{font-weight:500; color:var(--ink)}
+#btn-view .caret{color:var(--muted); font-size:10px}
+#btn-view[aria-expanded="true"]{background:var(--accent-soft); color:var(--accent)}
+
+/* ---------- format strip ---------- */
+.tools{
+  display:flex; align-items:center; gap:2px; flex-wrap:wrap;
+  padding:5px 10px; background:var(--panel-2);
+  border-bottom:1px solid var(--line); flex:none;
+}
+.tools button{
+  background:transparent; border-color:transparent; padding:4px 8px;
+  min-width:30px; justify-content:center; font-family:var(--mono); font-size:12px;
+}
+.tools button:hover{background:var(--panel-3); border-color:var(--line)}
+.tools .div{width:1px; height:18px; background:var(--line-2); margin:0 6px}
+.tools .hint{margin-left:auto; color:var(--muted); font-size:11.5px; font-family:var(--mono); padding-right:4px}
+
+/* ---------- panes ---------- */
+.wrap{
+  flex:1; min-height:0; display:grid;
+  grid-template-columns:1fr 7px var(--split);   /* 🤖 2026-12-18: 左=プレビュー、右=ソース (ユーザー指示)。--split はソース欄の幅のまま */
+  background:var(--bg);
+}
+/* 非表示のペインはグリッドから外れるので、単一ペイン時は 1 カラムにする */
+body[data-view="write"] .wrap{grid-template-columns:1fr}   /* 🤖 2026-12-18: read を分離 (下の行) */
+body[data-view="read"] .wrap{grid-template-columns:1fr 7px}   /* 🤖 2026-12-18: ソース欄を閉じた状態 = 表示「プレビュー」。右端にセパレータを残し、ダブルクリック・ドラッグで開けるようにする */
+body[data-view="write"] .gutter{display:none}   /* 🤖 2026-12-18: read ではセパレータを隠さない */
+body[data-view="write"] .pane--out,body[data-view="read"] .pane--src{display:none}
+
+.pane{min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--panel)}
+.pane--src{border-left:1px solid var(--line)}   /* 🤖 2026-12-18: ソース欄が右側になったので境界線を左へ */
+.pane-head{
+  display:flex; align-items:center; gap:8px; flex:none;
+  padding:5px 12px; border-bottom:1px solid var(--line);
+  background:var(--panel-2);
+  font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted);
+}
+.pane-head .sp{flex:1}
+.pane-head .k{font-family:var(--mono); letter-spacing:0; text-transform:none}
+.pane-head button{padding:1px 8px; font-size:11px; letter-spacing:.04em}
+button[aria-pressed="true"]{background:var(--accent-soft); border-color:var(--accent); color:var(--accent); font-weight:500}
+button[aria-pressed="true"]:hover{background:var(--accent-soft); color:var(--accent)}
+.pane--out.editing .pane-head{
+  color:var(--accent); background:var(--accent-soft); border-bottom-color:var(--accent);
+}
+#md[contenteditable="true"]{outline:none; caret-color:var(--accent); min-height:60vh}
+#md[contenteditable="true"] .anchor{display:none}
+
+#src{
+  flex:1; min-height:0; width:100%; resize:none; border:0; outline:0;
+  padding:16px 18px 40vh; background:var(--panel); color:var(--ink);
+  font-family:var(--mono); font-size:13px; line-height:1.75; tab-size:2;
+  white-space:pre-wrap; overflow-wrap:break-word;
+}
+#src::placeholder{color:var(--muted)}
+
+.gutter{cursor:col-resize; background:var(--line); touch-action:none}
+.gutter:hover,.gutter.on{background:var(--accent)}
+.gutter{position:relative}   /* 🤖 2026-12-18: 中央のつまみの位置の基準 */
+.gutter::after{content:""; position:absolute; left:50%; top:50%; width:3px; height:36px; margin:-18px 0 0 -1.5px; border-radius:2px; background:var(--muted); opacity:.75; pointer-events:none}   /* 🤖 2026-12-18: ユーザー指示「セパレータの中央にハンドラを描画」 */
+.gutter:hover::after,.gutter.on::after{background:var(--accent-ink); opacity:1}   /* 🤖 2026-12-18: ホバー・ドラッグ中 (セパレータが強調色) は反転色 */
+
+/* ---------- preview ---------- */
+.out{flex:1; min-height:0; overflow:auto; padding:18px 24px 45vh}
+.md{
+  color:var(--ink);   /* 🤖 2026-12-17: プレビュー領域の全幅で描画 (旧 max-width:64ch; margin:0 auto を削除) */
+  font-family:var(--prose); font-size:15.5px; line-height:1.85;
+}
+.md>*:first-child{margin-top:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{
+  font-family:var(--ui); line-height:1.3; text-wrap:balance;
+  margin:1.9em 0 .55em; font-weight:600; color:var(--ink);
+}
+.md h1{font-size:1.7em; font-weight:700; margin-top:.2em; letter-spacing:-.01em}
+.md h2{font-size:1.32em; font-weight:700; padding-bottom:.28em; border-bottom:1px solid var(--line)}
+.md h3{font-size:1.12em}
+.md h4{font-size:1em}
+.md h5,.md h6{font-size:.9em; color:var(--ink-2); letter-spacing:.04em}
+.md p{margin:0 0 1.05em}
+.md a{color:var(--accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}
+.md strong{font-weight:600}
+.md del{color:var(--muted)}
+.md ul,.md ol{margin:0 0 1.05em; padding-left:1.5em}
+.md li{margin:.28em 0}
+.md li>ul,.md li>ol{margin:.28em 0}
+.md li.task{list-style:none; margin-left:-1.35em; padding-left:1.35em; position:relative}
+.md li.task input{position:absolute; left:0; top:.42em; margin:0; accent-color:var(--accent)}
+.md blockquote{
+  margin:0 0 1.05em; padding:.1em 0 .1em 1.1em;
+  border-left:3px solid var(--accent); color:var(--ink-2);
+}
+.md blockquote>*:last-child{margin-bottom:0}
+.md hr{border:0; border-top:1px solid var(--line-2); margin:2em 0}
+.md code{
+  font-family:var(--mono); font-size:.86em; background:var(--panel-3);
+  padding:.12em .38em; border-radius:4px; border:1px solid var(--line);
+}
+.md pre.code{
+  margin:0 0 1.2em; padding:13px 15px; overflow-x:auto; position:relative;
+  background:var(--panel-2); border:1px solid var(--line); border-radius:var(--r);
+}
+.md pre.code code{background:none; border:0; padding:0; font-size:12.5px; line-height:1.65; display:block}   /* 🤖 2026-12-19 code ck b: display:block を追加。標準モードでは pre 自身の字形・行高が行の高さに効き 1 行で +8px 高くなったため、行を code の字形だけで組む */
+.md pre.code[data-lang]::before{
+  content:attr(data-lang); position:absolute; top:0; right:0;
+  font-family:var(--mono); font-size:10px; letter-spacing:.06em; text-transform:uppercase;
+  color:var(--muted); background:var(--panel-3);
+  padding:2px 7px; border-left:1px solid var(--line); border-bottom:1px solid var(--line);
+  border-radius:0 var(--r) 0 var(--r);
+}
+.md .tablewrap{overflow-x:auto; margin:0 0 1.2em; border:1px solid var(--line); border-radius:var(--r)}
+.md table{border-collapse:collapse; width:100%; font-family:var(--ui); font-size:13.5px; font-variant-numeric:tabular-nums; line-height:normal}   /* 🤖 2026-12-19 code ck b: line-height:normal を追加。quirks モードでは表へ line-height が継承されず normal だった (リスト・引用の中の表の行高を標準モードでも同じにする) */
+.md th,.md td{padding:7px 12px; border-bottom:1px solid var(--line); text-align:left}
+.md th{background:var(--panel-2); font-weight:600; white-space:nowrap}
+.md tr:last-child td{border-bottom:0}
+.md img{max-width:100%; height:auto; border-radius:var(--r); display:block; margin:0 0 1.05em}
+.md .anchor{
+  float:left; margin-left:-.85em; width:.85em; color:var(--line-2);
+  text-decoration:none; opacity:0; font-family:var(--mono); font-weight:400;
+}
+.md h1:hover .anchor,.md h2:hover .anchor,.md h3:hover .anchor,
+.md h4:hover .anchor,.md h5:hover .anchor,.md h6:hover .anchor,
+.md .anchor:focus-visible{opacity:1}
+
+/* ---------- status rail ---------- */
+.status{
+  flex:none; display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+  padding:5px 12px; background:var(--panel-2); border-top:1px solid var(--line);
+  font-family:var(--mono); font-size:11.5px; color:var(--muted);
+}
+.status .sp{flex:1}
+.status b{font-weight:500; color:var(--ink-2); font-variant-numeric:tabular-nums}
+.dot{display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--ok); margin-right:5px; vertical-align:1px}
+.dot.dirty{background:var(--warn)}
+#urllen.long b{color:var(--warn)}
+#urllen.toolong b{color:var(--danger)}
+
+.toast{
+  position:fixed; left:50%; bottom:44px; transform:translate(-50%,8px);
+  background:var(--ink); color:var(--panel); font-size:12.5px;
+  padding:7px 14px; border-radius:999px; opacity:0; pointer-events:none;
+  transition:opacity .16s ease, transform .16s ease; z-index:9;
+}
+.toast.on{opacity:1; transform:translate(-50%,0)}
+
+/* ---------- ポップアップメニュー（表示形式メニュー） ---------- */
+.tmenu{
+  position:fixed; z-index:20; min-width:168px;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:0 6px 20px rgba(0,0,0,.2); padding:4px; font-size:12.5px;
+}
+.tmenu button{
+  display:block; width:100%; text-align:left; background:transparent; border:0;
+  padding:6px 10px; border-radius:4px; color:var(--ink-2); cursor:pointer; font:inherit;
+}
+.tmenu button:hover:not(:disabled){background:var(--panel-3); color:var(--ink)}
+.tmenu button:disabled{color:var(--muted); opacity:.45; cursor:default}
+.tmenu button[aria-checked="true"]{color:var(--accent); font-weight:500; background:var(--accent-soft)}
+.tmenu button .mark{display:inline-block; width:1.1em; color:var(--accent)}
+.tmenu .sep{height:1px; background:var(--line); margin:4px 2px}
+
+/* ---------- 入力ダイアログ（prompt() の代替：Electron 等では prompt が使えない） ---------- */
+.ask{
+  position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
+  background:rgba(0,0,0,.28);
+}
+.ask-box{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:0 10px 32px rgba(0,0,0,.28); padding:14px; min-width:min(330px,88vw);
+}
+.ask-box label{display:block; font-size:12.5px; color:var(--ink-2); margin-bottom:7px}
+.ask-box input{
+  width:100%; font:inherit; font-size:13px; color:var(--ink);
+  background:var(--panel-2); border:1px solid var(--line-2); border-radius:var(--r); padding:6px 8px;
+}
+.ask-btns{display:flex; justify-content:flex-end; gap:6px; margin-top:11px}
+
+/* 🤖 ---------- 埋め込みエディタ（表 = table、シーケンス図 = seqedit を iframe でプレビュー内に置く。2026-12-17 案 a） ---------- */
+.out{position:relative}
+.md .emb{position:relative; margin:0 0 1.2em; border:1px solid var(--line); border-radius:var(--r); background:var(--panel); transition:box-shadow .12s ease, border-color .12s ease}
+.md .emb iframe{display:block; width:100%; height:80px; border:0; border-radius:var(--r); background:transparent}
+.md .emb[data-mode="edit"]{border-color:var(--line-2)}
+.md .emb:hover{box-shadow:0 0 0 2px var(--accent-soft)}
+.md .emb.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft)}
+.emb-btn{
+  position:absolute; top:4px; right:4px; z-index:2; padding:2px 9px; font:11.5px/1.6 var(--ui);
+  background:var(--panel); border:1px solid var(--accent); border-radius:999px; color:var(--accent); cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.14); opacity:0; transition:opacity .12s ease;
+}
+.emb:hover .emb-btn,.emb-btn:focus-visible{opacity:1}
+.emb-btn:hover{background:var(--accent); color:var(--accent-ink)}
+.editing .emb-btn{display:none}
+@media (max-width:820px){
+  .wrap{grid-template-columns:none!important; grid-template-rows:1fr 7px var(--split)}   /* 🤖 2026-12-18: 狭い画面は上=プレビュー、下=ソース (左右入れ替えに合わせる) */
+  body[data-view="write"] .wrap{grid-template-rows:1fr}   /* 🤖 2026-12-18: ソースのみは 1 行 (非表示のペインはグリッドから外れ、残る 1 つが 1 行目に入るため) */
+  body[data-view="read"] .wrap{grid-template-rows:1fr 7px}   /* 🤖 2026-12-18: ソース欄を閉じた状態。下端にセパレータを残す */
+  .gutter{cursor:row-resize}
+  .gutter::after{width:36px; height:3px; margin:-1.5px 0 0 -18px}   /* 🤖 2026-12-18: 横向きのセパレータではつまみも横向き */
+  .pane--src{border-left:0; border-top:1px solid var(--line)}   /* 🤖 2026-12-18: ソース欄が下になったので境界線を上へ */
+  .docname{max-width:40vw}
+  .out{padding:14px 16px 0}   /* 🤖 2026-12-18: 下余白 45vh を ::after へ移す (プレビューが上になり、余白で縮めない .out がセパレータに重なってドラッグできなかったため) */
+  .out::after{content:""; display:block; height:45vh}   /* 🤖 2026-12-18 */
+  .pane--src{overflow:hidden}   /* 🤖 2026-12-18: ソース欄が下になったので、低い時に textarea (下余白 40vh) がステータスバーへはみ出さないよう切る */
+}
+/* 🤖 2026-12-19: 表示モード (?e 無し、seqedit/table/statediagram と統一) */
+.viewbar{
+  display:none; position:fixed; top:8px; right:20px; z-index:20;
+  padding:4px; background:var(--panel); border:1px solid var(--line); border-radius:999px;
+  box-shadow:0 2px 10px rgba(0,0,0,.14); opacity:0; pointer-events:none; transition:opacity .15s;
+}
+body.view-only .viewbar{display:flex; align-items:center; gap:2px}
+body.view-only .viewbar.near,body.view-only .viewbar:hover,body.view-only .viewbar:focus-within{opacity:1; pointer-events:auto}
+.viewbar button{
+  width:30px; height:28px; padding:0; border:0; border-radius:999px;
+  background:transparent; color:var(--ink-2); justify-content:center;
+}
+.viewbar button:hover{background:var(--panel-3); color:var(--ink)}
+body.view-only .bar,body.view-only .tools,body.view-only .gutter,body.view-only .pane--src,body.view-only .pane-head,body.view-only .status,body.view-only .emb-btn{display:none!important}
+body.view-only .wrap{display:block!important}
+body.view-only .pane--out{height:100%}
+body.view-only .out{padding:20px 28px 48px}
+body.view-only .out::after{display:none}
+body.view-only .md li.task input{pointer-events:none}
+body.file-drag .emb iframe{pointer-events:none}   /* 🤖 2026-12-19: 埋め込み表/図の上へのファイルドロップを親へ通す */
+@media print{
+  body{overflow:visible; display:block; background:#fff; color:#000}
+  .bar,.viewbar,.tools,.gutter,.pane--src,.status,.toast,.pane-head,.emb-btn{display:none!important}
+  .wrap{display:block}
+  .out{overflow:visible; padding:0}
+  .md{max-width:none; color:#000}
+  .md pre.code,.md .tablewrap,.md .emb{break-inside:avoid}
+}
+</style>
+
+<header class="bar">
+  <div class="brand">
+    <b>mdedit</b>
+    <span class="docname" id="docname">無題</span>
+    <span class="filestate" id="filestate" hidden></span><!-- 🤖 2026-12-19: ハンドル状態表示 (seqedit 準拠) -->
+  </div>
+  <span class="sp"></span>
+  <button id="btn-view" aria-haspopup="menu" aria-expanded="false" title="表示形式を選ぶ">
+    表示: <span id="view-label">分割</span> <span class="caret">▾</span>
+  </button>
+  <div class="tmenu" id="vmenu" role="menu" aria-label="表示形式" hidden></div>
+  <button id="btn-theme" title="配色を切り替え">配色</button>
+  <button id="btn-open" title="ローカルの .md を開く">開く</button>
+  <button id="btn-dl" title="保存 (Ctrl+S)">保存</button><!-- 🤖 2026-12-19: seqedit と同じく保存処理 (save) を呼ぶ -->
+  <button id="btn-print" title="プレビューを印刷 / PDF">印刷</button>
+  <button id="btn-copy" title="Markdown をクリップボードへ">MD コピー</button>
+  <button id="btn-url" class="primary" title="本文入りの閲覧用 URL (#z=) を作ってコピー">URL をコピー</button><!-- 🤖 2026-12-19: ?e 無しの閲覧用 #z= URL -->
+  <button id="btn-viewmode" title="表示モード（?e なし）で開く">表示モード</button><!-- 🤖 2026-12-19: 表示モード遷移ボタン -->
+  <input type="file" id="file" accept=".md,.markdown,.txt,text/*" hidden>
+</header>
+<!-- 🤖 2026-12-19: 表示モード時の右上ホバー編集ボタン (seqedit/table/statediagram と統一) -->
+<div class="viewbar" id="viewbar">
+  <button id="btn-editmode" title="編集モードで開く" aria-label="編集モード"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 2.3l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.7 3.8l2.5 2.5"/></svg></button>
+</div>
+
+<div class="tools">
+  <button data-act="h" title="見出し (Ctrl+1〜6 でレベル指定)">H</button>
+  <button data-act="bold" title="太字 (Ctrl+B)"><b>B</b></button>
+  <button data-act="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+  <button data-act="strike" title="打ち消し">S&#818;</button>
+  <button data-act="code" title="インラインコード (Ctrl+E)">`</button>
+  <span class="div"></span>
+  <button data-act="ul" title="箇条書き">- 一覧</button>
+  <button data-act="ol" title="番号付き">1. 番号</button>
+  <button data-act="task" title="チェックリスト">[ ] タスク</button>
+  <button data-act="quote" title="引用">&gt; 引用</button>
+  <span class="div"></span>
+  <button data-act="link" title="リンク (Ctrl+K)">リンク</button>
+  <button data-act="img" title="画像">画像</button>
+  <button data-act="fence" title="コードブロック">```</button>
+  <button data-act="table" title="表を挿入 (プレビュー内でそのまま編集)">表</button>
+  <button data-act="seq" title="シーケンス図 (Mermaid) を挿入し、プレビュー内でそのまま編集">図</button>
+  <!-- 🤖 2026-12-18: 状態遷移図 (statediagram/statediagram.html) の挿入ボタンを追加 -->
+  <button data-act="state" title="状態遷移図 (Mermaid stateDiagram-v2) を挿入し、プレビュー内でそのまま編集">状態図</button>
+  <button data-act="gui" title="カーソル位置の表・シーケンス図・状態遷移図をプレビュー内で編集 (編集状態にしてフォーカス)。表示中のブロックはダブルクリックでも編集状態になる">GUI編集</button>
+  <button data-act="hr" title="区切り線">―</button>
+  <span class="hint" id="cursor">1:1</span>
+</div>
+
+<main class="wrap" id="wrap">
+  <!-- 🤖 2026-12-18: ユーザー指示「ソースコードは右側、Viewは左に配置」でプレビューとソースの順を入れ替え (並び順 = 画面の左から右) -->
+  <section class="pane pane--out" id="paneout">
+    <div class="pane-head">
+      <span>プレビュー</span>
+      <span class="sp"></span>
+      <button id="btn-pedit" aria-pressed="false" title="プレビューを直接書き換える（結果はソースへ反映）">直接編集</button>
+      <button id="btn-src" aria-pressed="true" title="ソース欄を開く / 閉じる（セパレータのダブルクリックでも開閉）">ソース</button><!-- 🤖 2026-12-18: ユーザー指示「ソースをオープンクローズするボタン追加」 -->
+    </div>
+    <div class="out" id="out"><article class="md" id="md"></article></div>
+  </section>
+  <div class="gutter" id="gutter" role="separator" aria-label="ペインの幅" tabindex="0" title="ドラッグ: 幅を変更 / ダブルクリック: ソース欄を開閉"></div><!-- 🤖 2026-12-18: 移動 (プレビューの後へ)、title 追加 (ダブルクリックで開閉) -->
+  <section class="pane pane--src"><!-- 🤖 2026-12-18: 移動 (ここから </section> まで、プレビューの後へ) -->
+    <div class="pane-head"><span>Markdown ソース</span><span class="sp"></span><span class="k" id="srcinfo"></span></div><!-- 🤖 2026-12-18: 移動 -->
+    <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="ここに Markdown を書く。URL に #z=...（圧縮）を付けると初期本文になります。"></textarea><!-- 🤖 2026-12-18: 移動 (2 行を 1 行に) / 2026-12-19: #z= に更新 -->
+  </section><!-- 🤖 2026-12-18: 移動 -->
+</main>
+
+<footer class="status">
+  <span><span class="dot" id="dot"></span><span id="savestate">保存済み</span></span>
+  <span>行 <b id="s-lines">0</b></span>
+  <span>文字 <b id="s-chars">0</b></span>
+  <span>語 <b id="s-words">0</b></span>
+  <span class="sp"></span>
+  <span id="urllen">URL 長 <b>0</b> 文字</span>
+  <span id="urlmode">URL 反映 <b>#z=</b></span><!-- 🤖 2026-12-19: #md= → #z= -->
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+/* =========================================================
+   1. Markdown -> HTML（自己完結・入力は必ずエスケープ）
+   ========================================================= */
+const NUL = "\uE000";
+const esc = s => String(s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function safeUrl(u){
+  const t = String(u).trim().replace(/&amp;/g, "&");
+  if(/^\s*(javascript|vbscript|file|about):/i.test(t)) return "#";
+  if(/^data:/i.test(t) && !/^data:image\//i.test(t)) return "#";
+  return t.replace(/"/g, "%22").replace(/&/g, "&amp;");
+}
+const slug = t => String(t).toLowerCase().trim()
+  .replace(/[<>&"'`]/g, "").replace(/[^\p{L}\p{N}\s-]/gu, "")
+  .replace(/\s+/g, "-").replace(/^-+|-+$/g, "") || "s";
+
+function inline(srcText, store){
+  const top = !store;
+  store = store || [];
+  const put = html => NUL + (store.push(html) - 1) + NUL;
+  let s = srcText;
+  s = s.replace(/\\[\\`]|(`+)[\s\S]*?\1(?!`)|<br\s*\/?>/gi, m => m[0] === "\\" || m[0] === "`" ? m : put("<br>"));   // 🤖 2026-12-19 code ck b: コードスパン内の <br> は文字のまま (\` \\ は飛ばしてコードスパンの判定を下と揃える)
+  s = esc(s);
+
+  s = s.replace(/\\([\\`*_{}\[\]()#+\-.!>~|])/g, (m, c) => put(esc(c)));
+  s = s.replace(/(`+)([\s\S]*?)\1(?!`)/g, (m, f, code) => put("<code>" + code.replace(/^ ([\s\S]*) $/, "$1") + "</code>"));
+  s = s.replace(/!\[([^\]]*)\]\(\s*([^\s)]*)(?:\s+&quot;([^&]*)&quot;)?\s*\)/g,
+    (m, alt, url, title) => put('<img src="' + safeUrl(url) + '" alt="' + alt + '"' + (title ? ' title="' + title + '"' : "") + ">"));
+  s = s.replace(/\[([^\]]*)\]\(\s*([^\s)]*)(?:\s+&quot;([^&]*)&quot;)?\s*\)/g,
+    (m, txt, url, title) => put('<a href="' + safeUrl(url) + '"' + (title ? ' title="' + title + '"' : "") +
+      (/^#/.test(url.trim()) ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" + inline(txt, store) + "</a>"));
+  s = s.replace(/&lt;((?:https?|mailto):[^\s<>]+)&gt;/g,
+    (m, u) => put('<a href="' + safeUrl(u) + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"));
+  s = s.replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<>()\uE000]*[^\s<>().,;:!?'"\uE000])/g,
+    (m, p, u) => p + put('<a href="' + safeUrl(/^www\./.test(u) ? "https://" + u : u) +
+      '" target="_blank" rel="noopener noreferrer">' + u + "</a>"));
+
+  s = s.replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>");
+  s = s.replace(/\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g, "<strong><em>$1</em></strong>");
+  s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\*)/g, "$1<em>$2</em>");
+  s = s.replace(/(^|[^\w_])___(?=\S)([\s\S]*?\S)___(?!\w)/g, "$1<strong><em>$2</em></strong>");
+  s = s.replace(/(^|[^\w_])__(?=\S)([\s\S]*?\S)__(?!\w)/g, "$1<strong>$2</strong>");
+  s = s.replace(/(^|[^\w_])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1<em>$2</em>");
+  s = s.replace(/ {2,}\n/g, "<br>\n").replace(/\\\n/g, "<br>\n");
+
+  if(top){
+    for(let i = 0; i < 8 && s.indexOf(NUL) >= 0; i++)
+      s = s.replace(/\uE000(\d+)\uE000/g, (m, n) => store[+n]);
+    s = s.split(NUL).join("");
+  }
+  return s;
+}
+
+const RE_ITEM  = /^( *)([-*+]|\d{1,9}[.)])(?:\s+|$)/;
+const RE_FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`~]*)/;
+const RE_HEAD  = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/;
+const RE_HR    = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const RE_QUOTE = /^ {0,3}>[ \t]?/;
+const isBlockStart = l =>
+  RE_FENCE.test(l) || RE_HEAD.test(l) || RE_HR.test(l) || RE_QUOTE.test(l) || RE_ITEM.test(l);
+
+function isTable(lines, i){
+  const h = lines[i], d = lines[i + 1];
+  if(!h || !d || h.indexOf("|") < 0 || d.indexOf("-") < 0) return false;
+  return /^[ \t]*:?-+:?([ \t]*\|[ \t]*:?-+:?)*[ \t]*\|?[ \t]*$/.test(d.replace(/^[ \t]*\|/, ""));
+}
+function cells(row){
+  const s = row.trim().replace(/^\|/, "").replace(/\|[ \t]*$/, "");
+  const out = [];
+  let cur = "";
+  for(let k = 0; k < s.length; k++){
+    const ch = s[k];
+    if(ch === "\\" && s[k + 1] === "|"){ cur += "|"; k++; continue; }
+    if(ch === "|"){ out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(c => c.trim());
+}
+function table(lines, i){
+  const head = cells(lines[i]);
+  const align = cells(lines[i + 1]).map(c => {
+    const l = c.startsWith(":"), r = c.endsWith(":");
+    return l && r ? "center" : r ? "right" : l ? "left" : "";
+  });
+  i += 2;
+  const body = [];
+  while(i < lines.length && lines[i].trim() && lines[i].indexOf("|") >= 0 && !isBlockStart(lines[i]))
+    body.push(cells(lines[i++]));
+  const at = k => align[k] ? ' style="text-align:' + align[k] + '"' : "";
+  let h = '<div class="tablewrap"><table><thead><tr>';
+  head.forEach((c, k) => { h += "<th" + at(k) + ">" + inline(c) + "</th>"; });
+  h += "</tr></thead>";
+  if(body.length){
+    h += "<tbody>";
+    body.forEach(r => {
+      h += "<tr>";
+      for(let k = 0; k < head.length; k++) h += "<td" + at(k) + ">" + inline(r[k] || "") + "</td>";
+      h += "</tr>";
+    });
+    h += "</tbody>";
+  }
+  return { html: h + "</table></div>", i };
+}
+function list(lines, i){
+  const m0 = lines[i].match(RE_ITEM);
+  const base = m0[1].length;
+  const ordered = /\d/.test(m0[2]);
+  const start = ordered ? parseInt(m0[2], 10) : 1;
+  const items = [];
+  let cur = null, loose = false, blanks = 0;
+
+  while(i < lines.length){
+    const line = lines[i];
+    if(!line.trim()){ blanks++; i++; continue; }
+    const indent = line.match(/^ */)[0].length;
+    const im = line.match(RE_ITEM);
+    if(im && im[1].length <= base + 1){
+      if(im[1].length < base) break;
+      if(cur && /\d/.test(im[2]) !== ordered) break;
+      if(cur && blanks) loose = true;
+      cur = { body: [line.slice(im[0].length)], ci: im[0].length };
+      items.push(cur); blanks = 0; i++; continue;
+    }
+    if(cur && indent >= cur.ci){
+      if(blanks){ cur.body.push(""); loose = true; }
+      cur.body.push(line.slice(cur.ci)); blanks = 0; i++; continue;
+    }
+    if(cur && !blanks && !isBlockStart(line)){ cur.body.push(line.trim()); i++; continue; }
+    break;
+  }
+
+  let html = "", anyTask = false;
+  items.forEach(it => {
+    let body = it.body.join("\n"), task = "";
+    const tm = body.match(/^\[([ xX])\]\s+/);
+    if(tm){
+      anyTask = true;
+      task = '<input type="checkbox" contenteditable="false"' + (tm[1] !== " " ? " checked" : "") + "> ";
+      body = body.slice(tm[0].length);
+    }
+    let inner = blocks(body.split("\n"));
+    if(!loose) inner = inner.replace(/^<p>([\s\S]*?)<\/p>/, "$1");
+    html += "<li" + (tm ? ' class="task"' : "") + ">" + task + inner + "</li>";
+  });
+  const tag = ordered ? "ol" : "ul";
+  const attrs = (ordered && start !== 1 ? ' start="' + start + '"' : "") + (anyTask ? ' class="tasklist"' : "");
+  return { html: "<" + tag + attrs + ">" + html + "</" + tag + ">", i };
+}
+
+/* 🤖 2026-12-18: statediagram/statediagram.html が対象にする Mermaid ブロックか。同ファイルの findBlocks と同じ判定
+   （空行・フロントマター --- ～ ---・%% コメントを飛ばした最初の行が stateDiagram または stateDiagram-v2） */
+function isStateDiagram(buf){
+  let k = 0;
+  while(k < buf.length && !buf[k].trim()) k++;
+  if(k < buf.length && buf[k].trim() === "---"){
+    for(k++; k < buf.length && buf[k].trim() !== "---"; k++);
+    k++;
+  }
+  while(k < buf.length && (!buf[k].trim() || buf[k].trim().startsWith("%%"))) k++;
+  return k < buf.length && /^stateDiagram(?:-v2)?\s*(?:%%.*)?$/.test(buf[k].trim());   // 🤖 2026-12-18: 行末コメント可 (本家 mermaid 11.17.2 で確認)
+}
+
+/* 🤖 map（最上位の呼び出しのみ渡す）: 出力した各ブロック要素に対応するソース行範囲 {l0, l1(排他), ed} を積む。
+   ed = "seq"（seqedit で編集できる Mermaid sequenceDiagram / PlantUML のコードブロック）| "state"（🤖 2026-12-18: statediagram で編集できる Mermaid stateDiagram）| "table" | ""。
+   ed のある要素は空の入れ物 <div class="emb"> にする（中身の iframe は renderPreview が入れる。案 a） */
+function blocks(lines, map){
+  const out = [];
+  let i = 0, i0 = 0, m;
+  const add = (html, ed) => {
+    if(map){
+      map.push({ l0: i0, l1: i, ed: ed || "" });
+      if(ed) html = '<div class="emb" data-ed="' + ed + '" contenteditable="false"></div>';
+    }
+    out.push(html);
+  };
+  while(i < lines.length){
+    const line = lines[i];
+    if(!line.trim()){ i++; continue; }
+    i0 = i;
+
+    if(m = line.match(RE_FENCE)){
+      const ch = m[1][0], len = m[1].length, lang = m[2] || "";
+      const close = new RegExp("^ {0,3}\\" + ch + "{" + len + ",}[ \t]*$");
+      const buf = [];
+      i++;
+      while(i < lines.length && !close.test(lines[i])) buf.push(lines[i++]);
+      // seqedit が認識する形（閉じフェンスが開きと同じ字下げ・同じ記号列）のときだけ編集対象にする
+      const ind = line.match(/^ */)[0];
+      const same = i < lines.length && lines[i].replace(/[ \t]+$/, "") === ind + m[1];
+      const state = same && lang === "mermaid" && isStateDiagram(buf);   // 🤖 2026-12-18: 状態遷移図は statediagram へ
+      const seq = same && !state &&
+        (lang === "plantuml" || lang === "puml" || (lang === "mermaid" && /^[ \t]*sequenceDiagram\b/m.test(buf.join("\n"))));
+      if(i < lines.length) i++;
+      add('<pre class="code"' + (lang ? ' data-lang="' + esc(lang) + '"' : "") +
+        "><code>" + esc(buf.join("\n")) + "</code></pre>", state ? "state" : seq ? "seq" : "");
+      continue;
+    }
+    if(m = line.match(RE_HEAD)){
+      const lv = m[1].length, txt = (m[2] || "").trim(), id = slug(txt);
+      i++;
+      add("<h" + lv + ' id="' + esc(id) + '"><a class="anchor" href="#' + esc(id) +
+        '" aria-hidden="true">#</a>' + inline(txt) + "</h" + lv + ">");
+      continue;
+    }
+    if(RE_HR.test(line)){ i++; add("<hr>"); continue; }
+    if(RE_QUOTE.test(line)){
+      const buf = [];
+      while(i < lines.length && (RE_QUOTE.test(lines[i]) || (buf.length && lines[i].trim() && !isBlockStart(lines[i]))))
+        buf.push(lines[i++].replace(RE_QUOTE, ""));
+      add("<blockquote>" + blocks(buf) + "</blockquote>");
+      continue;
+    }
+    if(RE_ITEM.test(line)){ const r = list(lines, i); i = r.i; add(r.html); continue; }
+    if(isTable(lines, i)){ const r = table(lines, i); i = r.i; add(r.html, "table"); continue; }
+
+    const buf = [line];
+    i++;
+    while(i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !isTable(lines, i)) buf.push(lines[i++]);
+    add("<p>" + inline(buf.join("\n")) + "</p>");
+  }
+  return out.join("\n");
+}
+const mdToHtml = (text, map) => blocks(
+  String(text).replace(/\r\n?/g, "\n").replace(/\u200B/g, "").split(NUL).join("").replace(/\t/g, "    ").split("\n"), map
+);
+
+/* =========================================================
+   2. 初期本文の取得（#z= deflate-raw + Base64URL のみ・seqedit 準拠）
+   ========================================================= */
+/* 🤖 2026-12-19: #md= / #t= を廃止し、seqedit.html と同じ deflate-raw 圧縮の #z= のみに対応 */
+function b64u(u8){
+  let s = "";
+  for(let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function unb64u(s){
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while(s.length % 4) s += "=";
+  const b = atob(s), u = new Uint8Array(b.length);
+  for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u;
+}
+async function pack(text){
+  const buf = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+  return b64u(new Uint8Array(buf));
+}
+async function unpack(s){
+  return await new Response(new Blob([unb64u(s)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+}
+async function makeHash(text){
+  if(typeof CompressionStream === "function"){
+    try{ return "#z=" + await pack(text); }catch(e){}
+  }
+  return null;   // 非圧縮フォールバックは行わない
+}
+async function readParams(){
+  if(!location.hash.startsWith("#z=")) return null;
+  try{
+    const text = await unpack(location.hash.slice(3));
+    return { text, from: "#z=" };
+  }catch(e){ return null; }
+}
+
+const SAMPLE = [
+"# クエリ Markdown エディタ",
+"",
+"URL の `#z=` ハッシュパラメータ（`deflate-raw` 圧縮 + Base64URL）で**本文**を渡せる Markdown エディタです（表・図の編集には同じフォルダーの table/・seqedit/・statediagram/ も使用）。",   // 🤖 2026-12-19 code ck a: 「1 ファイル完結」→ 子エディタ 3 ファイル / 2026-12-19: #z= に更新
+"",
+"## URL パラメータとモード",
+"",
+"| パラメータ | 内容 |",
+"|---|---|",
+"| `?e` | 編集モード（無し = プレビューのみの表示モード。右上ホバーで編集切替） |",
+"| `#z=<圧縮データ>` | 本文（`deflate-raw` 圧縮 + Base64URL のみ対応） |",
+"",
+"> 編集モードでは、入力が止まった 0.3 秒後に `#z=` へ自動反映されます。",
+"> `URL をコピー` は `?e` 無しの閲覧用 URL（`...#z=...`）をコピーします。",
+"> パラメータが無いときは、前回編集した内容をこの端末から復元します。",
+"",
+"## プレビューで直接編集",   // 🤖 2026-12-19 code ck a: 「右ペイン」→ 現在プレビューは左 (狭い画面では上) のため位置を書かない
+"",
+"`直接編集` が有効な間は、この整形済みの表示をそのまま書き換えられます。",
+"変更は Markdown に戻してソースへ即反映されます。チェックボックスは常にクリックで切り替え可。",   // 🤖 2026-12-19 code ck a: 「左のソース」→ 位置を書かない
+"最上位の表は表エディタ（table）の埋め込みで、編集状態では `Enter` で確定して下のセルへ、`Shift+Enter`/`Alt+Enter` でセル内改行、最後のセルの `Tab` で行を追加します。リスト・引用の中の表は埋め込みにならず、セル内の `Enter` はセル内改行です。",   // 🤖 2026-12-19 code ck a: 旧 mdedit 独自の表操作の記述を現在の動作 (table/table.html:1090-1093,636、mdedit.html の keydown) に合わせて書換え
+"",
+"## 長さの目安",
+"",
+"- ブラウザは 8,000 文字前後まで、間に入るプロキシは 2,000 文字程度で切ることがある",
+"- 60,000 文字を超えると URL への反映を止めます（ステータスバーに表示）",
+"- `URL をコピー` は、`?e` 無しの閲覧用 URL（`...#z=...`）をコピーします",
+"",
+"## 使える記法",
+"",
+"1. 見出し・段落・**強調**・*斜体*・~~打ち消し~~・`コード`",
+"2. 箇条書き / 番号付き / 入れ子",
+"3. リンクと画像、<https://example.com> の自動リンク",
+"",
+"- [x] 表（`---:` で右寄せなどの配置指定）",
+"- [x] コードブロック",
+"- [ ] 数式（未対応）",
+"",
+"## 表とシーケンス図",
+"",
+"表、Mermaid の sequenceDiagram（PlantUML も可）と stateDiagram はプレビュー内でそのまま GUI 編集できます（表 = table、シーケンス図 = seqedit、状態遷移図 = statediagram を埋め込み）。",   // 🤖 2026-12-19 code ck a: 状態遷移図 (2026-12-18 追加) を追記
+"",
+"```mermaid",
+"sequenceDiagram",
+"  participant U as ユーザー",
+"  participant E as mdedit",
+"  U->>E: Markdown を入力",
+"  E-->>U: プレビュー",
+"```",
+"",
+"```js",
+'const url = "mdedit.html#z=" + compressedBase64Url;',
+"```",
+"",
+"---",
+"",
+"HTML はすべてエスケープして描画するので、外部から渡された本文でも安全に開けます。",
+""
+].join("\n");
+
+/* =========================================================
+   3. アプリ
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const src = $("src"), mdEl = $("md"), out = $("out");
+const LS = {
+  draft: "mdedit:draft", view: "mdedit:view", split: "mdedit:split",
+  theme: "mdedit:theme", pedit: "mdedit:pedit"
+};
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+};
+const embedded = (() => { try{ return window.self !== window.top; }catch(e){ return true; } })();
+
+let toastTimer;
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 2000);
+}
+
+/* --- 初期化 --- */
+/* 🤖 2026-12-19: ?e クエリで編集/表示モード切替 (seqedit/table/statediagram と統一) */
+const QS = new URLSearchParams(location.search);
+let VIEW_MODE = !QS.has("e");   // 🤖 2026-12-19: 表示モードからのドロップで編集モードへ切替可能にするため let
+function setQueryFlag(u, k, on){
+  u = new URL(u);
+  u.searchParams.delete(k);
+  if(on) u.searchParams.set(k, "");
+  return u.href.replace(/([?&]e)=(?=[&#]|$)/g, "$1");
+}
+const NEAR_PX = 60;
+if(VIEW_MODE){
+  document.body.classList.add("view-only");
+  src.readOnly = true;
+  const vb = $("viewbar");
+  document.addEventListener("mousemove", e => {
+    if(!VIEW_MODE) return;   // 🤖 2026-12-19: 編集モード移行後は不要
+    const r = vb.getBoundingClientRect();
+    const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+    vb.classList.toggle("near", Math.hypot(dx, dy) <= NEAR_PX);
+  });
+  document.addEventListener("mouseleave", () => vb.classList.remove("near"));
+}
+function enterEditMode(){   // 🤖 2026-12-19: 表示モードからのドロップ時にページ再読込せず編集モードへ移行（ハンドルをそのまま保持）
+  if(!VIEW_MODE) return;
+  VIEW_MODE = false;
+  document.body.classList.remove("view-only");
+  $("viewbar").classList.remove("near");
+  src.readOnly = false;
+  try{ history.replaceState(null, "", setQueryFlag(location.href, "e", true)); }catch(e){}
+  setPreviewEdit(store.get(LS.pedit) !== "0");
+  renderUrlMode();
+}
+const savedTheme = store.get(LS.theme);
+if(savedTheme) document.documentElement.dataset.theme = savedTheme;
+const VIEWS = [
+  { value: "write", label: "ソース",     hint: "ソースのみ" },
+  { value: "split", label: "分割",       hint: "2ペイン" },
+  { value: "read",  label: "プレビュー", hint: "プレビューのみ" }
+];
+const savedView = VIEWS.some(v => v.value === store.get(LS.view)) ? store.get(LS.view) : "split";
+document.body.dataset.view = savedView;
+$("view-label").textContent = (VIEWS.find(v => v.value === savedView) || VIEWS[1]).label;
+const savedSplit = store.get(LS.split);
+if(savedSplit) document.documentElement.style.setProperty("--split", savedSplit);
+if(embedded){ $("btn-dl").hidden = true; $("btn-open").hidden = true; $("btn-viewmode").hidden = true; }
+
+/* --- URL への即時反映（#z= 圧縮のみ） --- */
+const MAX_URL = 60000;                       // これを超えたら URL 反映を止める
+let urlMode = "hash";                        // hash | off | unsupported
+let urlSeq = 0, lastUrl = "", lastUrlSrc = null, lastSelfHash = "";
+const viewUrlBase = () => setQueryFlag(location.href.replace(/#.*$/, ""), "e", false);
+
+function renderUrlLen(len){
+  const box = $("urllen");
+  box.querySelector("b").textContent = len.toLocaleString();
+  box.className = len > 8000 ? "toolong" : len > 2000 ? "long" : "";
+}
+async function syncUrl(){
+  if(VIEW_MODE) return;
+  const text = src.value, seq = ++urlSeq;
+  const h = await makeHash(text);
+  if(seq !== urlSeq) return;
+  if(!h){
+    urlMode = "unsupported"; lastUrl = ""; lastUrlSrc = null;
+    renderUrlMode(); renderUrlLen(0);
+    return;
+  }
+  lastUrl = viewUrlBase() + h; lastUrlSrc = text;
+  renderUrlLen(lastUrl.length);
+  if(h.length > MAX_URL){ urlMode = "off"; renderUrlMode(); return; }
+  urlMode = "hash"; lastSelfHash = h;
+  try{ history.replaceState(null, "", h); }catch(e){ try{ location.replace(h); }catch(e2){ urlMode = "off"; } }
+  renderUrlMode();
+}
+function renderUrlMode(){
+  $("urlmode").querySelector("b").textContent =
+    urlMode === "hash" ? "#z=" : urlMode === "unsupported" ? "非対応" : "停止（長すぎ）";
+}
+
+/* --- 描画 --- */
+let raf = 0, dirty = false;
+/* 🤖 案 a: 最上位ブロック単位で差分更新する。各要素の _key（埋め込みは種別+本文、他は outerHTML）を比べ、
+   先頭・末尾の一致分はそのまま残す。中間の埋め込みは同じ種別を順に対応付けて iframe を使い回し、本文の変更は
+   {type:"set"} で中身だけ差し替える（作り直すと編集中の状態が消えるため。要素は動かさない: 動かすと iframe が再読込される） */
+let domDirty = false;                        // 直接編集で DOM が書き換わった（outerHTML の _key が当てにならない）
+function renderPreview(){
+  const map = [], html = mdToHtml(src.value, map), raw = src.value.split("\n");
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const nu = Array.from(tpl.content.children).map((el, k) => {
+    const b = map[k];
+    if(b && b.ed && el.classList.contains("emb")){
+      const text = raw.slice(b.l0, b.l1).join("\n");
+      return { el, ed: b.ed, text, key: embKey(b.ed, text) };
+    }
+    return { el, ed: "", key: el.outerHTML };
+  });
+  Array.from(mdEl.childNodes).forEach(n => { if(n.nodeType !== 1) n.remove(); });
+  const old = Array.from(mdEl.children);
+  if(domDirty){ old.forEach(el => { if(!el._emb) el._key = null; }); domDirty = false; }
+  let p = 0, s = 0;
+  while(p < old.length && p < nu.length && old[p]._key === nu[p].key) p++;
+  while(s < old.length - p && s < nu.length - p && old[old.length - 1 - s]._key === nu[nu.length - 1 - s].key) s++;
+  const oldMid = old.slice(p, old.length - s), nuMid = nu.slice(p, nu.length - s);
+  const oldEmb = oldMid.filter(el => el._emb), keep = new Map();
+  let q = 0;
+  nuMid.forEach(n => {
+    if(!n.ed) return;
+    while(q < oldEmb.length && oldEmb[q]._emb.ed !== n.ed) q++;
+    if(q < oldEmb.length) keep.set(n, oldEmb[q++]);
+  });
+  const kept = new Set(keep.values());
+  oldMid.forEach(el => { if(!kept.has(el)) el.remove(); });
+  const next = [];
+  for(let k = nuMid.length - 1, nk = s ? old[old.length - s] : null; k >= 0; k--){
+    next[k] = nk;
+    if(keep.has(nuMid[k])) nk = keep.get(nuMid[k]);
+  }
+  nuMid.forEach((n, k) => {
+    const o = keep.get(n);
+    if(o) return embSet(o, n.text);
+    const el = n.ed ? embCreate(n.ed, n.text) : n.el;
+    el._key = n.key;
+    mdEl.insertBefore(el, next[k]);
+  });
+}
+function renderMeta(){
+  const text = src.value;
+  const h = text.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/m);
+  const name = h ? h[1].replace(/[*`_~]/g, "").trim() : "";
+  $("docname").textContent = name || "無題";
+  document.title = (name ? name + " — " : "") + "クエリ Markdown エディタ";
+
+  const lines = text ? text.split("\n").length : 0;
+  const chars = text.replace(/\s/g, "").length;
+  const latin = (text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
+  const cjk = (text.match(/[぀-ヿ㐀-䶿一-鿿豈-﫿]/g) || []).length;
+  $("s-lines").textContent = lines.toLocaleString();
+  $("s-chars").textContent = chars.toLocaleString();
+  $("s-words").textContent = (latin + cjk).toLocaleString();
+  $("srcinfo").textContent = text.length.toLocaleString() + " 字";
+}
+function render(skipPreview){
+  if(!skipPreview) renderPreview();
+  renderMeta();
+}
+let saveTimer;
+function schedule(skipPreview){
+  if(VIEW_MODE) return;   // 🤖 2026-12-19: 表示モードでは下書き・URL を書き換えない
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(() => { raf = 0; render(skipPreview); });
+  if(!dirty){
+    dirty = true;
+    $("dot").classList.add("dirty");
+    $("savestate").textContent = "未保存";
+  }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    store.set(LS.draft, src.value);
+    syncUrl();
+    renderMeta();
+    dirty = false;
+    $("dot").classList.remove("dirty");
+    $("savestate").textContent = "保存済み";
+  }, 300);
+}
+function cursorInfo(){
+  const upto = src.value.slice(0, src.selectionStart).split("\n");
+  $("cursor").textContent = upto.length + ":" + (upto[upto.length - 1].length + 1);
+}
+src.addEventListener("input", () => { schedule(); cursorInfo(); });
+src.addEventListener("keyup", cursorInfo);
+src.addEventListener("click", cursorInfo);
+
+/* --- 編集ヘルパ --- */
+function apply(fn){
+  const s = src.selectionStart, e = src.selectionEnd;
+  const r = fn(src.value.slice(s, e), s, e);
+  src.setRangeText(r.text, r.from === undefined ? s : r.from, r.to === undefined ? e : r.to, "end");
+  if(r.select) src.setSelectionRange(r.select[0], r.select[1]);
+  src.focus();
+  schedule();
+  cursorInfo();
+}
+const wrapSel = (pre, post, ph) => apply((sel, s) => {
+  const body = sel || ph;
+  return { text: pre + body + post, select: sel ? null : [s + pre.length, s + pre.length + body.length] };
+});
+function lineRange(){
+  const v = src.value;
+  const a = v.lastIndexOf("\n", src.selectionStart - 1) + 1;
+  let b = v.indexOf("\n", src.selectionEnd);
+  if(b < 0) b = v.length;
+  return [a, b];
+}
+function eachLine(fn){
+  const [a, b] = lineRange();
+  const body = src.value.slice(a, b).split("\n").map(fn).join("\n");
+  src.setRangeText(body, a, b, "end");
+  src.focus();
+  schedule();
+  cursorInfo();
+}
+const togglePrefix = p => eachLine(l => l.startsWith(p) ? l.slice(p.length) : p + l);
+function headingCycle(level){
+  eachLine(l => {
+    const m = l.match(/^(#{1,6})\s+/);
+    if(level) return "#".repeat(level) + " " + l.replace(/^#{1,6}\s+/, "");
+    if(!m) return "## " + l;
+    return m[1].length >= 6 ? l.replace(/^#{1,6}\s+/, "") : "#" + l;
+  });
+}
+function insertBlock(text){
+  const v = src.value, s = src.selectionStart;
+  const lead = s === 0 ? "" : v[s - 1] !== "\n" ? "\n\n" : (s > 1 && v[s - 2] !== "\n" ? "\n" : "");
+  apply(() => ({ text: lead + text + "\n" }));
+}
+/* prompt() は Electron 系ブラウザで throw するのでアプリ内ダイアログで代替。
+   ダイアログ表示中は asking>0。この間 mdEl の blur による再描画を止める
+   （再描画すると DOM が作り直されて保存したキャレット位置が無効になる） */
+let asking = 0;
+function askText(label, value){
+  asking++;
+  return new Promise(resolve => {
+    const back = document.createElement("div");
+    back.className = "ask";
+    const box = document.createElement("div");
+    box.className = "ask-box";
+    const lab = document.createElement("label");
+    lab.textContent = label;
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.value = value == null ? "" : value;
+    const btns = document.createElement("div");
+    btns.className = "ask-btns";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "キャンセル";
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "primary";
+    ok.textContent = "OK";
+    btns.append(cancel, ok);
+    box.append(lab, inp, btns);
+    back.appendChild(box);
+    let done = false;
+    const close = v => { if(done) return; done = true; asking--; back.remove(); resolve(v); };
+    ok.addEventListener("click", () => close(inp.value));
+    cancel.addEventListener("click", () => close(null));
+    back.addEventListener("mousedown", e => { if(e.target === back) close(null); });
+    inp.addEventListener("keydown", e => {
+      if(e.key === "Enter"){ e.preventDefault(); close(inp.value); }
+      else if(e.key === "Escape"){ e.preventDefault(); close(null); }
+    });
+    document.body.appendChild(back);
+    inp.focus();
+    inp.select();
+  });
+}
+const tableLines = size => [
+  "| " + Array.from({ length: size.cols }, (_, i) => "見出し" + (i + 1)).join(" | ") + " |",
+  "|" + "---|".repeat(size.cols),
+  ...Array.from({ length: size.rows }, () => "|" + " |".repeat(size.cols))
+];
+async function promptTableSize(){
+  const raw = await askText("行数,列数（見出し行を除く本文の行数）", "2,3");
+  if(raw === null) return null;
+  const m = raw.match(/(\d+)\D+(\d+)/);
+  return {
+    rows: Math.max(1, Math.min(50, m ? parseInt(m[1], 10) : 2)),
+    cols: Math.max(1, Math.min(20, m ? parseInt(m[2], 10) : 3))
+  };
+}
+const ACTS = {
+  h:      () => headingCycle(0),
+  bold:   () => wrapSel("**", "**", "太字"),
+  italic: () => wrapSel("*", "*", "斜体"),
+  strike: () => wrapSel("~~", "~~", "打ち消し"),
+  code:   () => wrapSel("`", "`", "code"),
+  ul:     () => togglePrefix("- "),
+  ol:     () => eachLine((l, k) => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, "") : (k + 1) + ". " + l),
+  task:   () => togglePrefix("- [ ] "),
+  quote:  () => togglePrefix("> "),
+  link:   () => apply((sel, s) => {
+            if(/^(https?:\/\/|mailto:)\S*$/i.test(sel))
+              return { text: "[リンク](" + sel + ")", select: [s + 1, s + 4] };
+            const body = sel || "リンク";
+            return { text: "[" + body + "](https://)", select: [s + body.length + 3, s + body.length + 11] };
+          }),
+  img:    () => apply((sel, s) => {
+            const alt = sel || "画像";
+            return { text: "![" + alt + "](https://)", select: [s + alt.length + 4, s + alt.length + 12] };
+          }),
+  fence:  () => apply((sel, s) => ({ text: "```\n" + sel + "\n```", select: sel ? null : [s + 4, s + 4] })),
+  table:  async () => {
+            const a = src.selectionStart, b = src.selectionEnd;
+            const size = await promptTableSize();
+            if(!size) return;
+            src.focus();
+            src.setSelectionRange(a, b);              // ダイアログ表示中に移った選択を戻す
+            insertBlock(tableLines(size).join("\n"));
+          },
+  hr:     () => insertBlock("---"),
+  seq:    () => insertEdBlock(SEQ_NEW, "seq"),
+  state:  () => insertEdBlock(STATE_NEW, "state"),   // 🤖 2026-12-18
+  gui:    () => embAtCaret()
+};
+document.querySelectorAll(".tools button").forEach(b => {
+  b.addEventListener("mousedown", e => e.preventDefault());   // 編集中の選択を保持
+  b.addEventListener("click", async () => {
+    const act = b.dataset.act;
+    if(previewEdit && lastFocus === "md" && PACTS[act]){ await PACTS[act](); if(act !== "table") syncFromPreview(); return; }
+    await ACTS[act]();
+  });
+});
+
+/* --- キーボード --- */
+/* 🤖 2026-12-19: 全画面で Ctrl+S を capture フック（表示モード・ダイアログ表示中・IME ON 含む。ブラウザ標準の保存ダイアログを抑止） */
+window.addEventListener("keydown", e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if(!mod || e.altKey) return;
+  const isS = (e.key || "").toLowerCase() === "s" || e.code === "KeyS";
+  if(!isS) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if(embedded || asking > 0) return;
+  if(VIEW_MODE) return toast("表示モードでは保存できません（右上の編集ボタンで編集モードへ）");
+  save();
+}, true);
+src.addEventListener("keydown", e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if(mod && !e.altKey){
+    const k = e.key.toLowerCase();
+    if(k === "b"){ e.preventDefault(); return ACTS.bold(); }
+    if(k === "i"){ e.preventDefault(); return ACTS.italic(); }
+    if(k === "k"){ e.preventDefault(); return ACTS.link(); }
+    if(k === "e"){ e.preventDefault(); return ACTS.code(); }
+    if(/^[1-6]$/.test(e.key)){ e.preventDefault(); return headingCycle(+e.key); }
+  }
+  if(e.key === "Tab"){
+    e.preventDefault();
+    const multi = src.value.slice(src.selectionStart, src.selectionEnd).indexOf("\n") >= 0;
+    if(multi || e.shiftKey) return eachLine(l => e.shiftKey ? l.replace(/^ {1,2}/, "") : "  " + l);
+    return apply(() => ({ text: "  " }));
+  }
+  if(e.key === "Enter" && !e.shiftKey && !mod){
+    const v = src.value;
+    const a = v.lastIndexOf("\n", src.selectionStart - 1) + 1;
+    const line = v.slice(a, src.selectionStart);
+    const m = line.match(/^(\s*)([-*+]|\d{1,9}[.)])\s+(\[[ xX]\]\s+)?/);
+    if(m){
+      e.preventDefault();
+      if(line.length === m[0].length){            // 空項目 -> リストを終了
+        src.setRangeText("", a, src.selectionStart, "end");
+        return apply(() => ({ text: "\n" }));
+      }
+      const marker = /\d/.test(m[2]) ? (parseInt(m[2], 10) + 1) + m[2].slice(-1) : m[2];
+      return apply(() => ({ text: "\n" + m[1] + marker + " " + (m[3] ? "[ ] " : "") }));
+    }
+    const q = line.match(/^(\s*>[ \t]?)+/);
+    if(q && line.trim() !== q[0].trim()){
+      e.preventDefault();
+      return apply(() => ({ text: "\n" + q[0] }));
+    }
+  }
+});
+
+/* --- スクロール同期 --- */
+let lock = null, lockTimer;
+function sync(from, to){
+  if(lock && lock !== from) return;
+  lock = from;
+  const a = from.scrollHeight - from.clientHeight;
+  const b = to.scrollHeight - to.clientHeight;
+  if(a > 0 && b > 0) to.scrollTop = (from.scrollTop / a) * b;
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(() => { lock = null; }, 90);
+}
+src.addEventListener("scroll", () => sync(src, out));
+out.addEventListener("scroll", () => sync(out, src));
+
+/* --- 表示モード・配色・スプリッタ --- */
+const vmenu = $("vmenu"), btnView = $("btn-view");
+function setView(value){
+  const v = VIEWS.find(x => x.value === value) || VIEWS[1];
+  document.body.dataset.view = v.value;
+  store.set(LS.view, v.value);
+  $("view-label").textContent = v.label;
+  syncSrcBtn();   // 🤖 2026-12-18: ソース開閉ボタンの押下表示を合わせる
+}
+/* 🤖 2026-12-18: ソース欄の開閉 (ユーザー指示「ソースをオープンクローズするボタン追加。またセパレータをダブルクリックでも開閉」)。
+   🤖 閉じた状態 = 表示「プレビュー」(右端 / 狭い画面では下端にセパレータを残す)。開くと「分割」 */
+function syncSrcBtn(){ $("btn-src").setAttribute("aria-pressed", String(document.body.dataset.view !== "read")); }   // 🤖 2026-12-18
+function toggleSrc(){ setView(document.body.dataset.view === "read" ? "split" : "read"); }   // 🤖 2026-12-18
+$("btn-src").addEventListener("click", toggleSrc);   // 🤖 2026-12-18
+syncSrcBtn();   // 🤖 2026-12-18: 起動時 (保存済みの表示形式)
+function vmenuClose(){
+  vmenu.hidden = true;
+  vmenu.innerHTML = "";
+  btnView.setAttribute("aria-expanded", "false");
+}
+function vmenuOpen(){
+  const cur = document.body.dataset.view;
+  vmenu.innerHTML = "";
+  VIEWS.forEach(v => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", String(v.value === cur));
+    b.title = v.hint;
+    b.innerHTML = '<span class="mark">' + (v.value === cur ? "✓" : "") + "</span>" + v.label;
+    b.addEventListener("click", () => { vmenuClose(); setView(v.value); });
+    vmenu.append(b);
+  });
+  const r = btnView.getBoundingClientRect();
+  vmenu.hidden = false;
+  const w = vmenu.offsetWidth;
+  vmenu.style.left = Math.max(4, Math.min(r.left, innerWidth - w - 4)) + "px";
+  vmenu.style.top = (r.bottom + 4) + "px";
+  btnView.setAttribute("aria-expanded", "true");
+}
+btnView.addEventListener("click", () => { if(vmenu.hidden) vmenuOpen(); else vmenuClose(); });
+addEventListener("pointerdown", e => {
+  if(!vmenu.hidden && !vmenu.contains(e.target) && !btnView.contains(e.target)) vmenuClose();
+});
+addEventListener("keydown", e => { if(e.key === "Escape" && !vmenu.hidden) vmenuClose(); });
+$("btn-theme").addEventListener("click", () => {
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme:dark)").matches;
+  const next = isDark ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  store.set(LS.theme, next);
+  embAll().forEach(box => embPost(box, { type: "theme", theme: next }));
+});
+const gutter = $("gutter");
+function setSplit(pct){
+  const v = Math.min(85, Math.max(15, pct)).toFixed(2) + "%";
+  document.documentElement.style.setProperty("--split", v);
+  store.set(LS.split, v);
+}
+gutter.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  gutter.setPointerCapture(e.pointerId);
+  gutter.classList.add("on");
+  const vertical = matchMedia("(max-width:820px)").matches;
+  const box = $("wrap").getBoundingClientRect();
+  let moved = false;   // 🤖 2026-12-18: 4px 動くまではドラッグにしない (ダブルクリックの手ぶれで幅が変わらないように)
+  const pane = document.querySelector(".pane--src"), pr = pane.getClientRects().length ? pane.getBoundingClientRect() : null;   // 🤖 2026-12-18
+  const off = (vertical ? box.bottom - e.clientY : box.right - e.clientX) - (pr ? (vertical ? pr.height : pr.width) : 0);   // 🤖 2026-12-18: つかんだ位置とソース欄の端の差 (動かし始めに跳ばないように)
+  const move = ev => {   // 🤖 2026-12-18
+    if(!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;   // 🤖 2026-12-18
+    moved = true;   // 🤖 2026-12-18
+    if(document.body.dataset.view === "read") setView("split");   // 🤖 2026-12-18: 閉じたソース欄をドラッグで開く
+    setSplit(vertical   // 🤖 2026-12-18: ソース欄が右 (狭い画面は下) になったので、幅は右端 (下端) からの距離
+    ? ((box.bottom - ev.clientY - off) / box.height) * 100   // 🤖 2026-12-18
+    : ((box.right - ev.clientX - off) / box.width) * 100);   // 🤖 2026-12-18
+  };   // 🤖 2026-12-18
+  const up = () => {
+    gutter.classList.remove("on");
+    gutter.removeEventListener("pointermove", move);
+    gutter.removeEventListener("pointerup", up);
+  };
+  gutter.addEventListener("pointermove", move);
+  gutter.addEventListener("pointerup", up);
+});
+gutter.addEventListener("dblclick", toggleSrc);   // 🤖 2026-12-18: セパレータのダブルクリックでソース欄を開閉
+gutter.addEventListener("keydown", e => {
+  const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? 4     // 🤖 2026-12-18: 境界を左 (上) へ = 右 (下) のソース欄が広がる
+          : e.key === "ArrowRight" || e.key === "ArrowDown" ? -4 : 0;   // 🤖 2026-12-18
+  if(!d) return;
+  e.preventDefault();
+  const vertical = matchMedia("(max-width:820px)").matches;
+  const box = $("wrap").getBoundingClientRect();
+  const px = vertical ? $("src").closest(".pane").getBoundingClientRect().height
+                      : $("src").closest(".pane").getBoundingClientRect().width;
+  setSplit((px / (vertical ? box.height : box.width)) * 100 + d);
+});
+
+/* --- 入出力 --- */
+async function copy(text, msg){
+  try{
+    await navigator.clipboard.writeText(text);
+    toast(msg);
+  }catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try{ ok = document.execCommand("copy"); }catch(e2){}
+    ta.remove();
+    toast(ok ? msg : "コピーできませんでした。ソース欄で選択してコピーしてください");
+  }
+}
+$("btn-copy").addEventListener("click", () => copy(src.value, "Markdown をコピーしました"));
+/* 🤖 2026-12-19: 閲覧用 URL (?e 無し + #z=) をコピー。表示/編集モード切替ボタンもここへ配置 */
+$("btn-url").addEventListener("click", async () => {
+  if(previewEdit && pRaf) syncFromPreview();
+  let u = lastUrlSrc === src.value && lastUrl ? lastUrl : "";
+  if(!u){
+    const h = await makeHash(src.value);
+    if(!h) return toast("圧縮 (CompressionStream) 非対応のため URL を作成できません");
+    u = viewUrlBase() + h;
+    lastUrl = u; lastUrlSrc = src.value;
+    renderUrlLen(u.length);
+    if(!VIEW_MODE && h.length <= MAX_URL) syncUrl();
+  }
+  copy(u, u.length > 8000
+    ? "コピーしました（" + u.length.toLocaleString() + " 字・ブラウザの上限に注意）"
+    : "閲覧用 URL をコピーしました");
+});
+$("btn-viewmode").addEventListener("click", async () => {
+  if(previewEdit && pRaf) syncFromPreview();
+  clearTimeout(saveTimer);
+  store.set(LS.draft, src.value);
+  const h = await makeHash(src.value);
+  location.href = viewUrlBase() + (h || "");
+});
+$("btn-editmode").addEventListener("click", () => {
+  location.href = setQueryFlag(location.href, "e", true);
+});
+function download(){
+  const name = ($("docname").textContent.replace(/[\\/:*?"<>|]/g, "_").trim() || "document") + ".md";
+  const url = URL.createObjectURL(new Blob([src.value], { type: "text/markdown;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast(name + " を保存しました");
+}
+/* 🤖 2026-12-18: 開いたファイルへの上書き保存 (File System Access API)。ユーザー指示「Ctrl-S で開いたファイルに上書き保存する」
+   🤖 「開く」・ドロップで得たファイルハンドルを保持し、Ctrl+S (ソース欄・プレビュー直接編集・埋め込みの表/図エディタ内) はそのファイルへ書き込む。開いていない時は従来どおりダウンロード
+   🤖 BOM・改行 (CRLF) は開いた時の形式で書き戻す。ハンドルは IndexedDB に置き、再読み込み後も本文が前回の下書きと同じなら引き継ぐ */
+let file = null;   // 🤖 { h: FileSystemFileHandle, bom, crlf, mtime, size }。開いたファイルが無い時は null
+function fileDb(){   // 🤖
+  return new Promise((res, rej) => {   // 🤖
+    const r = indexedDB.open("mdedit", 1);   // 🤖
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");   // 🤖
+    r.onsuccess = () => res(r.result);   // 🤖
+    r.onerror = () => rej(r.error);   // 🤖
+  });   // 🤖
+}   // 🤖
+async function fileKeep(){   // 🤖 今の対応 (file) を IndexedDB へ。null なら消す
+  try{   // 🤖
+    const db = await fileDb(), f = file;   // 🤖
+    await new Promise((res, rej) => {   // 🤖
+      const tx = db.transaction("kv", "readwrite"), s = tx.objectStore("kv");   // 🤖
+      if(f) s.put(f, "file"); else s.delete("file");   // 🤖
+      tx.oncomplete = () => res(); tx.onerror = tx.onabort = () => rej(tx.error);   // 🤖
+    });   // 🤖
+    db.close();   // 🤖
+  }catch(e){}   // 🤖
+}   // 🤖
+async function fileLoad(){   // 🤖
+  try{   // 🤖
+    const db = await fileDb();   // 🤖
+    const f = await new Promise((res, rej) => { const r = db.transaction("kv").objectStore("kv").get("file"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });   // 🤖
+    db.close();   // 🤖
+    return f && f.h ? f : null;   // 🤖
+  }catch(e){ return null; }   // 🤖
+}   // 🤖
+function fileSet(f, noKeep){   // 🤖
+  file = f || null;   // 🤖
+  if(!noKeep) fileKeep();   // 🤖
+  renderFileState();   // 🤖 2026-12-19: ヘッダーにハンドル状態を反映
+}   // 🤖
+/* 🤖 2026-12-19: seqedit 準拠のハンドル状態表示・クリック許可要求 */
+let fsSeq = 0;
+async function renderFileState(){
+  const el = $("filestate");
+  if(!el) return;
+  const seq = ++fsSeq, f = file;
+  if(!f || !f.h){
+    el.hidden = true;
+    el.textContent = "";
+    el.classList.remove("need-perm");
+    el.title = "";
+    return;
+  }
+  let perm = "prompt";
+  try{ if(f.h.queryPermission) perm = await f.h.queryPermission({ mode: "readwrite" }); }catch(e){}
+  if(seq !== fsSeq || file !== f) return;
+  const need = perm !== "granted";
+  el.textContent = f.h.name + (need ? " [要許可]" : " [上書き]");
+  el.classList.toggle("need-perm", need);
+  el.title = need ? "クリックして上書き保存の権限を許可" : "Ctrl+S で " + f.h.name + " に上書き保存";
+  el.hidden = false;
+}
+$("filestate").addEventListener("click", async () => {
+  const f = file;
+  if(!f || !f.h || !f.h.requestPermission) return;
+  try{ await f.h.requestPermission({ mode: "readwrite" }); }catch(e){}
+  renderFileState();
+});
+/* 🤖 2026-12-19: seqedit と同じ startIn 付きピッカー */
+async function pickFile(kind, opts){
+  const fn = kind === "open" ? window.showOpenFilePicker : window.showSaveFilePicker;
+  const o = Object.assign({ id: "mdedit-md" }, opts);
+  if(file && file.h) o.startIn = file.h;
+  try{ return await fn.call(window, o); }
+  catch(e){
+    if((e && e.name === "AbortError") || !o.startIn) throw e;
+    delete o.startIn;
+    return await fn.call(window, o);
+  }
+}
+async function openText(f, h){   // 🤖 File を読み込む。h (ハンドル) があれば上書き保存の対象にする
+  const b = new Uint8Array(await f.arrayBuffer()), t = new TextDecoder().decode(b);   // 🤖 TextDecoder は先頭の BOM を除く
+  src.value = t.replace(/\r\n?/g, "\n");   // 🤖
+  store.set(LS.draft, src.value);   // 🤖 2026-12-19: 300ms デバウンス前の再読込でも下書き一致でハンドル復元できるよう即時保存
+  fileSet(h ? { h, bom: b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF, crlf: /\r\n/.test(t), mtime: f.lastModified, size: f.size } : null);   // 🤖
+  schedule();   // 🤖
+  toast(f.name + " を読み込みました" + (h ? "（Ctrl+S で上書き保存）" : ""));   // 🤖
+}   // 🤖
+/* 🤖 2026-12-19: ハンドル無し時の初回保存（seqedit と統一）。ピッカーで得たハンドルを保持し 2 回目以降は上書き */
+async function saveAs(){
+  const defName = ($("docname").textContent.replace(/[\\/:*?"<>|]/g, "_").trim() || "document") + ".md";
+  if(window.showSaveFilePicker){
+    try{
+      const h = await pickFile("save", {
+        suggestedName: defName,
+        types: [
+          { description: "Markdown (.md)", accept: { "text/markdown": [".md"] } },
+          { description: "テキスト (.txt)", accept: { "text/plain": [".txt", ".markdown"] } }
+        ]
+      });
+      const w = await h.createWritable();
+      await w.write(src.value);
+      await w.close();
+      const nf = await h.getFile();
+      store.set(LS.draft, src.value);
+      fileSet({ h, bom: false, crlf: false, mtime: nf.lastModified, size: nf.size });
+      toast("保存: " + h.name);
+    }catch(e){
+      if(!e || e.name !== "AbortError") toast("保存失敗: " + ((e && e.message) || e));
+    }
+    return;
+  }
+  download();
+}
+async function save(){   // 🤖 Ctrl+S・保存ボタン（seqedit と統一。上書き失敗時はダウンロードに落とさない）
+  if(embedded || VIEW_MODE) return;   // 🤖 2026-12-19: 表示モードでは保存しない
+  if(previewEdit && pRaf) syncFromPreview();   // 🤖 直接編集の書き戻し待ちを先に反映 (直後の Ctrl+S で最後の入力が抜けないように)
+  const f = file;   // 🤖
+  if(!f) return saveAs();   // 🤖 2026-12-19: ハンドル無し時は showSaveFilePicker で取得・保持
+  const h = f.h;   // 🤖
+  try{   // 🤖
+    if(await h.requestPermission({ mode: "readwrite" }) !== "granted") throw new Error("書込権限なし");   // 🤖 初回はブラウザが許可を求める
+    const cur = await h.getFile();   // 🤖
+    if((cur.lastModified !== f.mtime || cur.size !== f.size) && !confirm(h.name + " は読み込み後に外部で変更されています。上書きしますか?")) return;   // 🤖
+    const w = await h.createWritable();   // 🤖
+    await w.write((f.bom ? "\uFEFF" : "") + (f.crlf ? src.value.replace(/\n/g, "\r\n") : src.value));   // 🤖
+    await w.close();   // 🤖
+    const nf = await h.getFile();   // 🤖
+    f.mtime = nf.lastModified; f.size = nf.size;   // 🤖
+    store.set(LS.draft, src.value);
+    if(file === f){ fileKeep(); renderFileState(); }   // 🤖
+    toast("保存: " + h.name);   // 🤖
+  }catch(e){   // 🤖 2026-12-19: seqedit 準拠。ダウンロードへ落とさずエラー表示のみ
+    if(!e || e.name !== "AbortError") toast("保存失敗: " + ((e && e.message) || e));   // 🤖
+  }   // 🤖
+}   // 🤖
+$("btn-dl").addEventListener("click", save);
+$("btn-print").addEventListener("click", () => window.print());
+$("btn-open").addEventListener("click", async () => {   // 🤖 2026-12-18: ハンドルを得るため showOpenFilePicker を使う (無いブラウザは従来の file input)
+  if(!window.showOpenFilePicker) return $("file").click();   // 🤖
+  try{   // 🤖
+    const [h] = await pickFile("open", { types: [{ description: "Markdown / テキスト", accept: { "text/plain": [".md", ".markdown", ".txt"] } }] });   // 🤖 2026-12-19: pickFile 使用
+    await openText(await h.getFile(), h);   // 🤖
+  }catch(e){ if(!e || e.name !== "AbortError") toast("開けませんでした（" + ((e && e.message) || e) + "）"); }   // 🤖
+});   // 🤖
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  await openText(f, null);   // 🤖 2026-12-18: ハンドルが無いので上書き保存の対象は外す
+  e.target.value = "";
+});
+/* 🤖 2026-12-19: ファイルドラッグ中のみ body.file-drag を付与して埋め込み iframe を透過し、表示モードでもドロップを受け付ける */
+const hasFiles = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
+let dragDepth = 0;
+document.addEventListener("dragenter", e => {
+  if(embedded || !hasFiles(e)) return;
+  dragDepth++;
+  document.body.classList.add("file-drag");
+});
+document.addEventListener("dragover", e => {
+  if(embedded || !hasFiles(e)) return;
+  e.preventDefault();
+  document.body.classList.add("file-drag");
+});
+document.addEventListener("dragleave", e => {
+  if(embedded) return;
+  if(--dragDepth <= 0 || !e.relatedTarget){ dragDepth = 0; document.body.classList.remove("file-drag"); }
+});
+document.addEventListener("dragend", () => { dragDepth = 0; document.body.classList.remove("file-drag"); });   // 🤖 2026-12-19: キャンセル時の解除保証
+document.addEventListener("drop", async e => {
+  if(embedded) return;
+  dragDepth = 0;
+  document.body.classList.remove("file-drag");
+  if(!hasFiles(e)) return;
+  e.preventDefault();
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(!f) return;
+  let hp = null, h = null;   // 🤖 2026-12-18: ユーザー指示「Dropしたファイルも上書き保存したい」
+  try{
+    const it = Array.from((e.dataTransfer && e.dataTransfer.items) || []).find(x => x.kind === "file");   // 🤖 2026-12-19: items[0] 固定をやめ file 項目を探す
+    if(it && it.getAsFileSystemHandle) hp = it.getAsFileSystemHandle();   // 🤖 drop の処理中に同期で呼ぶ (await の後では取れない)
+  }catch(err){}
+  try{ const x = hp ? await hp : null; if(x && x.kind === "file") h = x; }catch(err){}
+  if(VIEW_MODE) enterEditMode();   // 🤖 2026-12-19: 再読込せず編集モードへ移行しハンドルを保持
+  await openText(f, h);   // 🤖 ハンドルが取れなければ上書き保存の対象から外す (前に開いたファイルへ別の本文を書かないように)
+});
+let hashSeq = 0;   // 🤖 2026-12-19: 非同期展開のレース防止
+addEventListener("hashchange", async () => {
+  if(location.hash && location.hash === lastSelfHash) return;   // 🤖 2026-12-19: 自分の URL 反映は無視
+  const seq = ++hashSeq, p = await readParams();
+  if(seq !== hashSeq || !p) return;
+  const cleaned = p.text.replace(/\u200B/g, "").replace(/\n{3,}/g, "\n\n");
+  if(cleaned !== src.value){
+    const prev = src.value;
+    src.value = cleaned;
+    if(VIEW_MODE){
+      render();
+    }else{
+      if(p.text !== prev) fileSet(null);   // 🤖 2026-12-18: 別の本文の URL に替わったら上書き保存の対象を外す
+      schedule();
+      toast("URL から読み込みました");
+    }
+  }
+});
+
+/* =========================================================
+   4. HTML -> Markdown（プレビュー直接編集の書き戻し）
+   ========================================================= */
+function mdEsc(t){
+  return t.replace(/\u200B/g, "")
+          .replace(/([\\`*\[\]])/g, "\\$1")
+          .replace(/(^|[^\w\\])_/g, "$1\\_")
+          .replace(/~~/g, "\\~\\~");
+}
+const escLineStart = t =>
+  t.replace(/^(\s*)(#{1,6} |>|[-*+] |\d{1,9}[.)] |\||```|~~~|---)/, "$1\\$2");
+
+function inlNode(n){
+  if(n.nodeType === 3) return mdEsc(n.nodeValue.replace(/\s+/g, " "));
+  if(n.nodeType !== 1) return "";
+  const tag = n.nodeName.toLowerCase();
+  if(n.classList && (n.classList.contains("anchor") || n.classList.contains("table-right"))) return "";
+  if(tag === "code") return "`" + n.textContent.replace(/`/g, "") + "`";
+  if(tag === "br") return "  \n";
+  if(tag === "input" || tag === "button" || tag === "style" || tag === "script") return "";
+  if(tag === "img") return "![" + (n.getAttribute("alt") || "") + "](" + (n.getAttribute("src") || "") + ")";
+  if(tag === "a"){
+    const href = (n.getAttribute("href") || "").trim();
+    const t = inlOf(n).trim();
+    if(!href) return t;
+    if(!t || t === href) return "<" + href + ">";
+    return "[" + t + "](" + href + ")";
+  }
+  const t = inlOf(n);
+  const w = (tag === "strong" || tag === "b") ? "**"
+          : (tag === "em" || tag === "i") ? "*"
+          : (tag === "del" || tag === "s" || tag === "strike") ? "~~" : "";
+  if(!w) return t;
+  const m = t.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  return m[2] ? m[1] + w + m[2] + w + m[3] : t;
+}
+const inlOf = el => Array.from(el.childNodes).map(inlNode).join("");
+
+const HAS_BLOCK = "p,div,ul,ol,pre,table,blockquote,hr,h1,h2,h3,h4,h5,h6";
+
+function blockNode(n){
+  if(n.nodeType === 3){
+    const t = n.nodeValue.replace(/\u200B/g, "").replace(/\s+/g, " ").trim();
+    return t ? escLineStart(mdEsc(t)) : "";
+  }
+  if(n.nodeType !== 1) return "";
+  if(n._emb) return n._emb.src;                       // 🤖 埋め込み（表・図）はブロックの本文そのもの
+  const tag = n.nodeName.toLowerCase();
+  if(/^h[1-6]$/.test(tag)){
+    const t = inlOf(n).replace(/\u200B/g, "").trim();
+    return t ? "#".repeat(+tag[1]) + " " + t : "";
+  }
+  if(tag === "pre"){
+    const codeEl = n.querySelector("code");
+    const code = ((codeEl || n).textContent || "").replace(/\n+$/, "");
+    const lang = n.getAttribute("data-lang") ||
+      (codeEl && (String(codeEl.className).match(/language-([\w+#.-]+)/) || [])[1]) || "";
+    const f = /^|\n```/.test("\n" + code) && /```/.test(code) ? "~~~" : "```";
+    return f + lang + "\n" + code + "\n" + f;
+  }
+  if(tag === "blockquote")
+    return blocksOf(n).split("\n").map(l => l ? "> " + l : ">").join("\n");
+  if(tag === "ul" || tag === "ol") return listMd(n);
+  if(tag === "hr") return "---";
+  if(tag === "table") return tableMd(n);
+  if(tag === "div" && n.classList && n.classList.contains("tablewrap")){
+    const t = n.querySelector("table");
+    return t ? tableMd(t) : "";
+  }
+  if(tag === "img") return "![" + (n.getAttribute("alt") || "") + "](" + (n.getAttribute("src") || "") + ")";
+  if(tag === "br" || tag === "style" || tag === "script") return "";
+  if(tag === "p" || !n.querySelector(HAS_BLOCK)){
+    const t = inlOf(n).replace(/\u200B/g, "").replace(/[ \t]+$/, "");
+    return t.trim() ? escLineStart(t) : "";
+  }
+  return blocksOf(n);                                  // div などの入れ物
+}
+const blocksOf = el => Array.from(el.childNodes).map(blockNode).filter(s => s !== "").join("\n\n");
+
+function listMd(el){
+  const ordered = el.nodeName.toLowerCase() === "ol";
+  let num = parseInt(el.getAttribute("start") || "1", 10) || 1;
+  const lines = [];
+  Array.from(el.children).forEach(li => {
+    if(li.nodeName.toLowerCase() !== "li") return;
+    const cb = Array.from(li.children).find(c =>
+      c.nodeName.toLowerCase() === "input" && c.getAttribute("type") === "checkbox");
+    let marker = ordered ? (num++) + ". " : "- ";
+    if(cb) marker += cb.checked ? "[x] " : "[ ] ";
+    const pad = " ".repeat(marker.length);
+    const body = (liMd(li) || "").split("\n");
+    const firstLine = body[0] !== undefined ? body[0] : "";
+    lines.push(marker + firstLine);
+    for(let k = 1; k < body.length; k++) lines.push(body[k] ? pad + body[k] : "");
+  });
+  return lines.join("\n");
+}
+function liMd(li){
+  const parts = [];
+  let buf = "";
+  const flush = () => {
+    const t = buf.replace(/^\s+|\s+$/g, "");
+    if(t) parts.push({ tight: true, text: escLineStart(t) });
+    buf = "";
+  };
+  Array.from(li.childNodes).forEach(n => {
+    const tag = n.nodeType === 1 ? n.nodeName.toLowerCase() : "";
+    if(tag === "input") return;
+    if(tag === "ul" || tag === "ol"){ flush(); parts.push({ tight: true, text: listMd(n) }); return; }
+    if(/^(p|pre|blockquote|table|div|hr|h[1-6])$/.test(tag)){
+      flush();
+      const t = blockNode(n);
+      if(t) parts.push({ tight: false, text: t });
+      return;
+    }
+    buf += inlNode(n);
+  });
+  flush();
+  return parts.map((p, k) => (k === 0 ? "" : p.tight ? "\n" : "\n\n") + p.text).join("");
+}
+function tableMd(t){
+  const rows = Array.from(t.querySelectorAll("tr"));
+  if(!rows.length) return "";
+  const cell = c => {
+    const clone = c.cloneNode(true);
+    clone.querySelectorAll("br").forEach(br => br.replaceWith(" <br> "));
+    let text = inlOf(clone).trim().replace(/\|/g, "\\|").replace(/\s*<br>\s*/gi, "<br>").replace(/\n/g, " ");
+    // セル末尾・先頭の余分な <br> や空白を除去（空セルやブラウザの末尾改行プレースホルダー対策）
+    text = text.replace(/^(?:<br>|\s)+/gi, "").replace(/(?:<br>|\s)+$/gi, "").trim();
+    return text;
+  };
+  const head = Array.from(rows[0].children).map(cell);
+  const align = Array.from(rows[0].children).map(c => {
+    const a = (c.style && c.style.textAlign) || "";
+    return a === "center" ? ":---:" : a === "right" ? "---:" : a === "left" ? ":---" : "---";
+  });
+  const lines = ["| " + head.join(" | ") + " |", "| " + align.join(" | ") + " |"];
+  rows.slice(1).forEach(r => {
+    const cs = Array.from(r.children).map(cell);
+    while(cs.length < head.length) cs.push("");
+    lines.push("| " + cs.join(" | ") + " |");
+  });
+  return lines.join("\n");
+}
+
+/* =========================================================
+   5. プレビュー直接編集（WYSIWYG）
+   ========================================================= */
+let previewEdit = store.get(LS.pedit) !== "0";
+let lastFocus = "src";
+const paneOut = $("paneout"), pbtn = $("btn-pedit");
+
+try{
+  document.execCommand("defaultParagraphSeparator", false, "p");
+  document.execCommand("styleWithCSS", false, false);
+}catch(e){}
+
+function setPreviewEdit(on){
+  previewEdit = on;
+  mdEl.contentEditable = on ? "true" : "false";
+  mdEl.spellcheck = false;
+  pbtn.setAttribute("aria-pressed", on ? "true" : "false");
+  paneOut.classList.toggle("editing", on);
+  store.set(LS.pedit, on ? "1" : "0");
+  embAll().forEach(box => { box._emb.force = false; embReload(box); });
+}
+pbtn.addEventListener("click", () => setPreviewEdit(!previewEdit));
+
+let pRaf = 0;
+function syncFromPreview(){
+  cancelAnimationFrame(pRaf);
+  pRaf = 0;                                  // 🤖 0 = 書き戻し待ちなし（GUI エディタ連携で参照）
+  const md = blocksOf(mdEl).replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+  src.value = md ? md + "\n" : "";
+  schedule(true);
+}
+mdEl.addEventListener("input", () => {
+  if(!previewEdit) return;
+  domDirty = true;
+  cancelAnimationFrame(pRaf);
+  pRaf = requestAnimationFrame(syncFromPreview);
+});
+mdEl.addEventListener("blur", () => {
+  if(!previewEdit || asking) return;         // 入力ダイアログ表示中は再描画しない
+  syncFromPreview();
+  render();                                  // ソースを正規化して描き直す
+});
+src.addEventListener("focus", () => { lastFocus = "src"; });
+mdEl.addEventListener("focus", () => { lastFocus = "md"; });
+
+/* チェックボックスは直接編集オフでも操作できる（表示モード時は不可） */
+mdEl.addEventListener("change", e => {
+  const cb = e.target;
+  if(!cb.matches || !cb.matches('input[type="checkbox"]')) return;
+  if(VIEW_MODE){ cb.checked = !cb.checked; return; }   // 🤖 2026-12-19: 表示モードでは切替不可
+  if(previewEdit) return syncFromPreview();
+  if(!toggleTaskInSource(cb)){ cb.checked = !cb.checked; return toast("対応するソース行が見つからない"); }   // 🤖 2026-12-19 code ck c
+  schedule();
+});
+/* 🤖 2026-12-19 code ck c: 旧方式（ソース全体の「- [ ]」を正規表現で数えて何番目かで対応付け）は、コードブロック内の「- [ ]」・
+   引用内のタスク・「[x]」だけの項目で描画と数がずれ、別の行を切り替えていた。押されたチェックボックスを含む最上位ブロックの
+   行範囲で「[ ]」「[x]」の候補を 1 つずつ反転して描画し直し、そのブロック内で押された 1 個だけが変わる候補を書き換える */
+function toggleTaskInSource(cb){
+  const tops = Array.from(mdEl.children), top = tops.find(el => el.contains(cb)), map = [];
+  mdToHtml(src.value, map);
+  if(!top || map.length !== tops.length) return false;
+  const b = map[tops.indexOf(top)], lines = src.value.split("\n"), part = lines.slice(b.l0, b.l1);
+  const states = t => {
+    const tp = document.createElement("template");
+    tp.innerHTML = mdToHtml(t);
+    return Array.from(tp.content.querySelectorAll('input[type="checkbox"]'), c => c.checked);
+  };
+  const base = states(part.join("\n"));
+  const idx = Array.from(top.querySelectorAll('input[type="checkbox"]')).indexOf(cb);
+  if(idx < 0 || base.length !== top.querySelectorAll('input[type="checkbox"]').length) return false;
+  for(let r = 0; r < part.length; r++){
+    for(const m of part[r].matchAll(/\[([ xX])\]/g)){
+      const t = part.slice();
+      t[r] = part[r].slice(0, m.index + 1) + (m[1] === " " ? "x" : " ") + part[r].slice(m.index + 2);
+      const st = states(t.join("\n"));
+      if(st[idx] === cb.checked && st.length === base.length && st.every((v, j) => j === idx || v === base[j])){
+        lines[b.l0 + r] = t[r];
+        src.value = lines.join("\n");
+        return true;
+      }
+    }
+  }
+  return false;
+}   // 🤖 2026-12-19 code ck c: toggleTaskInSource ここまで
+
+/* 貼り付けは対応記法だけに正規化して取り込む */
+mdEl.addEventListener("paste", e => {
+  if(!previewEdit) return;
+  const cd = e.clipboardData;
+  if(!cd) return;
+  const html = cd.getData("text/html"), text = cd.getData("text/plain");
+  if(!html && !text) return;
+  e.preventDefault();
+  if(html){
+    const body = new DOMParser().parseFromString(html, "text/html").body;
+    document.execCommand("insertHTML", false, mdToHtml(blocksOf(body)));
+  }else{
+    document.execCommand("insertText", false, text);
+  }
+  syncFromPreview();
+});
+
+const blockAtCaret = () => {
+  let n = getSelection().anchorNode;
+  while(n && n !== mdEl){
+    if(n.nodeType === 1 && /^(h[1-6]|p|li|blockquote|pre|td|th)$/i.test(n.nodeName))
+      return n.nodeName.toLowerCase();
+    n = n.parentNode;
+  }
+  return "p";
+};
+const cmd = (c, v) => { try{ document.execCommand(c, false, v); }catch(e){} };
+
+/* 入力ダイアログでフォーカスが移る間、プレビュー側のキャレットを保持する。
+   ボタンのクリックで生きた選択が失われることがあるので、直近の位置を常に覚えておく */
+let lastMdRange = null;
+document.addEventListener("selectionchange", () => {
+  const s = getSelection();
+  if(!s.rangeCount) return;
+  const r = s.getRangeAt(0);
+  if(mdEl.contains(r.startContainer)) lastMdRange = r.cloneRange();
+});
+function saveSel(){
+  const s = getSelection();
+  if(s.rangeCount){
+    const r = s.getRangeAt(0);
+    if(mdEl.contains(r.startContainer)) return r.cloneRange();
+  }
+  return lastMdRange && lastMdRange.startContainer.isConnected ? lastMdRange : null;
+}
+function restoreSel(r){
+  mdEl.focus();
+  if(!r || !r.startContainer.isConnected) return;
+  const s = getSelection();
+  s.removeAllRanges();
+  s.addRange(r);
+}
+
+const PACTS = {
+  h:      () => { const b = blockAtCaret(); cmd("formatBlock", b === "h2" ? "h3" : b === "h3" ? "p" : "h2"); },
+  bold:   () => cmd("bold"),
+  italic: () => cmd("italic"),
+  strike: () => cmd("strikeThrough"),
+  code:   () => cmd("insertHTML", "<code>" + esc(String(getSelection()) || "code") + "</code>"),
+  ul:     () => cmd("insertUnorderedList"),
+  ol:     () => cmd("insertOrderedList"),
+  task:   () => cmd("insertHTML", '<ul><li class="task"><input type="checkbox" contenteditable="false"> </li></ul>'),
+  quote:  () => cmd("formatBlock", blockAtCaret() === "blockquote" ? "p" : "blockquote"),
+  link:   async () => {
+            const saved = saveSel();
+            const u = await askText("リンク先 URL", "https://");
+            if(!u) return;
+            restoreSel(saved);
+            cmd("createLink", u);
+          },
+  img:    async () => {
+            const saved = saveSel();
+            const u = await askText("画像 URL", "https://");
+            if(!u) return;
+            restoreSel(saved);
+            cmd("insertImage", u);
+          },
+  fence:  () => cmd("insertHTML", '<pre class="code"><code>code</code></pre><p><br></p>'),
+  table:  async () => {
+            const k = caretBlockIndex();
+            const size = await promptTableSize();
+            if(!size) return;
+            insertEdBlock(tableLines(size), "table", k);
+          },
+  hr:     () => cmd("insertHTML", "<hr><p><br></p>")
+};
+
+mdEl.addEventListener("keydown", e => {
+  if(!previewEdit) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if(mod && !e.altKey){
+    const k = e.key.toLowerCase();
+    const map = { b: "bold", i: "italic", k: "link", e: "code" };
+    if(map[k]){ e.preventDefault(); Promise.resolve(PACTS[map[k]]()).then(syncFromPreview); return; }
+    if(/^[1-6]$/.test(e.key)){ e.preventDefault(); cmd("formatBlock", "h" + e.key); return syncFromPreview(); }
+  }
+  if(e.key === "Tab"){
+    if(blockAtCaret() === "li"){
+      e.preventDefault();
+      cmd(e.shiftKey ? "outdent" : "indent");
+      syncFromPreview();
+      return;
+    }
+  }
+  if(e.key === "Enter"){
+    const b = blockAtCaret();
+    if(b === "td" || b === "th"){             // リスト・引用の中の表（埋め込みにならない）はセル内改行のみ
+      e.preventDefault();
+      document.execCommand("insertLineBreak");
+      syncFromPreview();
+      return;
+    }
+    if(b === "pre"){
+      // pre 内での改行は通常改行文字
+      e.preventDefault();
+      const sel = getSelection();
+      if(sel.rangeCount > 0){
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const tn = document.createTextNode("\n");
+        range.insertNode(tn);
+        range.setStartAfter(tn);
+        range.setEndAfter(tn);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      syncFromPreview();
+      return;
+    }
+    if(b === "li"){
+      let n = getSelection().anchorNode;
+      let li = null;
+      while(n && n !== mdEl){
+        if(n.nodeType === 1 && n.nodeName.toLowerCase() === "li"){ li = n; break; }
+        n = n.parentNode;
+      }
+      if(li && li.classList.contains("task")){
+        e.preventDefault();
+        const textContent = Array.from(li.childNodes)
+          .filter(node => node.nodeName.toLowerCase() !== "input")
+          .map(node => node.textContent).join("").trim();
+        const parentUl = li.parentNode;
+        if(textContent === ""){
+          // 空のタスク項目で Enter -> タスクリストを抜けて段落にする
+          const p = document.createElement("p");
+          p.innerHTML = "<br>";
+          li.remove();
+          if(parentUl && !parentUl.children.length) parentUl.remove();
+          else if(parentUl) parentUl.insertAdjacentElement("afterend", p);
+          else mdEl.appendChild(p);
+          const range = document.createRange();
+          range.selectNodeContents(p);
+          range.collapse(true);
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }else{
+          // 新しいタスク項目 (- [ ]) を作成
+          const newLi = document.createElement("li");
+          newLi.className = "task";
+          newLi.innerHTML = '<input type="checkbox" contenteditable="false"> <br>';
+          li.insertAdjacentElement("afterend", newLi);
+          const range = document.createRange();
+          range.setStart(newLi.childNodes[1], 1);
+          range.collapse(true);
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        syncFromPreview();
+        return;
+      }
+    }
+  }
+});
+
+/* =========================================================
+   6. 🤖 埋め込みエディタ連携（2026-12-17 案 a）
+   最上位の表 → table/table.html、シーケンス図 → seqedit/seqedit.html、状態遷移図 → statediagram/statediagram.html（🤖 2026-12-18 追加）を
+   プレビュー内の iframe（?mdedit&inline、直接編集 ON または個別に編集状態にした時は ?e も付く）で表示する。
+   子 → 親: ready / size {h} / src {src}（変更毎の全文）/ commit {src}（Ctrl+S）/ wantEdit（表示中のダブルクリック）
+   親 → 子: set {src}（ソース側の変更）/ theme {theme} / measure（本文幅の変更時に高さの再計測を頼む。🤖 2026-12-17 追加）
+   ========================================================= */
+const EDITORS = {
+  seq:   { url: "seqedit/seqedit.html", name: "シーケンス図" },   // 🤖 2026-12-19 code ck a: 案 b 用の tpl を削除
+  state: { url: "statediagram/statediagram.html", name: "状態遷移図" },   // 🤖 2026-12-18 (2026-12-19 tpl 削除)
+  table: { url: "table/table.html",     name: "表" }   // 🤖 2026-12-19 tpl 削除
+};
+const SEQ_NEW = ["```mermaid", "sequenceDiagram", "  participant A", "  participant B", "  A->>B: メッセージ", "```"];
+const STATE_NEW = ["```mermaid", "stateDiagram-v2", "    [*] --> State1", "    State1 --> [*]", "```"];   // 🤖 2026-12-18
+const embKey = (ed, text) => "emb:" + ed + ":" + text;
+const embAll = () => Array.from(mdEl.querySelectorAll(":scope > .emb")).filter(b => b._emb);
+const normNL = t => String(t).replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+const themeNow = () => document.documentElement.dataset.theme || "";
+/* 🤖 2026-12-19 code ck a: 案 b（srcdoc で開く 1 ファイル版）用の edCache / edDoc を削除 */
+function embCreate(ed, text){
+  const box = document.createElement("div");
+  box.className = "emb";
+  box.dataset.ed = ed;
+  box.contentEditable = "false";
+  const f = document.createElement("iframe");
+  f.title = EDITORS[ed].name + "エディタ";
+  f.style.height = Math.min(640, 40 + text.split("\n").length * (ed === "table" ? 34 : 30)) + "px";   // 子から高さが届くまでの目安
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "emb-btn";
+  btn.addEventListener("mousedown", e => e.preventDefault());
+  btn.addEventListener("click", () => embForce(box, box._emb.mode !== "edit"));
+  box.append(f, btn);
+  box._emb = { ed, src: text, loaded: "", frame: f, btn, mode: "", force: false, ready: false };
+  embReload(box);
+  return box;
+}
+const embWant = box => !VIEW_MODE && (previewEdit || box._emb.force) ? "edit" : "view";   // 🤖 2026-12-19: 表示モードでは常に表示状態
+function embReload(box){
+  const m = box._emb, mode = embWant(box);
+  if(mode === m.mode) return;
+  m.mode = mode;
+  m.ready = false;
+  m.loaded = m.src;
+  box.dataset.mode = mode;
+  m.btn.textContent = mode === "edit" ? "表示に戻す" : "✎ " + EDITORS[m.ed].name + "を編集";
+  m.btn.title = mode === "edit" ? "編集状態を終えて表示に戻す" : "このブロックを編集状態にする (ダブルクリックでも可)";
+  const qs = "?" + (mode === "edit" ? "e&" : "") + "mdedit&inline", hash = "#src=" + encodeURIComponent(m.src);
+  m.frame.src = new URL(EDITORS[m.ed].url, location.href).href.split(/[?#]/)[0] + qs + hash;   // 🤖 2026-12-19 code ck a: 案 b の srcdoc 分岐を削除
+}
+function embPost(box, msg){
+  try{ box._emb.frame.contentWindow.postMessage(Object.assign({ mdedit: 1 }, msg), "*"); }catch(e){}
+}
+/* ソース側の変更を子へ送る（読込中なら ready で送る） */
+function embSet(box, text){
+  const m = box._emb;
+  box._key = embKey(m.ed, text);
+  if(text === m.src) return;
+  m.src = text;
+  if(m.ready) embPost(box, { type: "set", src: text });
+}
+function embForce(box, on){
+  box._emb.force = on;
+  embReload(box);
+  if(on) embFocus(box);
+}
+function embFocus(box){
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const f = box._emb.frame, go = () => { try{ f.focus(); f.contentWindow.focus(); }catch(e){} };
+  if(box._emb.ready) go(); else box._emb.onready = go;
+}
+/* 子の編集結果をソースへ反映（その埋め込みの行範囲を置き換える） */
+function embFromChild(box, text){
+  const m = box._emb, next = normNL(text);
+  if(next === m.src) return;
+  if(previewEdit && pRaf) syncFromPreview();             // 直接編集の書き戻し待ちを先に反映
+  if(raf){ cancelAnimationFrame(raf); render(); }         // 描画待ちがあれば DOM とソースを揃えてから位置を求める
+  const k = embAll().indexOf(box);
+  const map = [];
+  mdToHtml(src.value, map);
+  const r = map.filter(b => b.ed)[k];
+  const lines = src.value.split("\n");
+  let s0, s1;
+  if(r && lines.slice(r.l0, r.l1).join("\n") === m.src){
+    s0 = r.l0 ? lines.slice(0, r.l0).join("\n").length + 1 : 0;
+    s1 = s0 + m.src.length;
+  }else{
+    s0 = src.value.indexOf(m.src);                       // 位置がずれていれば元の本文で探す
+    if(s0 < 0) return toast("埋め込みの元のブロックが見つかりません（ソースを確認してください）");
+    s1 = s0 + m.src.length;
+  }
+  src.setRangeText(next, s0, s1, "preserve");
+  m.src = next;
+  box._key = embKey(m.ed, next);
+  schedule();
+}
+addEventListener("message", e => {
+  const d = e.data;
+  if(!d || d.mdedit !== 1) return;
+  const box = embAll().find(b => b._emb.frame.contentWindow === e.source);
+  if(!box) return;
+  const m = box._emb;
+  if(d.type === "ready"){
+    m.ready = true;
+    embPost(box, { type: "theme", theme: themeNow() });
+    if(m.src !== m.loaded) embPost(box, { type: "set", src: m.src });
+    if(m.onready){ const f = m.onready; m.onready = null; f(); }
+  }else if(d.type === "size"){
+    m.frame.style.height = Math.max(24, Math.ceil(+d.h || 0)) + "px";
+  }else if(d.type === "src" && typeof d.src === "string" && m.mode === "edit"){
+    embFromChild(box, d.src);
+  }else if(d.type === "commit" && typeof d.src === "string"){
+    if(VIEW_MODE) return toast("表示モードでは保存できません（右上の編集ボタンで編集モードへ）");   // 🤖 2026-12-19: 表示モード時の保存抑止
+    embFromChild(box, d.src);
+    if(!embedded) save();   // 🤖 2026-12-18: 埋め込みの表・図エディタ内での Ctrl+S も上書き保存 (seqedit 準拠)
+  }else if(d.type === "wantEdit"){
+    if(!VIEW_MODE) embForce(box, true);   // 🤖 2026-12-19: 表示モードでは編集状態にしない
+  }else if(d.type === "fileDrag"){   // 🤖 2026-12-19: iframe 上へ直接ファイルドラッグ進入時、透過して以降の dragover/drop を親で受ける
+    if(!embedded){ document.body.classList.add("file-drag"); dragDepth = Math.max(dragDepth, 1); }
+  }
+});
+/* 🤖 2026-12-17: 本文の幅が変わったら埋め込みへ高さの再計測を頼む（全幅表示で表の高さが幅に依存するため）。
+   画面外の iframe では子の requestAnimationFrame・ResizeObserver が呼ばれない（file:// で開く案 a、2026-12-17 Chrome で確認） */
+let embLastW = -1;
+new ResizeObserver(() => {
+  const w = mdEl.clientWidth;
+  if(w === embLastW) return;
+  embLastW = w;
+  embAll().forEach(box => embPost(box, { type: "measure" }));
+}).observe(mdEl);   // 🤖 measure 送信ここまで
+/* フォーカスのある埋め込みに枠を付ける（iframe 内の操作は親に届かないのでフォーカス移動で判定） */
+function embMarkActive(){
+  const a = document.activeElement;
+  embAll().forEach(b => b.classList.toggle("on", a === b._emb.frame));
+}
+addEventListener("blur", () => setTimeout(embMarkActive, 0));
+addEventListener("focus", () => setTimeout(embMarkActive, 0));
+document.addEventListener("focusin", embMarkActive);
+
+/* カーソルのある最上位ブロックの番号（直接編集）/ 行（ソース）から、そのブロックの後ろに挿入する位置を求める */
+function caretBlockIndex(){
+  if(!(previewEdit && lastFocus === "md")) return null;
+  const sel = getSelection();
+  let n = sel && sel.anchorNode;
+  while(n && n.parentNode !== mdEl) n = n.parentNode;
+  return n && n.nodeType === 1 ? Array.from(mdEl.children).indexOf(n) : -1;
+}
+function insertEdBlock(blk, ed, k){
+  if(k === undefined) k = caretBlockIndex();
+  const map = [];
+  let at;
+  if(k !== null){                                         // 直接編集: カーソルのあるブロックの後ろ（無ければ末尾）
+    const cnt = mdEl.children.length;
+    if(pRaf) syncFromPreview();
+    mdToHtml(src.value, map);
+    at = k >= 0 && map.length === cnt ? map[k].l1 : Infinity;
+  }else{                                                  // ソース: カーソル行を含むブロックの後ろ
+    const ln = lineOfOffset(src.selectionStart);
+    mdToHtml(src.value, map);
+    const b = map.find(x => ln >= x.l0 && ln < x.l1);
+    at = b ? b.l1 : ln + 1;
+  }
+  const lines = src.value.replace(/\n+$/, "").split("\n");
+  if(lines.length === 1 && lines[0] === "") lines.length = 0;
+  at = Math.min(at, lines.length);
+  const before = lines.slice(0, at), after = lines.slice(at);
+  const pre = before.length && before[before.length - 1].trim() ? [""] : [];
+  const post = after.length && after[0].trim() ? [""] : [];
+  const l0 = before.length + pre.length;
+  src.value = before.concat(pre, blk, post, after).join("\n") + "\n";
+  schedule();
+  cancelAnimationFrame(raf);
+  render();
+  const box = embAtLine(l0);
+  if(box) embForce(box, true);
+}
+const lineOfOffset = o => src.value.slice(0, o).split("\n").length - 1;
+function embAtLine(ln){
+  const map = [];
+  mdToHtml(src.value, map);
+  const k = map.filter(b => b.ed).findIndex(b => ln >= b.l0 && ln < b.l1);
+  return k < 0 ? null : embAll()[k] || null;
+}
+function embAtCaret(){
+  let box = null;
+  if(previewEdit && lastFocus === "md"){
+    const k = caretBlockIndex();
+    const el = k >= 0 ? mdEl.children[k] : null;
+    box = el && el._emb ? el : null;
+  }else{
+    box = embAtLine(lineOfOffset(src.selectionStart));
+  }
+  if(!box) return toast("カーソル位置に表・シーケンス図・状態遷移図がありません");
+  if(document.body.dataset.view === "write") setView("split");
+  embForce(box, true);
+}
+
+/* 🤖 2026-12-19: 非同期 #z= 復号を含む起動処理 */
+async function init(){
+  const param = await readParams();
+  const draft = store.get(LS.draft);
+  src.value = (param ? param.text : (draft !== null ? draft : SAMPLE)).replace(/\u200B/g, "").replace(/\n{3,}/g, "\n\n");
+  if(!embedded && !VIEW_MODE){   // 起動時、本文が前回の下書きと同じなら前回のファイルとの対応を戻す
+    const t0 = src.value, d0 = draft === null ? null : draft.replace(/\u200B/g, "").replace(/\n{3,}/g, "\n\n");
+    if(d0 !== null && d0 === t0){
+      const f = await fileLoad();   // 🤖 2026-12-19: 起動直後の Ctrl+S で取りこぼさないよう待機
+      if(f && !file && src.value === t0) fileSet(f, true);
+    }else fileSet(null);
+  }
+  render();
+  cursorInfo();
+  if(VIEW_MODE){
+    previewEdit = false;
+    mdEl.contentEditable = "false";
+  }else{
+    setPreviewEdit(previewEdit);
+    renderUrlMode();
+    await syncUrl();
+  }
+}
+init();
+</script>

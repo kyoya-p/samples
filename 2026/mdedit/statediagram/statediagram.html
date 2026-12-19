@@ -318,7 +318,7 @@ document.head.insertAdjacentHTML('beforeend', '<style id="svgCss">' + SVG_CSS + 
 
 /* ================= 基本 ================= */
 const $ = s => document.querySelector(s);
-const QS = new URLSearchParams(window.MDEDIT_QS || location.search);   // MDEDIT_QS / MDEDIT_HASH: mdedit_b が srcdoc で開く時の代わり
+const QS = new URLSearchParams(location.search);   // 🤖 2026-12-19 code ck d: 案 b (mdedit_b が srcdoc で開く時) 用の window.MDEDIT_QS を削除
 const VIEW_MODE = !QS.has('e');
 const IN_MDEDIT = (() => { try { return window.parent !== window && QS.has('mdedit'); } catch (e) { return false; } })();
 const ta = $('#src'), stage = $('#stage'), view = $('#view'), ied = $('#ied'), ied2 = $('#ied2'), menu = $('#menu');
@@ -372,23 +372,64 @@ const IDC = '[^\\s:\\-\\[\\]"{}<>][^\\s:\\-\\[\\]"{}<>]*';   // ID に - は使�
 const KIND = '(<<(choice|fork|join)>>|\\[\\[(choice|fork|join)\\]\\])';
 const RX = {
   header: /^stateDiagram(?:-v2)?\s*(?:%%.*)?$/,
-  dir: /^direction\s+(TB|BT|LR|RL)\s*$/,
+  dir: /^direction\s+(TB|BT|RL|LR)/i,   // 🤖 2026-12-19 code ck c: 本家は大小文字を問わず、後ろの文字は無視 (旧: /^direction\s+(TB|BT|LR|RL)\s*$/)
   classDef: /^classDef\s+(\S+)\s+(.+?)\s*;?\s*$/,
   klass: /^class\s+(.+?)\s+([^\s,;]+)\s*;?\s*$/d,
   style: /^style\s+(\S+)\s+(.+?)\s*;?\s*$/d,
-  note1: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*:\s?(.*)$/d,
-  noteB: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*$/d,
-  noteF: /^note\s+"[^"]*"\s+as\s+\S+\s*$/,
-  noteEnd: /^end\s+note\s*$/,
-  alias: /^state\s+"([^"]*)"\s+as\s+([^\s{<":\[]+)\s*(\{)?\s*$/d,
-  aliasK: new RegExp('^state\\s+"[^"]*"\\s+as\\s+\\S+?\\s*' + KIND),
-  decl: new RegExp('^state\\s+([^\\s{<":\\[]+)\\s*' + KIND + '?\\s*(\\{)?\\s*$', 'd'),
+  // 🤖 2026-12-19 code ck c: note / state 系 (as・left of・right of・end note・<<choice>> 等を含む) は本家と同じく大小文字を問わない (下 7 行に i フラグを追加)
+  note1: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*:\s?(.*)$/di,   // 🤖 i
+  noteB: /^note\s+(left|right)\s+of\s+([^\s:]+)\s*$/di,   // 🤖 i
+  noteF: /^note\s+"[^"]*"\s+as\s+\S+\s*$/i,   // 🤖 i
+  noteEnd: /^end\s+note\s*$/i,   // 🤖 i
+  alias: /^state\s+"([^"]*)"\s+as\s+([^\s{<":\[]+)\s*(\{)?\s*$/di,   // 🤖 i
+  aliasD: /^state\s+"([^"]*)"\s+as\s+([^\s{<":\[]+):([^:{]*)(?::[^{]*)?$/di,   // 🤖 2026-12-19 code ck c: state "d1" as s1:d2 (本家は ID s1、説明 d1 と d2。3 つ目以降の : は捨てる。{ 付きは対象外)
+  aliasK: new RegExp('^state\\s+"[^"]*"\\s+as\\s+\\S+?\\s*' + KIND, 'i'),   // 🤖 i
+  decl: new RegExp('^state\\s+([^\\s{<":\\[]+)\\s*' + KIND + '?\\s*(\\{)?\\s*$', 'di'),   // 🤖 i
   misc: /^(?:hide\s+empty\s+description|scale\s+\d+\s+width|click\s+\S.*)$/,
   trans: new RegExp('^(\\[\\*\\]|' + IDC + ')(?::::([\\w-]+))?\\s*-->\\s*(\\[\\*\\]|' + IDC + ')(?::::([\\w-]+))?(?:\\s*:\\s?(.*?))?\\s*$', 'd'),
   desc: new RegExp('^(' + IDC + ')\\s*:\\s?(.*?)\\s*$', 'd'),
   descC: new RegExp('^(' + IDC + '):::([\\w-]+)\\s*:\\s?(.*?)\\s*$', 'd'),
   bare: new RegExp('^(' + IDC + ')(?::::([\\w-]+))?\\s*$', 'd')
 };
+/* 🤖 2026-12-19 code ck e: 本家 mermaid 11.17.2 (ヘッドレス Chrome で mermaid.parse / getDiagramFromText を実行して確認) の字句規則に合わせた検査
+   🤖 DIR_IN: 大小文字を問わず direction TB|BT|RL|LR を含む行は、行内のどこにあっても向きの指定として読まれ、行の残り (遷移・説明・ノート等) が捨てられる。
+   🤖   ルートでは全行 (%% だけの行は本家が前処理で除くので対象外。行末の %% コメントは対象)、複合状態の中では state / classDef / class / style 行が対象外
+   🤖 labColon: 遷移ラベル・説明の : は直後に : ; 行末が来ると解釈エラー (x::y・末尾の x: でエラー、末尾の空白があれば可)。; より後ろは見ない */
+const DIR_IN = /direction\s+(TB|BT|RL|LR)/i;   // 🤖 2026-12-19 code ck e
+const labColon = raw => /:(?=:|$)/.test(raw.split(';')[0]);   // 🤖 2026-12-19 code ck e: raw は説明の先頭から行末まで (末尾の空白を含む)
+const guiTextNg = (t, alias) => DIR_IN.test(t) ? `direction ${DIR_IN.exec(t)[1]} を含む文は本家 Mermaid で向きの指定として読まれ、行が消える`   // 🤖 2026-12-19 code ck e: GUI で書く遷移ラベル・説明・別名 (alias=true は " " 内なので : は検査しない) の検査
+  : !alias && labColon(t) ? ':: や末尾の : は本家 Mermaid で解釈エラー' : '';   // 🤖 2026-12-19 code ck e
+/* 🤖 2026-12-19 code ck c: 1 行に書いた複合状態を区切る。本家 11.17.2 で受理を確認した形: state X { a --> b } / state X { a } / state X { state Y { a --> b } } /
+   🤖 state "名前" as X { a --> b } / { の後に続けて次の行で閉じる / 中身の行末で閉じる (a --> b })。ラベル・説明 (: の後) は } まで読むので閉じない (本家も解釈エラー)
+   🤖 返す各区切りは、元の行の区切りより前を空白で埋めた文字列 (列位置が元の行と一致し、参照位置 refs をそのまま使える)。区切れなければ [raw] */
+function splitSegs(raw) {   // 🤖
+  const out = [];   // 🤖
+  let col = 0;   // 🤖 ここまでを区切り済み
+  for (let g = 0; g < 50; g++) {   // 🤖 先頭の state X { を順に切り出す
+    const rest = raw.slice(col), t = rest.trim();   // 🤖
+    const m = /^state\s+(?:"[^"]*"\s+as\s+)?[^\s{"<\[:]+\s*\{/i.exec(t);   // 🤖
+    if (!m) break;   // 🤖
+    const after = t.slice(m[0].length).trim();   // 🤖
+    if (!after || after.startsWith('%%')) break;   // 🤖 { で終わる普通の行
+    const end = col + leadOf(rest) + m[0].length;   // 🤖
+    out.push(' '.repeat(col) + raw.slice(col, end)); col = end;   // 🤖
+  }   // 🤖
+  let body = raw.slice(col);   // 🤖 col から先 (前は空白で埋めて使う)
+  const tail = [];   // 🤖 行末の } (後ろから)
+  if (!/^\s*(?:accDescr|classDef|class|style)\b/i.test(body)) for (let g = 0; g < 50; g++) {   // 🤖 accDescr { } と、行末まで読む文は対象外
+    let t = body.trimEnd();   // 🤖
+    const ci = t.indexOf('%%');   // 🤖 行末の %% コメント (: より前のみ。本家 11.17.2 で state X { a --> b } %% c の受理を確認)
+    if (ci >= 0 && !t.slice(0, ci).replace(/:::/g, '').includes(':')) t = t.slice(0, ci).trimEnd();   // 🤖
+    if (!t.endsWith('}')) break;   // 🤖
+    const before = t.slice(0, -1);   // 🤖
+    if (!before.trim() || before.replace(/:::/g, '').includes(':')) break;   // 🤖 } だけ (普通の行)、または説明・ラベルが } まで読む (::: クラスは除く)
+    tail.unshift(' '.repeat(col + t.length - 1) + '}');   // 🤖
+    body = before;   // 🤖
+  }   // 🤖
+  if (!out.length && !tail.length) return [raw];   // 🤖
+  if (body.trim()) out.push(' '.repeat(col) + body);   // 🤖
+  return out.concat(tail);   // 🤖
+}   // 🤖 splitSegs ここまで
 function newScope(M, id, line0, parent) {
   const S = { key: id == null ? '#root' : id, id, parent, line0, line1: -1, dir: null, dirLine: -1, regions: [] };
   M.scopes.push(S); newRegion(M, S, -1); return S;
@@ -402,6 +443,8 @@ function parse(lines, b0, b1) {
   const M = { lines, b0, b1, dir: 'TB', dirLine: -1, title: '', header: -1, states: new Map(), edges: [], notes: [], classDefs: new Map(), classStmts: [],
     refs: [], errors: [], warns: [], byLine: new Map(), scopes: [], regions: [], unit: 4, accTitle: '', accDescr: '', lateKinds: [] };
   const root = M.root = newScope(M, null, b0 - 1, null);
+  M.styleStmts = [];   // 🤖 2026-12-19 code ck e: style 文 (状態の削除で行ごと消さず、その ID だけ外して書き直すため)
+  M.oneLine = new Set(); M.segs = new Map();   // 🤖 2026-12-19 code ck c: 1 行に書いた複合状態を含む行と、その区切り (splitSegs)
   const err = (line, msg) => M.errors.push({ line, msg });
   const warn = (line, msg) => M.warns.push({ line, msg });
   let i = b0;
@@ -440,7 +483,10 @@ function parse(lines, b0, b1) {
   let note = null, acc = false;
   if (M.header < 0) i = b1;   // ヘッダが無ければ中身は読まない
   for (; i < b1; i++) {
-    const raw = lines[i], lead = leadOf(raw);
+   const segs = note || acc ? [lines[i]] : splitSegs(lines[i]);   // 🤖 2026-12-19 code ck c: 1 行に書いた複合状態 (state X { a --> b }) を区切りごとに読む。各区切りは前を空白で埋めた行なので列位置は元の行と同じ
+   if (segs.length > 1) { M.oneLine.add(i); M.segs.set(i, segs); }   // 🤖 2026-12-19 code ck c
+   for (const raw of segs) {   // 🤖 2026-12-19 code ck c: 以下 (この for の } まで) の本体は字下げを変えていない。continue は次の区切りへ
+    const lead = leadOf(raw);   // 🤖 2026-12-19 code ck c: 旧 const raw = lines[i], lead = leadOf(raw);
     let t = raw.trim();
     const top = stack[stack.length - 1];
     if (note) {
@@ -451,6 +497,10 @@ function parse(lines, b0, b1) {
     }
     if (acc) { if (/\}\s*$/.test(t)) acc = false; continue; }
     if (!t || t.startsWith('%%')) continue;
+    if (!/^direction(\s|$)/i.test(t) && DIR_IN.test(raw) && (!stack[stack.length - 1].S.id || !/^(?:state|classDef|class|style)\s|^#/i.test(t))) {   // 🤖 2026-12-19 code ck e (code ck c: 大小文字無視、複合状態の中の # 行も対象外)
+      err(i, `direction ${DIR_IN.exec(raw)[1]} を含む行は本家 Mermaid で向きの指定として読まれ、行の内容が捨てられる`); continue;   // 🤖 2026-12-19 code ck e
+    }   // 🤖 2026-12-19 code ck e
+    if (t.startsWith('#')) continue;   // 🤖 2026-12-19 code ck c: # で始まる行は本家ではコメント (ルートで direction XX を含む時だけ上で向きの指定になる)
     const ci = t.indexOf('%%');   // 行末コメント (本家は : より後ろの %% をラベルの一部として扱う)
     if (ci > 0 && !t.slice(0, ci).includes(':')) t = t.slice(0, ci).trimEnd();
     const R = top.R, S = top.S;
@@ -464,8 +514,10 @@ function parse(lines, b0, b1) {
       if (S === root) { err(i, '並行領域 -- は複合状態の中だけ (本家 Mermaid は解釈エラー)'); continue; }
       top.R = newRegion(M, S, i); M.byLine.set(i, { k: 'sep', key: 's:' + S.id }); continue;
     }
-    if (/^direction(\s|$)/.test(t)) {
+    if (/^direction(\s|$)/i.test(t)) {   // 🤖 2026-12-19 code ck c: i を追加
       if ((m = RX.dir.exec(t))) {
+        m[1] = m[1].toUpperCase();   // 🤖 2026-12-19 code ck c
+        if (t.slice(m[0].length).trim()) warn(i, 'direction の向きより後ろは本家 Mermaid で無視される');   // 🤖 2026-12-19 code ck c
         if (S === root) { M.dir = m[1]; M.dirLine = i; } else { S.dir = m[1]; S.dirLine = i; }
         M.byLine.set(i, { k: 'dir', key: S.id != null ? 's:' + S.id : null }); touch(R, i, lead);
       } else err(i, 'direction は TB / BT / LR / RL (本家 Mermaid は TD などを向きとして扱わない)');
@@ -479,6 +531,7 @@ function parse(lines, b0, b1) {
       if (!(m = RX.classDef.exec(t))) err(i, 'classDef の形式: classDef 名前 属性:値,...');
       else if (m[1].includes(',')) err(i, 'classDef の名前は 1 つ (本家 Mermaid は , 区切りを解釈できない)');
       else if (m[1] === 'default') err(i, 'classDef default は本家 Mermaid で解釈エラー');
+      else if (!/^\w+$/.test(m[1])) err(i, 'classDef の名前は英数字と _ だけ (本家 Mermaid は - や日本語を含む名前で解釈エラー)');   // 🤖 2026-12-19 code ck e
       else { M.classDefs.set(m[1], m[2]); M.byLine.set(i, { k: 'classDef' }); touch(R, i, lead); }
       continue;
     }
@@ -494,11 +547,12 @@ function parse(lines, b0, b1) {
       if ((m = RX.style.exec(t))) {
         const off = lead + m.indices[1][0];
         for (const mm of m[1].matchAll(/[^,]+/g)) { const s = getS(mm[0], R, i, off + mm.index, off + mm.index + mm[0].length, 'style'); s.style.push(m[2]); }
+        M.styleStmts.push({ line: i, lead, ids: m[1].split(',').filter(Boolean), rest: raw.slice(lead + m.indices[1][1]) });   // 🤖 2026-12-19 code ck e
         M.byLine.set(i, { k: 'style' }); touch(R, i, lead);
       } else err(i, 'style 文の形式: style 状態ID 属性:値,...');
       continue;
     }
-    if (/^note\s/.test(t)) {
+    if (/^note\s/i.test(t)) {   // 🤖 2026-12-19 code ck c: i を追加
       if (RX.noteF.test(t)) { warn(i, '浮動ノート (note "…" as 名前) は本家 Mermaid でも描かれない'); touch(R, i, lead); continue; }
       let single = true;
       if (!(m = RX.note1.exec(t))) { m = RX.noteB.exec(t); single = false; }
@@ -506,19 +560,29 @@ function parse(lines, b0, b1) {
         if (single && m[3].includes(':')) { err(i, '1 行のノートに : は使えない (本家 Mermaid は解釈エラー)。note … end note の複数行形式にする'); continue; }
         if (single) labChk(m[3], i, true);
         const s = m[2] === '[*]' ? pseudo(R, 'start') : getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'note');
-        const n = { idx: M.notes.length, target: s.id, tok: m[2], side: m[1], text: single ? [m[3]] : [], line0: i, line1: single ? i : -1, R, lead,
+        const n = { idx: M.notes.length, target: s.id, tok: m[2], side: m[1].toLowerCase(), text: single ? [m[3]] : [], line0: i, line1: single ? i : -1, R, lead,   // 🤖 2026-12-19 code ck c: side を小文字に (Left of も受理)
           sideSpan: [lead + m.indices[1][0], lead + m.indices[1][1]] };
         M.notes.push(n); M.byLine.set(i, { k: 'note', key: 'n:' + n.idx });
         if (single) touch(R, i, lead); else { note = n; if (R.first < 0) { R.first = i; R.indent = lead; } }
       } else err(i, 'note の形式: note left of 状態 : 文 / note right of 状態 ～ end note');
       continue;
     }
-    if (/^state\s/.test(t)) {
+    if (/^state\s/i.test(t)) {   // 🤖 2026-12-19 code ck c: i を追加
       if (RX.aliasK.test(t)) { err(i, '別名と <<choice>> / <<fork>> / <<join>> は同じ行に書けない (本家 Mermaid は別の状態として扱う)'); continue; }
-      if (/^state\s+[^\s":{]+\s*:/.test(t)) { warn(i, 'state ID : 説明 の形は本家 Mermaid で状態にならない (ID : 説明 と書く)'); continue; }
-      if (/\{\s*\S/.test(t.replace(/^state\s+"[^"]*"/, ''))) { err(i, '{ の後は改行が必要 (1 行に書いた複合状態は未対応。本家 Mermaid は受理する)'); continue; }
+      if (/^state\s+[^\s":{]+\s*:/i.test(t)) {   // 🤖 2026-12-19 code ck c: i を追加
+        warn(i, 'state ID : 説明 の形は本家 Mermaid で状態にならない (ID : 説明 と書く)'); continue; }   // 🤖 2026-12-19 code ck c: 上の行の i 追加に伴い改行
+      if (/\{\s*\S/.test(t.replace(/^state\s+"[^"]*"/i, ''))) { err(i, '{ の後の書き方を解釈できない'); continue; }   // 🤖 2026-12-19 code ck c: 1 行の複合状態は splitSegs で区切るので、ここに来るのは区切れない形だけ (旧: 「{ の後は改行が必要 (1 行に書いた複合状態は未対応…)」)
       let s = null, open = false;
-      if ((m = RX.alias.exec(t))) {
+      if ((m = RX.aliasD.exec(t))) {   // 🤖 2026-12-19 code ck c: state "d1" as s1:d2
+        if (!m[1]) { err(i, '別名が空 (本家 Mermaid は解釈エラー)'); continue; }   // 🤖
+        if (bad(m[2], i)) continue;   // 🤖
+        labChk(m[1], i, false);   // 🤖
+        s = getS(m[2], R, i, lead + m.indices[2][0], lead + m.indices[2][1], 'alias');   // 🤖
+        s.labels.push({ text: m[1], line: i, c0: lead + m.indices[1][0], c1: lead + m.indices[1][1], t: 'alias' });   // 🤖
+        const d = m[3], d0 = lead + m.indices[3][0] + (d.length - d.trimStart().length), d1 = lead + m.indices[3][1] - (d.length - d.trimEnd().length);   // 🤖
+        if (d.trim()) s.labels.push({ text: d.trim(), line: i, c0: d0, c1: d1, t: 'aliasDesc' });   // 🤖 aliasDesc: : の後ろの説明 (消す時は : から消す)
+        if (/:/.test(t.slice(m.indices[3][1]))) warn(i, '2 つ目以降の : より後ろは本家 Mermaid で表示されない');   // 🤖
+      } else if ((m = RX.alias.exec(t))) {   // 🤖 2026-12-19 code ck c: 旧 if
         if (!m[1]) { err(i, '別名が空 (本家 Mermaid は解釈エラー)'); continue; }
         if (bad(m[2], i)) continue;
         labChk(m[1], i, false);
@@ -527,7 +591,7 @@ function parse(lines, b0, b1) {
         open = !!m[3];
       } else if ((m = RX.decl.exec(t))) {
         if (bad(m[1], i)) continue;
-        const isNew = !M.states.has(m[1]), kind = m[3] || m[4] || null;
+        const isNew = !M.states.has(m[1]), kind = (m[3] || m[4] || '').toLowerCase() || null;   // 🤖 2026-12-19 code ck c: <<Choice>> 等も受理するので小文字に
         open = !!m[5];
         s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], kind || open ? 'decl' : 'declOnly');
         if (kind) {
@@ -552,6 +616,8 @@ function parse(lines, b0, b1) {
       const I = m.indices;
       if ((m[1] !== '[*]' && bad(m[1], i)) || (m[3] !== '[*]' && bad(m[3], i))) continue;
       if (m[5] === '') { err(i, 'ラベルの無い : は本家 Mermaid で解釈エラー'); continue; }
+      if ((m[2] || '').includes('-') || (m[4] || '').includes('-')) { err(i, 'クラス名に - は使えない (本家 Mermaid は解釈エラー)'); continue; }   // 🤖 2026-12-19 code ck e
+      if (m[5] && labColon(raw.slice(lead + I[5][0]))) { err(i, 'ラベルの :: や末尾の : は本家 Mermaid で解釈エラー'); continue; }   // 🤖 2026-12-19 code ck e
       if (m[5]) labChk(m[5], i, true);
       const sa = m[1] === '[*]' ? pseudo(R, 'start') : getS(m[1], R, i, lead + I[1][0], lead + I[1][1], 'edge');
       const sb = m[3] === '[*]' ? pseudo(R, 'end') : getS(m[3], R, i, lead + I[3][0], lead + I[3][1], 'edge');
@@ -566,12 +632,15 @@ function parse(lines, b0, b1) {
     if (t === '[*]') { pseudo(R, 'start'); touch(R, i, lead); continue; }
     // ID:::クラス は遷移の行でだけ有効 (本家は ID だけの行・説明行では適用しない)
     if ((m = RX.bare.exec(t)) && !KW.has(m[1]) && !BAD_ID.has(m[1])) {
+      if ((m[2] || '').includes('-')) { err(i, 'クラス名に - は使えない (本家 Mermaid は解釈エラー)'); continue; }   // 🤖 2026-12-19 code ck e
       const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'bare');
       if (m[2]) warn(i, ':::クラス は遷移の行でだけ有効 (本家 Mermaid はこの形では適用しない)');
       touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
       continue;
     }
     if ((m = RX.descC.exec(t)) && !KW.has(m[1]) && !BAD_ID.has(m[1])) {
+      if (m[2].includes('-')) { err(i, 'クラス名に - は使えない (本家 Mermaid は解釈エラー)'); continue; }   // 🤖 2026-12-19 code ck e
+      if (m[3] && labColon(raw.slice(lead + m.indices[3][0]))) { err(i, '説明の :: や末尾の : は本家 Mermaid で解釈エラー'); continue; }   // 🤖 2026-12-19 code ck e
       const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'desc');
       warn(i, ':::クラス は遷移の行でだけ有効 (本家 Mermaid はこの形では適用しない)');
       if (m[3]) { labChk(m[3], i, true); s.labels.push({ text: m[3], line: i, c0: lead + m.indices[3][0], c1: lead + m.indices[3][1], t: 'desc' }); }
@@ -579,12 +648,14 @@ function parse(lines, b0, b1) {
       continue;
     }
     if ((m = RX.desc.exec(t)) && !KW.has(m[1]) && !BAD_ID.has(m[1])) {
+      if (m[2] && labColon(raw.slice(lead + m.indices[2][0]))) { err(i, '説明の :: や末尾の : は本家 Mermaid で解釈エラー'); continue; }   // 🤖 2026-12-19 code ck e
       const s = getS(m[1], R, i, lead + m.indices[1][0], lead + m.indices[1][1], 'desc');
       if (m[2]) { labChk(m[2], i, true); s.labels.push({ text: m[2], line: i, c0: lead + m.indices[2][0], c1: lead + m.indices[2][1], t: 'desc' }); }
       touch(R, i, lead); M.byLine.set(i, { k: 'state', key: 's:' + s.id });
       continue;
     }
     err(i, '解釈できない行');
+   }   // 🤖 2026-12-19 code ck c: for (const raw of segs) の終わり
   }
   if (note) err(note.line0, 'end note がない');
   while (stack.length > 1) { const { S } = stack.pop(); err(S.line0, `state ${S.id} { を閉じる } がない`); S.line1 = b1 - 1; }
@@ -609,9 +680,9 @@ function parse(lines, b0, b1) {
   for (const s of M.states.values()) if (s.clsLines && inComp(s)) for (const ln of new Set(s.clsLines)) warn(ln, 'classDef は複合状態とその内部には適用されない (Mermaid 文書の制約)');
   let unit = 0;
   outer: for (const S of M.scopes) {
-    if (S.id == null) continue;
+    if (S.id == null || M.oneLine.has(S.line0)) continue;   // 🤖 2026-12-19 code ck c: 1 行に書いた複合状態は字下げの単位に使わない
     const base = leadOf(lines[S.line0] || '');
-    for (const R of S.regions) if (R.indent > base) { unit = R.indent - base; break outer; }
+    for (const R of S.regions) if (R.indent > base && !M.oneLine.has(R.first)) { unit = R.indent - base; break outer; }   // 🤖 2026-12-19 code ck c: 同上 (!M.oneLine.has を追加)
   }
   M.unit = Math.min(unit || (root.regions[0].indent > 0 ? root.regions[0].indent : 4), 8);
   M.edgesIn = new Map();
@@ -1320,6 +1391,25 @@ function fixKinds(lines) {
   return lines;
 }
 function commit(lines, after) { return commitRaw(fixKinds(lines), after); }
+/* 🤖 2026-12-19 code ck c: 図からの編集は行単位 (行の削除・挿入) なので、1 行に書いた複合状態があると壊れる。
+   🤖 その時は編集の前に複数行へ直して (1 回の Ctrl+Z で戻せる) 通知し、操作はやり直してもらう */
+function expandOneLine() {   // 🤖
+  const lines = curLines();   // 🤖
+  for (const i of [...M.oneLine].sort((a, b) => b - a)) {   // 🤖
+    const base = leadOf(lines[i]), out = [];   // 🤖
+    let d = 0;   // 🤖
+    for (const sg of M.segs.get(i)) { const t = sg.trim(); if (t === '}') d--; out.push(ind(base + M.unit * d) + t); if (t.endsWith('{')) d++; }   // 🤖
+    lines.splice(i, 1, ...out);   // 🤖
+  }   // 🤖
+  commitRaw(lines, { sel: null });   // 🤖
+  toast('1 行に書いた複合状態を複数行に直した (図から編集するため)。もう一度操作する');   // 🤖
+}   // 🤖
+const guardOne = f => function (...a) { if (M && M.oneLine && M.oneLine.size) { expandOneLine(); return; } return f.apply(this, a); };   // 🤖
+opAddChild = guardOne(opAddChild); opAddDesc = guardOne(opAddDesc); opAddEdge = guardOne(opAddEdge); opAddNote = guardOne(opAddNote);   // 🤖
+opAddRegion = guardOne(opAddRegion); opAddState = guardOne(opAddState); opDeleteEdge = guardOne(opDeleteEdge); opDeleteNote = guardOne(opDeleteNote);   // 🤖
+opDeleteState = guardOne(opDeleteState); opNoteSide = guardOne(opNoteSide); opReconnect = guardOne(opReconnect); opRenameId = guardOne(opRenameId);   // 🤖
+opReverse = guardOne(opReverse); opSetDesc = guardOne(opSetDesc); opSetDir = guardOne(opSetDir); opSetEdgeLabel = guardOne(opSetEdgeLabel);   // 🤖
+opSetKind = guardOne(opSetKind); opSetLabel = guardOne(opSetLabel); opSetNote = guardOne(opSetNote); opStartEnd = guardOne(opStartEnd);   // 🤖
 function commitRaw(lines, after) {
   const nv = lines.join('\n'), ov = ta.value;
   if (nv === ov) { if (after) { pendingAfter = after; afterRender(); } return false; }
@@ -1431,6 +1521,7 @@ function opReconnect(e, end, id) {
 }
 function opSetEdgeLabel(e, text) {
   text = text.replace(/\s*\n\s*/g, '<br/>').trim();
+  const ng = guiTextNg(text); if (ng) { toast(ng); return; }   // 🤖 2026-12-19 code ck e
   const lines = curLines(), L0 = lines[e.line];
   if (e.ls) lines[e.line] = text ? L0.slice(0, e.ls[0]) + text + L0.slice(e.ls[1]) : L0.slice(0, e.tsF[1]) + L0.slice(e.ls[1]);
   else if (text) lines[e.line] = L0.slice(0, e.tsF[1]) + ' : ' + text + L0.slice(e.tsF[1]);
@@ -1446,26 +1537,26 @@ function opRenameId(id, nid) {
   commit(lines, { sel: 's:' + nid });
 }
 /* 🤖 2026-12-18: 別名を外した行。state ID だけの行は本家 Mermaid では状態を作らないので、ID だけの行にする (複合状態の開始行は state ID { のまま) */
-const dropAlias = line => line.replace(/state\s+"[^"]*"\s+as\s+(\S+?)\s*(\{?)\s*$/, (m0, id, br) => br ? 'state ' + id + ' {' : id);
+const dropAlias = line => line.replace(/state\s+"[^"]*"\s+as\s+(\S+?)\s*(\{?)\s*$/i, (m0, id, br) => br ? 'state ' + id + ' {' : id);   // 🤖 2026-12-19 code ck c: 大小文字を問わない (i を追加)
 /* 🤖 2026-12-18: 中身 (状態) の無くなった複合状態を普通の状態に戻す (本家 Mermaid は中身の無い複合状態で描画エラー) */
 function collapseEmptyComps(lines) {
-  const skip = l => /^\s*(?:|direction\s+\S+|%%.*)$/.test(l);
+  const skip = l => /^\s*(?:|direction\s+\S+|%%.*|#.*)$/i.test(l);   // 🤖 2026-12-19 code ck c: i と # 行を追加
   for (let i = 0; i < lines.length; i++) {   // 中身の無くなった並行領域の区切り -- を消す (本家 Mermaid は空の領域で描画エラー)
     if (lines[i].trim() !== '--') continue;
     let a = i - 1, b = i + 1;
     while (a >= 0 && skip(lines[a])) a--;
     while (b < lines.length && skip(lines[b])) b++;
-    const before = a < 0 || /^\s*state\s.*\{\s*$/.test(lines[a]) || lines[a].trim() === '--';
+    const before = a < 0 || /^\s*state\s.*\{\s*$/i.test(lines[a]) || lines[a].trim() === '--';   // 🤖 2026-12-19 code ck c: 大小文字を問わない (i を追加)
     const after = b >= lines.length || lines[b].trim() === '}' || lines[b].trim() === '--';
     if (before || after) { lines.splice(i, 1); i = Math.max(-1, i - 2); }
   }
   for (let guard = 0; guard < 50; guard++) {
     let hit = false;
     for (let i = 0; i < lines.length && !hit; i++) {
-      const m = /^(\s*)state\s+(?:("[^"]*")\s+as\s+)?([^\s{]+)\s*\{\s*$/.exec(lines[i]);
+      const m = /^(\s*)state\s+(?:("[^"]*")\s+as\s+)?([^\s{]+)\s*\{\s*$/i.exec(lines[i]);   // 🤖 2026-12-19 code ck c: 大小文字を問わない (i を追加)
       if (!m) continue;
       let j = i + 1;
-      while (j < lines.length && /^\s*(?:|--|direction\s+\S+|%%.*)$/.test(lines[j])) j++;
+      while (j < lines.length && /^\s*(?:|--|direction\s+\S+|%%.*|#.*)$/i.test(lines[j])) j++;   // 🤖 2026-12-19 code ck c: i と # 行を追加
       if (j < lines.length && lines[j].trim() === '}') { lines.splice(i, j - i + 1, m[1] + (m[2] ? `state ${m[2]} as ${m[3]}` : m[3])); hit = true; }
     }
     if (!hit) break;
@@ -1477,6 +1568,7 @@ function opSetLabel(id, text) {   // 表示名 (1 つ目の説明) を変える�
   if (!s || s.pseudo) return;
   text = text.replace(/\s*\n\s*/g, '<br/>').trim();
   if (text === (s.labels.length ? s.labels[0].text : s.id)) return;
+  const ng = guiTextNg(text, s.labels.length ? s.labels[0].t === 'alias' : !s.comp); if (ng) { toast(ng); return; }   // 🤖 2026-12-19 code ck e: 説明が無い複合状態は「ID : 説明」、それ以外は別名で書く
   const lines = curLines();
   if (s.labels.length) {
     const lb = s.labels[0];
@@ -1492,7 +1584,7 @@ function opSetLabel(id, text) {   // 表示名 (1 つ目の説明) を変える�
   else {
     const bare = M.refs.find(r => r.id === id && r.how === 'bare' && lines[r.line].trim() === id);
     if (bare) lines[bare.line] = ind(leadOf(lines[bare.line])) + `state "${q}" as ${id}`;
-    else if (s.declLine >= 0 && /^\s*state\s+[^\s"]/.test(lines[s.declLine])) lines[s.declLine] = lines[s.declLine].replace(/^(\s*state\s+)/, (m0, p1) => p1 + `"${q}" as `);
+    else if (s.declLine >= 0 && /^\s*state\s+[^\s"]/i.test(lines[s.declLine])) lines[s.declLine] = lines[s.declLine].replace(/^(\s*state\s+)/i, (m0, p1) => p1 + `"${q}" as `);   // 🤖 2026-12-19 code ck c: 大小文字を問わない (i を追加)
     else lines.splice(s.first, 0, ind(leadOf(lines[s.first])) + `state "${q}" as ${id}`);
   }
   commit(lines, { sel: 's:' + id });
@@ -1501,8 +1593,10 @@ function opSetDesc(id, k, text) {
   const s = M.states.get(id), lb = s && s.labels[k];
   if (!lb) return;
   text = text.replace(/\s*\n\s*/g, '<br/>').trim();
+  const ng = guiTextNg(text, lb.t === 'alias'); if (ng) { toast(ng); return; }   // 🤖 2026-12-19 code ck e
+  if (lb.t === 'aliasDesc' && /[:{]|%%/.test(text)) { toast('as ID: の後ろの説明に : { %% は書けない (本家 Mermaid はそこで切る)'); return; }   // 🤖 2026-12-19 code ck c
   const lines = curLines();
-  if (!text) { if (lb.t === 'desc') lines.splice(lb.line, 1); else lines[lb.line] = dropAlias(lines[lb.line]); }
+  if (!text) { if (lb.t === 'desc') lines.splice(lb.line, 1); else if (lb.t === 'aliasDesc') { const L = lines[lb.line]; lines[lb.line] = L.slice(0, L.lastIndexOf(':', lb.c0)) + L.slice(lb.c1); } else lines[lb.line] = dropAlias(lines[lb.line]); }   // 🤖 2026-12-19 code ck c: aliasDesc は : から消す
   else lines[lb.line] = lines[lb.line].slice(0, lb.c0) + (lb.t === 'alias' ? text.replace(/"/g, "'") : text) + lines[lb.line].slice(lb.c1);
   commit(lines, { sel: 's:' + id });
 }
@@ -1532,7 +1626,7 @@ function opSetKind(id, kind) {   // 🤖 2026-12-18: 本家 Mermaid の規則に
   }
   const decl = `state ${id} <<${kind}>>`, al = s.labels.find(l => l.t === 'alias');
   const first = Math.min(...M.refs.filter(r => r.id === id).map(r => r.line)), L1 = lines[first];
-  const whole = (al && al.line === first) || new RegExp('^\\s*(?:state\\s+)?' + escRe(id) + '\\s*$').test(L1);   // 最初の出現がその状態だけの行なら置き換える
+  const whole = (al && al.line === first) || new RegExp('^\\s*(?:[sS][tT][aA][tT][eE]\\s+)?' + escRe(id) + '\\s*$').test(L1);   // 最初の出現がその状態だけの行なら置き換える。🤖 2026-12-19 code ck c: state の大小文字を問わない (ID は区別)
   if (al && al.line !== first) lines.splice(al.line, 1);   // 選択・分岐・合流に名前は付けられない
   if (whole) lines[first] = ind(leadOf(L1)) + decl; else lines.splice(first, 0, ind(leadOf(L1)) + decl);
   commit(lines, { sel: 's:' + id });
@@ -1541,22 +1635,42 @@ function opDeleteState(id) {
   const s = M.states.get(id);
   if (!s) return;
   const lines = curLines(), del = new Set(), rew = new Map();
+  const gone = new Set([id]);   // 🤖 2026-12-19 code ck b: 消す状態 (下の ids と同じ Set。相手側の状態を残す判定に使う)
   if (s.pseudo) { for (const e of M.edges) if (e.from === id || e.to === id) del.add(e.line); }
   else {
-    const ids = new Set([id]);
+    const ids = gone;   // 🤖 2026-12-19 code ck b: 旧 new Set([id])
     const inside = S => { for (const R of S.regions) for (const x of R.nodes) { ids.add(x); const c = M.states.get(x).comp; if (c) inside(c); } };
     if (s.comp) { inside(s.comp); for (let i = s.comp.line0; i <= s.comp.line1; i++) del.add(i); }
     for (const e of M.edges) if (ids.has(e.from) || ids.has(e.to)) del.add(e.line);
     for (const n of M.notes) if (ids.has(n.target)) for (let i = n.line0; i <= (n.line1 >= 0 ? n.line1 : n.line0); i++) del.add(i);
-    for (const r of M.refs) if (ids.has(r.id) && r.how !== 'class') del.add(r.line);
+    for (const r of M.refs) if (ids.has(r.id) && r.how !== 'class' && r.how !== 'style') del.add(r.line);   // 🤖 2026-12-19 code ck e: style 行も下で書き直す
     for (const c of M.classStmts) {
       const keep = c.ids.filter(x => !ids.has(x));
       if (keep.length === c.ids.length) continue;
       if (keep.length) rew.set(c.line, ind(c.lead) + 'class ' + keep.join(',') + ' ' + c.cls); else del.add(c.line);
     }
+    for (const c of M.styleStmts) {   // 🤖 2026-12-19 code ck e: style a,c … から削除した状態の ID だけ外す (全部消えたら行を消す)
+      const keep = c.ids.filter(x => !ids.has(x));   // 🤖
+      if (keep.length === c.ids.length) continue;   // 🤖
+      if (keep.length) rew.set(c.line, ind(c.lead) + 'style ' + keep.join(',') + c.rest); else del.add(c.line);   // 🤖
+    }   // 🤖
   }
+  /* 🤖 2026-12-19 code ck b: 消える遷移の相手の状態で、他に状態を作る記述 (遷移・説明・別名・ノート等。class / style / state ID だけの行は除く) が無いものは、
+     🤖 その遷移の行の位置に ID だけの行を残す (opDeleteEdge の keepLines と同じ考え方。以前は相手の状態も図から消えた) */
+  const ins = new Map(), kept = new Set();   // 🤖 行番号 → 残す行
+  for (const e of M.edges) {   // 🤖
+    if (!del.has(e.line)) continue;   // 🤖
+    for (const [x, sp] of [[e.from, e.fs], [e.to, e.ts]]) {   // 🤖
+      const st = M.states.get(x);   // 🤖
+      if (!st || st.pseudo || st.comp || gone.has(x) || kept.has(x)) continue;   // 🤖
+      if (!M.refs.filter(r => r.id === x && !['class', 'style', 'declOnly'].includes(r.how)).every(r => del.has(r.line))) continue;   // 🤖 他に残る記述がある
+      kept.add(x);   // 🤖
+      if (!ins.has(e.line)) ins.set(e.line, []);   // 🤖
+      ins.get(e.line).push(ind(e.lead) + lines[e.line].slice(sp[0], sp[1]));   // 🤖
+    }   // 🤖
+  }   // 🤖
   const out = [];
-  lines.forEach((l, i) => { if (!del.has(i)) out.push(rew.has(i) ? rew.get(i) : l); });
+  lines.forEach((l, i) => { if (!del.has(i)) out.push(rew.has(i) ? rew.get(i) : l); else if (ins.has(i)) out.push(...ins.get(i)); });   // 🤖 2026-12-19 code ck b: else if (ins) を追加
   commit(collapseEmptyComps(out), { sel: null });
 }
 function opAddNote(id, side) {
@@ -1583,14 +1697,14 @@ function opSetNote(n, text) {
   while (ls.length && !ls[0]) ls.shift();
   if (!ls.length) { opDeleteNote(n); return; }
   const lines = curLines(), lead = ind(n.lead);
-  const one = ls.length === 1 && !/[:;]/.test(ls[0]);   // 🤖 2026-12-18: : や ; を含む文は 1 行形式で書けない (本家 Mermaid で解釈エラー・切り捨て)
+  const one = ls.length === 1 && !/[:;]/.test(ls[0]) && !DIR_IN.test(ls[0]);   // 🤖 2026-12-18: : や ; を含む文は 1 行形式で書けない (本家 Mermaid で解釈エラー・切り捨て)。🤖 2026-12-19 code ck e: direction XX を含む文も複数行形式に (1 行形式は向きの指定として読まれる)
   const nl = one ? [`${lead}note ${n.side} of ${n.tok} : ${ls[0]}`] : [`${lead}note ${n.side} of ${n.tok}`, ...ls.map(x => lead + ind(M.unit) + x), `${lead}end note`];
   lines.splice(n.line0, (n.line1 >= 0 ? n.line1 : n.line0) - n.line0 + 1, ...nl);
   commit(lines, { selLine: n.line0 });
 }
 function opSetDir(S, d) {
   const lines = curLines(), isRoot = S.id == null, dl = isRoot ? M.dirLine : S.dirLine;
-  if (dl >= 0) { if (d) lines[dl] = lines[dl].replace(/(direction\s+)\S+/, (m0, p) => p + d); else lines.splice(dl, 1); }
+  if (dl >= 0) { if (d) lines[dl] = lines[dl].replace(/(direction\s+)\S+/i, (m0, p) => p + d); else lines.splice(dl, 1); }   // 🤖 2026-12-19 code ck c: i を追加
   else if (d) {
     if (isRoot) { if (M.header < 0) { toast('先頭に stateDiagram (または stateDiagram-v2) が必要'); return; } lines.splice(M.header + 1, 0, indOfRegion(M.root.regions[0]) + 'direction ' + d); }
     else lines.splice(S.line0 + 1, 0, indOfRegion(S.regions[0]) + 'direction ' + d);
@@ -2367,7 +2481,7 @@ async function makeHash(text) {
   return '#src=' + encodeURIComponent(text);
 }
 async function readHashSrc() {
-  const h = window.MDEDIT_HASH || location.hash;
+  const h = location.hash;   // 🤖 2026-12-19 code ck d: 案 b 用の window.MDEDIT_HASH を削除
   try {
     if (h.startsWith('#z=')) return await unpack(h.slice(3));
     if (h.startsWith('#src=')) return decodeURIComponent(h.slice(5));
@@ -2488,7 +2602,10 @@ if (IN_MDEDIT) {
   window.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key || '').toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); stopEdit(true); setTimeout(() => mdPost({ type: 'commit', src: ta.value }), 0); }
   }, true);
-  for (const t of ['dragover', 'drop']) window.addEventListener(t, e => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
+  for (const t of ['dragenter', 'dragover', 'drop']) window.addEventListener(t, e => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (t !== 'drop' && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) mdPost({ type: 'fileDrag' });
+  }, true);   // 🤖 2026-12-19: iframe 上への直接ファイルドラッグ進入時に親へ通知し pointer-events:none で親へ通す
   if (QS.has('inline')) mdInline();
 }
 

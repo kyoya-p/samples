@@ -2,7 +2,7 @@
 name: mermaid-statediagram
 description: Mermaid stateDiagram / stateDiagram-v2 の単一HTML状態遷移図エディタ (statediagram/statediagram.html) の構成・対応構文・配置規則・mdedit 連携・検証手順のリファレンス。状態遷移図エディタの改修や mdedit への組み込み時に参照。
 generated: AI
-update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html への組み込み)
+update: 2026-12-19 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html への組み込み)、2026-12-19 (Mermaid 構文との照合)
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。statediagram.html の実装、Playwright + Chrome の操作結果、Mermaid 公式文書 (https://mermaid.js.org/syntax/stateDiagram.html、v13.0.0 表示) に基づく -->
@@ -105,3 +105,21 @@ update: 2026-12-18 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html �
 - 🤖 本家と違うまま残したもの: 1 行の複合状態 `state C { A --> B }` (当方エラー表示・未対応)、領域またぎ遷移 (本家は描く。当方は警告 + 破線)、複合状態への classDef (本家 db にはクラスが付く。当方は警告して色を付けない)、題名の `<br/>` (当方 1 行)
 - 🤖 検証結果: 構文 60 ケース 一致 56 / 不一致 4 (上の「意味が違う」2 種 + 1 行複合)、GUI 操作 29 手順の出力すべて本家で parse・render 可・ルートの状態 ID 集合一致、単体ファイル操作 35 項目 PASS、mdedit 連携 20 項目 PASS
 - 🤖 ファイル操作の検証方法: ダイアログは自動操作できないため `showOpenFilePicker`/`showSaveFilePicker` だけ差し替え、OPFS (`navigator.storage.getDirectory()`) の本物の FileSystemFileHandle を渡した。実ダイアログ・実ディスクのファイルでは未確認
+
+## Mermaid 構文との照合 (2026-12-19 code ck) <!-- 🤖 AI 追記: ユーザー選択「statediagram 本体と Mermaid 構文を照合」。mermaid.js.org 公式文書と、GitHub の mermaid@11.17.2 タグの stateDiagram.jison を node で実行して照合 (作業場所 C:\Users\kyoya\AppData\Local\Temp\claude\s\097718039600\scratchpad\statecheck) -->
+
+- 🤖 公式文書の構文は全項目、読込・描画に対応 (状態宣言 3 形式、遷移とラベル、`[*]`、複合状態、choice/fork/join、ノート、`--`、direction、`%%`、classDef / class / `:::`、1 行の accTitle / accDescr、フロントマターの title)。公式文書は `stateDiagram` を正、`stateDiagram-v2` を別名と記載
+- 🤖 本家 11.17.2 が拒否・別解釈するのにエディタが通すもの: ラベル中の `direction XX` (本家は行を direction と読み遷移が消える。statediagram.html:387・467)、ラベル・説明の `::` (本家は構文エラー。436-439・1432-1436)、`-` を含むクラス名 (376・387)
+- 🤖 本家が受理しエディタがエラーにするもの: `state "d1" as s1:d2` (383・541)、1 行の複合状態 `state X { a --> b }` (519)、小文字の `direction lr` (375)、大文字始まりの `State` / `Note` (516・501)、`#` で始まる行 (本家は読み飛ばし。587) → 2026-12-19 対応 (下の節)
+- 🤖 GUI 操作での欠落: 状態の削除で `style a,c ...` の行ごと消える (`class` 行は書き直す。1551)、遷移の削除で `a:::k` の単独行が残る (1406-1407)、別名ラベルの編集で `"` → `'` (1484・1490)、ノート編集で各行を trim (1581)、空になった複合状態の内部の direction・コメント行を削除 (1462-1470)
+- 🤖 一部対応: フロントマターは title のみ (config 無視)、`%%{init}%%` は無視、複数行の `accDescr { }` は保持・描画なし、`hide empty description` / `scale` / `click` は受理のみ、classDef の CSS は fill・stroke・color など一部 (965-981)
+- 🤖 未確認: v13 の新しい構文解析器との照合、本家の描画結果との比較
+
+## 本家が受理する書き方への対応・状態削除の修正 (2026-12-19) <!-- 🤖 AI 追記: ユーザー選択「本家では通るのにエラーにする書き方に対応」「状態の削除で相手の状態も消える不具合を修正」。mermaid 11.17.2 (cdn.jsdelivr.net/npm/mermaid@11.17.2) をヘッドレス Chrome で実行して確認 -->
+
+- 🤖 本家の挙動 (実測): `state "d1" as s1:d2` は ID s1・説明 d1 と d2 (3 つ目以降の `:` は捨てる。`{` 付きは ID が `s1:d2` になるので対象外)。1 行の複合状態は `state X { a --> b }`・入れ子・別名付き・`{` の後に続けて次の行で閉じる・中身の行末で閉じる・行末 `%%` を受理し、中にラベル (`: go }`) があると解釈エラー (説明が `}` まで読む)。`direction` は大小文字を問わず向きより後ろは無視。`State` `Note` `as` `left of` `end note` `<<Choice>>` も受理。`#` で始まる行はコメント (ただしルートで `direction XX` を含むと向き指定)。ヘッダ `stateDiagram` は大小文字を区別
+- 🤖 解析: `splitSegs` が 1 行の複合状態を区切りに分け、区切りより前を空白で埋めた文字列として読む (列位置が元の行と一致し refs をそのまま使える)。区切った行は `M.oneLine`・`M.segs`、字下げ単位 `M.unit` の計算からは除く。`RX.aliasD` で `as ID:説明` (ラベル種別 `aliasDesc`)。`RX.dir` は i フラグ・末尾無視 (警告)、state / note 系の正規表現と GUI の state 行の正規表現に i フラグ、`#` 行は読み飛ばす
+- 🤖 GUI: 図からの編集は行単位なので、1 行の複合状態があると操作関数 (op* 20 個を `guardOne` で包む) は先に複数行へ直して (`expandOneLine`、Ctrl+Z 1 回で戻る) 通知し、操作はやり直してもらう。`aliasDesc` の編集は `:` `{` `%%` を不可、空にすると `:` から消す
+- 🤖 状態の削除 (`opDeleteState`): 消える遷移の相手の状態で、他に状態を作る記述 (class / style / state ID だけの行を除く) が無いものは、その遷移の行の位置に ID だけの行を残す (以前は相手も図から消えた)
+- 🤖 検証: 構文 31 例を本家と比較。本家が受理する例は当方もエラーなしで状態・遷移・向き・ノートが一致。例外は 2 つで当方はエラーのまま (`{` 付きの `as s1:d2`、ルートの `# direction XX`)。ラベル入りの 1 行複合状態は両方エラー。既存の構文例で結果が変わったのは対応した 6 例 (1 行複合・`#` 行・小文字 direction・`State`・`Note`・`as s1:d2`) だけ。図からの操作 31 件の出力すべて本家で parse・render 可、JS エラーなし。mdedit 埋め込み 3 種 ready
+- 🤖 未対応のまま: `classDef` / `class` / `style` / `accTitle` の大文字の書き方 (本家 11.17.2 で `ClassDef` `Class` `Style` `AccTitle` `AccDescr` は解釈エラーにならず、ClassDef・Class・Style は状態に適用されることを確認)、行の途中の ` #` コメント、`a:::k` の単独行の残り・`"` → `'`・ノートの trim
