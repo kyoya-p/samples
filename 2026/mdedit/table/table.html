@@ -166,6 +166,17 @@ table.md tr:nth-child(even) td{background:var(--blk)}
 table.md code{padding:1px 4px;border-radius:4px;background:var(--tab);font:12.5px var(--mono)}
 table.md a{color:var(--accent)}
 table.md td:empty::after{content:"\00a0"}
+/* 🤖 2026-12-21: 表示モードの文字列フィルタ */
+table.md th.vf{cursor:pointer;user-select:none}
+table.md th.vf::after{content:"\25BE";margin-left:6px;color:var(--muted);font-size:11px}
+table.md th.vf:hover{background:var(--hover)}
+table.md th.vf.flt{color:var(--accent)}
+table.md th.vf.flt::after{content:"\25BC";color:var(--accent)}
+table.md tr[hidden]{display:none}
+.vt .vcnt{font-weight:400}
+#menu .vfw{display:flex;gap:4px;padding:2px 8px 6px}
+#menu .vfw select,#menu .vfw input{height:28px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:12.5px var(--ui);padding:0 6px}
+#menu .vfw input{flex:1;min-width:130px}
 body.view-only{display:block}
 body.view-only main{height:100%}
 body.view-only .edit-only,body.view-only .src,body.view-only #split,body.view-only footer{display:none!important}
@@ -533,17 +544,66 @@ function syncTableVars(){
   tb.style.setProperty('--tw',Math.max(0,tb.offsetWidth-rh.offsetWidth/2-8)+'px');
   tb.style.setProperty('--th',Math.max(0,tb.offsetHeight-ch.offsetHeight/2-8)+'px');
 }
+/* 🤖 2026-12-21: 表示モードの文字列フィルタ (列見出しクリックでメニュー。条件は表ごと・列ごとに保持) */
+const VF=[];   // VF[表番号][列番号] = {m:条件, q:文字列}
+const VF_MODES=[['has','含む'],['not','含まない'],['eq','一致'],['sw','で始まる'],['ew','で終わる']];
+const vfOk=(txt,f)=>{
+  if(!f||!f.q) return true;
+  const a=txt.toLowerCase(),q=f.q.toLowerCase();
+  return f.m==='not'?!a.includes(q):f.m==='eq'?a===q:f.m==='sw'?a.startsWith(q):f.m==='ew'?a.endsWith(q):a.includes(q);
+};
+function vfApply(ti){
+  const sec=view.querySelectorAll('section.vt')[ti];if(!sec) return;
+  const fs=VF[ti]||[],rows=[...sec.querySelectorAll('tbody tr')];let n=0;
+  rows.forEach(tr=>{
+    const ok=[...tr.children].every((td,c)=>vfOk(td.textContent.trim(),fs[c]));
+    tr.hidden=!ok;if(ok) n++;
+  });
+  sec.querySelectorAll('thead th').forEach((th,c)=>th.classList.toggle('flt',!!(fs[c]&&fs[c].q)));
+  const cnt=sec.querySelector('.vcnt'),act=fs.some(f=>f&&f.q);
+  if(cnt) cnt.textContent=act?` ・ ${n} / ${rows.length} 行`:'';
+}
+function vfMenu(ti,c,th){
+  const fs=VF[ti]||(VF[ti]=[]),cur=fs[c]||{m:'has',q:''};
+  menu.innerHTML='';
+  const hd=document.createElement('div');hd.className='mh';hd.textContent='フィルタ: '+th.textContent.trim();menu.append(hd);
+  const sl=document.createElement('select');sl.className='vfm';
+  VF_MODES.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;sl.append(o);});
+  sl.value=cur.m;
+  const inp=document.createElement('input');inp.type='text';inp.className='vfq';inp.placeholder='文字列 (大小文字無視)';inp.value=cur.q;
+  const upd=()=>{fs[c]={m:sl.value,q:inp.value};vfApply(ti);};
+  sl.onchange=upd;inp.oninput=upd;
+  inp.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();hideMenu();}};
+  const w=document.createElement('div');w.className='vfw';w.append(sl,inp);menu.append(w);
+  const row=document.createElement('div');row.className='row';
+  const b1=document.createElement('button');b1.textContent='この列をクリア';b1.onclick=()=>{fs[c]=null;hideMenu();vfApply(ti);};
+  const b2=document.createElement('button');b2.textContent='全列クリア';b2.onclick=()=>{VF[ti]=[];hideMenu();vfApply(ti);};
+  row.append(b1,b2);menu.append(row);
+  const r=th.getBoundingClientRect();
+  menu.style.left='0px';menu.style.top='0px';menu.hidden=false;
+  const mr=menu.getBoundingClientRect();
+  menu.style.left=Math.max(4,Math.min(r.left,innerWidth-mr.width-4))+'px';
+  menu.style.top=Math.max(4,Math.min(r.bottom+2,innerHeight-mr.height-4))+'px';
+  inp.focus();inp.select();
+}
 function renderView(){
   if(!tables.length){view.innerHTML='<p class="empty">表がない</p>';return;}
   view.innerHTML=tables.map(t=>{
     const at=c=>t.al[c]?` style="text-align:${{l:'left',c:'center',r:'right'}[t.al[c]]}"`:'';
-    let h=`<section class="vt"><h3>${esc(t.heading||'表')}</h3><div class="tw"><table class="md"><thead><tr>`;
-    t.rows[0].c.forEach((v,c)=>h+=`<th${at(c)}>${inl(toMd(v))}</th>`);
+    let h=`<section class="vt"><h3>${esc(t.heading||'表')}<span class="vcnt"></span></h3><div class="tw"><table class="md"><thead><tr>`;
+    t.rows[0].c.forEach((v,c)=>h+=`<th${at(c)} class="vf" title="クリックで文字列フィルタ">${inl(toMd(v))}</th>`);
     h+='</tr></thead><tbody>';
     t.rows.slice(1).forEach(r=>{h+='<tr>';r.c.forEach((v,c)=>h+=`<td${at(c)}>${inl(toMd(v))}</td>`);h+='</tr>';});
     return h+'</tbody></table></div></section>';
   }).join('');
+  tables.forEach((_,ti)=>{if(VF[ti]&&VF[ti].some(f=>f&&f.q)) vfApply(ti);});
 }
+view.addEventListener('click',e=>{
+  if(!VIEW_MODE) return;
+  const th=e.target.closest&&e.target.closest('th.vf');if(!th||e.target.closest('a')) return;
+  const sec=th.closest('section.vt');
+  vfMenu([...view.querySelectorAll('section.vt')].indexOf(sec),[...th.parentNode.children].indexOf(th),th);
+});
 
 /* ===================================================================
  * 5. 選択・セルの状態 (選択中 / 編集中)
@@ -1054,7 +1114,7 @@ document.addEventListener('pointerdown',e=>{
   hideMenu();
   if(!view.contains(e.target)&&!e.target.closest('#dlg,#bUndo,#bRedo')&&(sel.k||mode!=='none')) setSel(null);
 },true);
-for(const el of [menu,$('#bUndo'),$('#bRedo')]) el.addEventListener('pointerdown',e=>e.preventDefault());   // 押してもセルのフォーカスを保つ
+for(const el of [menu,$('#bUndo'),$('#bRedo')]) el.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('input,select'))return;e.preventDefault();});   // 押してもセルのフォーカスを保つ (🤖 2026-12-21: フィルタメニューの入力欄は除外)
 window.addEventListener('resize',()=>{syncBox();syncTableVars();});
 
 /* ===================================================================
@@ -1639,6 +1699,15 @@ function mdInline(){
     else if(d.type==='measure') sched();   // 🤖 2026-12-17: 親の本文幅が変わった時の再計測要求 (画面外では ResizeObserver も動かないため)
   });
   if(VIEW_MODE) document.addEventListener('dblclick',()=>mdPost({type:'wantEdit'}));
+  else{   // 🤖 2026-12-21: 選択中セルの位置を親へ通知 (親がソース欄の同じ行・位置へキャレットを移しハイライトする)
+    let lastC='';
+    const sendCaret=()=>setTimeout(()=>{
+      if(!T||!sel.a||sel.k!=='cell') return;
+      const m=sel.a[0]+','+sel.a[1];if(m===lastC&&!document.activeElement.classList.contains('ce')) return;
+      lastC=m;mdPost({type:'caret',r:sel.a[0],c:sel.a[1]});
+    },0);
+    for(const ev of ['pointerup','keyup','focusin']) document.addEventListener(ev,sendCaret,true);
+  }
   sched();
 }   // 🤖 mdInline ここまで
 </script>

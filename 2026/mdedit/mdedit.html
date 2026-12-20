@@ -1360,6 +1360,7 @@ function syncFromPreview(coalesceKey){
   const md=blocksOf(mdEl).replace(/\n{3,}/g,'\n\n').replace(/^\s+|\s+$/g,'');
   ta.value=md?md+'\n':'';
   if(!mdComposing)histPush(coalesceKey||'');   // 🤖 2026-12-20: 直接編集を共通 Undo 履歴へ記録
+  if(document.activeElement===mdEl&&!caretSyncRaf)caretSyncRaf=requestAnimationFrame(previewCaretToSource);   // 🤖 2026-12-21: 反映で末尾へ飛んだソースのキャレットを戻す
   schedule(true);
 }
 mdEl.addEventListener('compositionstart',()=>{mdComposing=true;});
@@ -1405,6 +1406,45 @@ function focusPreviewEnd(){
   sel.removeAllRanges();
   sel.addRange(r);
 }
+// 🤖 2026-12-21: プレビュー（GUI 編集）のキャレット移動をソース欄の同じ位置へ反映し、その行をハイライトする
+let caretSyncRaf=0;
+function previewCaretToSource(){
+  caretSyncRaf=0;
+  if(VIEW_MODE||!previewEdit||histApplying||document.activeElement!==mdEl)return;
+  const s=getSelection();
+  if(!s||!s.rangeCount||!s.isCollapsed||!mdEl.contains(s.anchorNode))return;
+  let n=s.anchorNode;
+  while(n&&n.parentNode!==mdEl)n=n.parentNode;
+  if(!n||n.nodeType!==1||n._emb)return;
+  const map=[];mdToHtml(ta.value,map);
+  const tops=Array.from(mdEl.children),k=tops.indexOf(n);
+  if(k<0||map.length!==tops.length)return;   // 直接編集の反映待ちで対応が崩れている間は何もしない
+  const b=map[k],lines=ta.value.split('\n');
+  let li=b.l0;
+  const r=s.getRangeAt(0);
+  const before=document.createRange();before.selectNodeContents(n);before.setEnd(r.startContainer,r.startOffset);
+  const txtBefore=before.toString();
+  if(/^(UL|OL)$/.test(n.nodeName)){
+    const all=Array.from(n.querySelectorAll('li'));
+    let el=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentNode;
+    while(el&&el!==n&&el.nodeName!=='LI')el=el.parentNode;
+    const idx=all.indexOf(el);
+    if(idx>=0)li=b.l0+idx;
+  }else if(n.nodeName==='PRE'){
+    li=b.l0+1+(txtBefore.match(/\n/g)||[]).length;
+  }
+  li=Math.max(b.l0,Math.min(li,Math.max(b.l0,b.l1-1),lines.length-1));
+  const line=lines[li]||'';
+  let tail=txtBefore.replace(/\s+/g,' ').slice(-8),col=0;
+  while(tail){const t=tail.trim();if(t){const at=line.lastIndexOf(t);if(at>=0){col=at+t.length+(tail.length-tail.trimEnd().length);break;}}tail=tail.slice(1);}   // 先頭から削って一致を探す（アンカー等の余分な文字を許容）
+  let off=0;for(let i=0;i<li;i++)off+=lines[i].length+1;
+  ta.setSelectionRange(off+col,off+col);   // フォーカスは奪わない
+  caretInfo();
+}
+document.addEventListener('selectionchange',()=>{
+  if(document.activeElement!==mdEl||caretSyncRaf)return;
+  caretSyncRaf=requestAnimationFrame(previewCaretToSource);
+});
 stage.addEventListener('mousedown',e=>{
   if(!previewEdit||e.button!==0)return;
   if(e.target!==stage&&e.target!==mdEl)return;
@@ -1635,6 +1675,18 @@ addEventListener('message',e=>{
     embPost(box,{type:'theme',theme:themeNow()});
     if(m.src!==m.loaded)embPost(box,{type:'set',src:m.src});
     if(m.onready){const f=m.onready;m.onready=null;f();}
+  }else if(d.type==='caret'&&!VIEW_MODE&&m.ed==='table'){
+    // 🤖 2026-12-21: 埋め込み表の選択セル → ソース欄の同じ行・セル開始位置へキャレットを移しハイライト
+    const k=embAll().indexOf(box),map=[];mdToHtml(ta.value,map);
+    const b=map.filter(x=>x.ed)[k];if(!b)return;
+    const lines=ta.value.split('\n'),li=b.l0+(d.r===0?0:d.r+1);
+    if(li>=b.l1||li>=lines.length)return;
+    const line=lines[li],bars=[];
+    for(let i=0;i<line.length;i++){if(line[i]==='\\'){i++;continue;}if(line[i]==='|')bars.push(i);}
+    let col=(bars[d.c]!==undefined?bars[d.c]+1:0);
+    while(line[col]===' ')col++;
+    let off=0;for(let i=0;i<li;i++)off+=lines[i].length+1;
+    ta.setSelectionRange(off+col,off+col);caretInfo();
   }else if(d.type==='size'){
     m.frame.style.height=Math.max(24,Math.ceil(+d.h||0))+'px';
   }else if(d.type==='src'&&typeof d.src==='string'&&m.mode==='edit'){
