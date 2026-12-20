@@ -80,11 +80,10 @@ SarasvatiCharged ==
 
 SarasvatiRefreshTarget(f) ==
   /\ f.exh
-  /\ (f.kind = "spirit" \/ f.tenshin)
-  /\ (Yusei \in f.systems \/ NameContains(f, "サラスヴァティー"))
+  /\ (NameContains(f, "サラスヴァティー") \/ ((f.kind = "spirit" \/ f.tenshin) /\ Yusei \in f.systems))
 
 SarasvatiRefreshTriggers ==
-  IF IsOwnAttackStep /\ OLife > 0 /\ SarasvatiCharged # {}
+  IF IsOwnAttackStep /\ OLife > 0 /\ FieldOf(SarasvatiNo) # {}
   THEN { <<"REFRESH", t.id, "PENDING_CARDNO:" \o SarasvatiNo \o ":KEIYAKUIKI_BURN">>
          : t \in { f \in ActiveField(P) : SarasvatiRefreshTarget(f) } }
   ELSE {}

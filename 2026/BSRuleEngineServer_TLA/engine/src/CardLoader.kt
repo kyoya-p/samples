@@ -190,6 +190,21 @@ object CardLoader {
         val lvBps = intList("lvBps")
         val timings = strList("timings").mapNotNull { s -> EffectTiming.entries.find { it.name == s } }.toSet()
         val keywords = strList("keywords").toSet()
+        val treatAsColors = Regex("(?m)^\\s*TreatAsColors\\s*==\\s*\\{").find(clean)?.let { m ->
+            val bIdx = clean.indexOf('{', m.range.first)
+            if (bIdx >= 0) {
+                (parseTlaVal(clean, bIdx).first as? TlaInfoVal.ListV)?.items
+                    ?.mapNotNull { (it as? TlaInfoVal.Str)?.v }
+                    ?.mapNotNull { s -> CardColor.entries.find { it.name == s } }
+                    ?: emptyList()
+            } else emptyList()
+        } ?: emptyList()
+        val treatAsColorsMinLv = Regex("(?m)^\\s*TreatAsColorsMinLv\\s*==\\s*(\\d+)").find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        val openToHandStr = Regex("(?m)^\\s*OpenToHand\\s*==\\s*\"([^\"]*)\"").find(clean)?.groupValues?.get(1)
+        val destroyRetSys = Regex("(?m)^\\s*DestroyReturnHandSystem\\s*==\\s*\"([^\"]*)\"").find(clean)?.groupValues?.get(1)
+        val destroyRetMinLv = Regex("(?m)^\\s*DestroyReturnHandMinLv\\s*==\\s*(\\d+)").find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val fieldCostThresh = Regex("(?m)^\\s*FieldCostCountThreshold\\s*==\\s*(\\d+)").find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val fieldCostOv = Regex("(?m)^\\s*FieldCostOverride\\s*==\\s*(\\d+)").find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         return CardData(
             cardNo = cardNo,
             name = name,
@@ -204,7 +219,14 @@ object CardLoader {
             lvBps = lvBps,
             shinkai = "真界放" in keywords,
             isContract = "契約カード" in keywords,
-            timings = timings
+            timings = timings,
+            treatAsColors = treatAsColors,
+            treatAsColorsMinLv = treatAsColorsMinLv,
+            openToHandOnGreenSpirit = openToHandStr == "GREEN_SPIRIT_HAND_LE_5",
+            protectDestroyToHandSystem = destroyRetSys,
+            protectDestroyToHandMinLv = destroyRetMinLv,
+            fieldCostCountThreshold = fieldCostThresh,
+            fieldCostOverride = fieldCostOv
         )
     }
 

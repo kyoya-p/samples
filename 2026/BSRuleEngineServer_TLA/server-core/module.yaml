@@ -1,0 +1,12 @@
+product:
+  type: lib
+  platforms: [ mingwX64, linuxX64 ]
+
+dependencies:
+  - ../engine
+  - ../tlaengine
+  - org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3
+
+settings:
+  kotlin:
+    serialization: enabled

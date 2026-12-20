@@ -27,8 +27,8 @@
 
 ```
 BSRuleEngineServer_TLA/
-├── project.yaml              # Amper プロジェクト定義 (engine, server, tlaengine)
-├── mise.toml                 # mise タスク定義 (build, test, test-tla, test-ui-tla, server)
+├── project.yaml              # Amper プロジェクト定義 (engine, server-core, server, server-linux, tlaengine)
+├── mise.toml                 # mise タスク定義 (build, build-server, build-server-linux, test, test-tla, test-ui-tla, server)
 ├── kotlin.bat / kotlin       # Kotlin Toolchain (Amper) ランチャー
 ├── README.md                 # 本ドキュメント
 ├── decks/                    # デッキ定義 (YAML)
@@ -42,20 +42,26 @@ BSRuleEngineServer_TLA/
 │   │   ├── OfficialCards.kt  # 公式カードマスターデータ集約
 │   │   └── cards/            # 個別カードデータ (CardData のみ)
 │   └── test/                 # 基本ルール・状態遷移テスト
-├── tlaengine/                # TLA+ (TLC) 選択肢列挙・UI モデル検査
+├── tlaengine/                # TLA+ (TLC) 選択肢列挙・UI モデル検査 (mingwX64 / linuxX64)
 │   ├── module.yaml
 │   ├── spec/                 # TLA+ 仕様群
-│   ├── src/TlaChoiceEngine.kt
+│   ├── src/                  # TlaChoiceEngine.kt, Platform.kt
+│   ├── src@mingw/            # Windows 用プロセス・パス実装
+│   ├── src@linux/            # Linux 用プロセス・パス実装
 │   └── test/                 # TlaConformanceTest, TlaUiModelTest
-└── server/                   # Web UI 配信・HTTP / SSE サーバー
+├── server-core/              # クロスプラットフォーム共通 HTTP / SSE サーバー (mingwX64 / linuxX64)
+│   ├── module.yaml
+│   ├── src/                  # PlaymatServer.kt, PlatformSocket.kt, WebBoard.kt, Session.kt, Evaluation.kt
+│   ├── src@mingw/            # WinSock2 実装
+│   └── src@linux/            # POSIX socket / poll 実装
+├── server/                   # Windows サーバーエントリポイント & Web UI
+│   ├── module.yaml
+│   ├── src/main.kt
+│   └── web/
+│       └── playmat2.html     # Playmat 2 Web UI
+└── server-linux/             # Linux (linuxX64) サーバーエントリポイント
     ├── module.yaml
-    ├── src/
-    │   ├── main.kt           # HTTP / SSE サーバー (/, /playmat2, /api/*)
-    │   ├── WebBoard.kt       # WebGameStateDto、JSON シリアライズ
-    │   ├── Session.kt        # セッション管理、アンドゥ/リドゥ、盤面 JSON 復元
-    │   └── Evaluation.kt     # TLA+ 選択肢キャッシュ (PlaymatEval)
-    └── web/
-        └── playmat2.html     # Playmat 2 Web UI
+    └── src/main.kt
 ```
 
 ---
@@ -69,8 +75,88 @@ mise run build
 # リリースビルド
 mise run build-server
 
+# Linux (linuxX64) クロスコンパイル
+mise run build-server-linux
+
 # サーバー起動 (既定 Port: 8090)
 mise run server
+```
+
+---
+
+<!-- 🤖 AI 追記: 2026-12-20 i2606 (Linux x64) クロスコンパイル・systemd デプロイ手順を追記 -->
+## ☁️ GCP (`i2606`) へのデプロイ手順
+
+### 環境・制約
+- **対象 VM**: `i2606`（GCP プロジェクト `road-to-iot` / ゾーン `us-east1-c` / `e2-micro` / Ubuntu 26.04 x86_64 / `shokkaa.wjg.jp` = `34.26.66.71`）
+- **配置先**: `/home/kyoya/works/bs-playmat2`（`~` は `home26` 管理のため `~/works/` 配下に配置）
+- **待受ポート**: `8080`（既存 FW `default-allow-ssh` で開放済み・追加課金なし。既存 DPS `127.0.0.1:8790/8791`・TPM `2321..2372` と非干渉）
+- **Java 実行パス**: `i2606` 上で `mise` の `auto_prune` を避けるため Temurin OpenJDK 21 をフルパス直指定
+  `/home/kyoya/.local/share/mise/installs/java/21.0.13.1+2.0.LTS/bin/java`
+
+### 1. ローカル (Windows) でクロスコンパイル
+
+```powershell
+mise run build-server-linux
+# 出力: build\tasks\_server-linux_linkLinuxX64Debug\server-linux.kexe
+```
+
+### 2. `i2606` 上の既存サービス停止・ディレクトリ作成
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\google_compute_engine" -o BatchMode=yes kyoya@34.26.66.71 'sudo systemctl stop bs-playmat2 2>/dev/null || true; mkdir -p ~/works/bs-playmat2/server/web ~/works/bs-playmat2/tlaengine/spec ~/works/bs-playmat2/decks'
+```
+
+### 3. `scp` で成果物アップロード
+
+```powershell
+$k = "$env:USERPROFILE\.ssh\google_compute_engine"
+$h = "kyoya@34.26.66.71"
+scp -i $k -o BatchMode=yes 'build\tasks\_server-linux_linkLinuxX64Debug\server-linux.kexe' "${h}:~/works/bs-playmat2/server-linux.kexe"
+scp -i $k -o BatchMode=yes 'server\web\playmat2.html' "${h}:~/works/bs-playmat2/server/web/playmat2.html"
+scp -i $k -o BatchMode=yes 'tlaengine\spec\*' "${h}:~/works/bs-playmat2/tlaengine/spec/"
+scp -i $k -o BatchMode=yes 'decks\*' "${h}:~/works/bs-playmat2/decks/"
+# 初回のみ
+scp -i $k -o BatchMode=yes 'C:\Users\kyoya\AppData\Local\mise\installs\http-tla2tools\1.8.0\tla2tools.jar' "${h}:~/works/bs-playmat2/tla2tools.jar"
+```
+
+> `playmat2.html` や `BSCard_*.tla` のみの更新なら再ビルド・サービス再起動不要で即反映。
+
+### 4. systemd ユニット配置・起動
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\google_compute_engine" -o BatchMode=yes kyoya@34.26.66.71 'chmod +x ~/works/bs-playmat2/server-linux.kexe && sudo tee /etc/systemd/system/bs-playmat2.service >/dev/null <<EOF
+[Unit]
+Description=BS Rule Engine Server (playmat2)
+After=network.target
+
+[Service]
+Type=simple
+User=kyoya
+WorkingDirectory=/home/kyoya/works/bs-playmat2
+ExecStart=/home/kyoya/works/bs-playmat2/server-linux.kexe --port 8080 --java /home/kyoya/.local/share/mise/installs/java/21.0.13.1+2.0.LTS/bin/java --tla-jar /home/kyoya/works/bs-playmat2/tla2tools.jar --tla-spec /home/kyoya/works/bs-playmat2/tlaengine/spec
+Restart=always
+RestartSec=3
+Environment=TMPDIR=/tmp
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload && sudo systemctl enable --now bs-playmat2'
+```
+
+再デプロイ時は `sudo systemctl restart bs-playmat2`。
+
+### 5. 稼働・外部疎通確認
+
+- ブラウザ: `http://shokkaa.wjg.jp:8080/playmat2`（または `http://34.26.66.71:8080/playmat2`）
+
+```powershell
+curl.exe -sS -w "\nHTTP=%{http_code}\n" --max-time 10 http://shokkaa.wjg.jp:8080/api/status
+curl.exe -sS -o NUL -w "HTTP=%{http_code} SIZE=%{size_download}\n" --max-time 10 http://shokkaa.wjg.jp:8080/playmat2
+curl.exe -sS --max-time 10 http://shokkaa.wjg.jp:8080/api/cards
+curl.exe -sS --max-time 30 "http://shokkaa.wjg.jp:8080/api/state?room=gcp_test"
+ssh -i "$env:USERPROFILE\.ssh\google_compute_engine" -o BatchMode=yes kyoya@34.26.66.71 'journalctl -u bs-playmat2 -n 30 --no-pager'
 ```
 
 ---

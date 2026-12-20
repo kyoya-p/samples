@@ -46,12 +46,42 @@ Ready(p) == { f \in ActiveField(p) : (f.kind = "spirit" \/ f.tenshin) /\ ~f.exh 
 \* 同名カードはどれをプレイしても同じなので、手札はカード番号ごとの先頭1枚だけを使う
 HandFirst(p) == { h \in p.hand : h.first }
 
-\* ---------------- コスト軽減 (Rules.kt: fieldSymbolCounts / reductionFor / summonCost) ----------------
-\* Lv0 または魂状態のカードはシンボルを持たない。疲労状態でもシンボルは数える
-FieldSym(p, col) == SumF([f \in p.field |-> IF ~f.soulState /\ LvOK(f) THEN f.sym[col] ELSE 0], p.field)
+\* ---------------- コスト軽減 (Rules.kt: reductionFor / summonCost) ----------------
+\* Lv0 または魂状態のカードはシンボルを持たない。疲労状態でもシンボルは数える。
+FieldSym(p, col) ==
+  SumF([f \in p.field |-> IF ~f.soulState /\ LvOK(f) /\ (f.sym[col] > 0 \/ col \in f.altSym) THEN IF f.sym[col] > 0 THEN f.sym[col] ELSE 1 ELSE 0], p.field)
 
-\* 軽減量は色ごとにカード記載の軽減シンボル数が上限。軽減は強制 (過剰支払い不可)
-Reduction(c, p) == SumF([col \in Colors |-> Min(c.red[col], FieldSym(p, col))], Colors)
+\* 創界神の「神」シンボルや複数色扱いシンボル (altSym) は1シンボルにつき最大1軽減まで厳密にマッチングする。
+IsFlexFor(f, c) ==
+  ~f.soulState /\ LvOK(f) /\ f.altSym # {} /\ (\E col \in f.altSym : c.red[col] > 0) /\ SumF(f.sym, Colors) > 0
+
+FixedSymFor(p, c, col) ==
+  SumF([f \in p.field |-> IF ~f.soulState /\ LvOK(f) /\ ~IsFlexFor(f, c) THEN f.sym[col] ELSE 0], p.field)
+
+RECURSIVE MaxFlexRed(_, _)
+MaxFlexRed(flexSet, rem) ==
+  IF flexSet = {} \/ SumF(rem, Colors) = 0 THEN 0
+  ELSE LET f == CHOOSE x \in flexSet : TRUE
+           rest == flexSet \ {f}
+           opts == { col \in Colors : rem[col] > 0 /\ (f.sym[col] > 0 \/ col \in f.altSym) }
+           skip == MaxFlexRed(rest, rem)
+       IN IF opts = {} THEN skip
+          ELSE LET takeVals == { 1 + MaxFlexRed(rest, [rem EXCEPT ![col] = @ - 1]) : col \in opts }
+                   bestTake == CHOOSE m \in takeVals : \A v \in takeVals : v <= m
+               IN Max(skip, bestTake)
+
+\* 軽減量は色ごとにカード記載の軽減シンボル数が上限。軽減は強制 (過剰支払い不可)。
+\* 「ALL」(◇) 軽減は、他の色軽減に使われていない任意のシンボル1個につき1軽減する。
+Reduction(c, p) ==
+  LET colorSet == Colors \ {"ALL", "NONE"}
+      fixedRed == SumF([col \in colorSet |-> Min(c.red[col], FixedSymFor(p, c, col))], colorSet)
+      rem      == [col \in Colors |-> IF col \in colorSet THEN Max(0, c.red[col] - FixedSymFor(p, c, col)) ELSE 0]
+      flexSet  == { f \in p.field : IsFlexFor(f, c) }
+      flexRed  == MaxFlexRed(flexSet, rem)
+      totalSym == SumF([f \in p.field |-> IF ~f.soulState /\ LvOK(f) THEN SumF(f.sym, Colors) ELSE 0], p.field)
+      usedSym  == fixedRed + flexRed
+      allRed   == Min(c.red["ALL"], Max(0, totalSym - usedSym))
+  IN usedSym + allRed
 Cost(c, p) == Max(0, c.cost - Reduction(c, p))
 
 \* ---------------- コアの供給元・移動先 (Rules.kt: coreSources / coreMoveOptions) ----------------
@@ -113,6 +143,26 @@ RevivePlaysFrom(tag, f, p, srcs, op) ==
 
 Plays(c, p) == PlaysFrom("PLAY", c, p, Srcs(p))
 
+\* AI: コスト変更や追加効果命令 op を末尾に持つプレイ選択肢 (8要素タプル)
+PlaysWithOpFrom(tag, c, p, srcs, op) ==
+  LET cost  == Cost(c, p)
+      avN   == [s \in srcs |-> AvN(p)[s]]
+      avS   == [s \in srcs |-> AvS(p)[s]]
+      total == SumF(avN, srcs) + SumF(avS, srcs)
+      minP  == IF c.kind = "magic" THEN 0 ELSE c.minPlace
+      maxP  == IF c.kind = "magic" \/ Grandwalker \in c.systems THEN 0 ELSE total - cost
+  IN UNION {
+       UNION {
+         LET soulUsed == IF su[1] = "NONE" THEN 0 ELSE 1
+             needN    == cost + place - soulUsed
+         IN IF needN < 0 THEN {}
+            ELSE { <<tag, c.hidx, cost, place, { <<s, d[s]>> : s \in srcs }, su[1], su[2], op>>
+                   : d \in DistsNRec(needN, srcs, avN) }
+         : su \in SoulUses(cost, place, srcs, avS)
+       }
+       : place \in minP..maxP
+     }
+
 \* ---------------- コア移動・交換 ----------------
 \* 選択肢: <<"MOVE", 移動元, 移動先, 通常コア数, ソウルコア数>> (1個以上)
 CoreMoves(p) ==
@@ -144,13 +194,19 @@ BlockChoices ==
   IF Forced # {} THEN { <<"BLOCK", f.id, TRUE>> : f \in Forced }
   ELSE { <<"BLOCK", f.id, FALSE>> : f \in Ready(P) } \cup { <<"PASS_BLOCK">> }
 
-\* 契約カードがフィールドを離れるとき、魂状態にするかトラッシュに置くかの選択
+\* 契約カードがフィールドを離れるとき、魂状態にするかトラッシュ/デッキ下に戻すかの選択
 ContractLeaveChoices ==
-  UNION {
+  (UNION {
     { <<"CARD_PENDING_EFFECT", pe.card, pe.type, pe.card, "ENTER_SOUL_STATE">>,
       <<"CARD_PENDING_EFFECT", pe.card, pe.type, pe.card, "SEND_TO_TRASH">> }
     : pe \in { x \in Pendings : x.type = "CONTRACT_LEAVE_FIELD" /\ x.card \in { f.id : f \in P.field } }
-  }
+  })
+  \cup
+  (UNION {
+    { <<"CARD_PENDING_EFFECT", pe.card, pe.type, pe.card, "ENTER_SOUL_STATE">>,
+      <<"CARD_PENDING_EFFECT", pe.card, pe.type, pe.card, "SEND_TO_DECK_BOTTOM">> }
+    : pe \in { x \in Pendings : x.type = "CONTRACT_LEAVE_TO_DECK_BOTTOM" /\ x.card \in { f.id : f \in P.field } }
+  })
 
 BaseChoices ==
   CASE StepName \in {"MAIN", "MAIN_2"}     -> MainChoices

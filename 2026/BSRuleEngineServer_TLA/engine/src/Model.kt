@@ -13,6 +13,8 @@ enum class CardColor(val displayName: String) {
     WHITE("白"),
     YELLOW("黄"),
     BLUE("青"),
+    GOD("神"),
+    ALL("全"),
     NONE("無");
 
     companion object {
@@ -132,12 +134,23 @@ data class CardData(
     val shinkai: Boolean = false,
     /** 契約カードか (初期手札1枚確定・相手による離脱時に魂状態にできる) */
     val isContract: Boolean = false,
-    /**
-     * AI: 効果の使用タイミング (構造化データ)。マジックの [メイン] / [フラッシュ] 効果の有無を表す。
+    /** AI: 効果の使用タイミング (構造化データ)。マジックの [メイン] / [フラッシュ] 効果の有無を表す。
      * AI: 既定は効果テキスト行頭のタイミング記号から1度だけ導出する ([parseEffectTimings])。
      * AI: ルール判定は本文の部分一致 (`effect.contains("フラッシュ")`) ではなく、この値を参照する。
      */
-    val timings: Set<EffectTiming> = parseEffectTimings(effect)
+    val timings: Set<EffectTiming> = parseEffectTimings(effect),
+    /** AI: このカードの色・シンボルを他の色としても扱う指定 (例: BS52-020 の RED) */
+    val treatAsColors: List<CardColor> = emptyList(),
+    /** AI: treatAsColors が有効になる最低 Lv (既定 1。例: BS27-021 は Lv2) */
+    val treatAsColorsMinLv: Int = 1,
+    /** AI: 自分の緑のスピリットの効果でデッキからオープンされたとき、手札5枚以下なら手札に加えられるか */
+    val openToHandOnGreenSpirit: Boolean = false,
+    /** AI: Lv[protectDestroyToHandMinLv]以上の間、相手の効果で破壊されたとき手札に戻る系統 */
+    val protectDestroyToHandSystem: String? = null,
+    val protectDestroyToHandMinLv: Int = 0,
+    /** AI: 自分のカウントがこの値以上の間、フィールド上のコストを [fieldCostOverride] に変更する */
+    val fieldCostCountThreshold: Int = 0,
+    val fieldCostOverride: Int = 0
 )
 
 /** AI: 効果の使用タイミング。マジックはメインステップで [MAIN]・[FLASH] の両方、フラッシュタイミングでは [FLASH] のみ使用できる */
@@ -211,10 +224,43 @@ data class FieldCard(
     /** 魂状態か (シンボル・Lvなし、通常効果の対象外、【復活】等で参照) */
     var isSoulState: Boolean = false,
     /** 【転神】中のスピリットとしての基本BP (>0 の間はスピリットとしても扱い、創界神ネクサス以外では破壊されない) */
-    var tenshinBp: Int = 0
+    var tenshinBp: Int = 0,
+    /** AI: このカードの色・シンボルを他の色としても扱う指定 */
+    var treatAsColors: List<CardColor> = emptyList(),
+    /** AI: treatAsColors が有効になる最低 Lv (既定 1) */
+    var treatAsColorsMinLv: Int = 1,
+    /** AI: Lv[protectDestroyToHandMinLv]以上の間、相手の効果で破壊されたとき手札に戻る系統 */
+    var protectDestroyToHandSystem: String? = null,
+    var protectDestroyToHandMinLv: Int = 0,
+    /** AI: 自分のカウントがこの値以上の間、フィールド上のコストを [fieldCostOverride] に変更する */
+    var fieldCostCountThreshold: Int = 0,
+    var fieldCostOverride: Int = 0,
+    /** AI: 煌臨元・合体ブレイヴ等、このカードの下に置かれているカード */
+    var underCards: MutableList<CardData> = mutableListOf()
 ) {
     /** 系統：「創界神」を持つ創界神ネクサスか */
     val isGrandwalker: Boolean get() = "創界神" in systems
+
+    /** AI: カウント条件によるフィールド上の実効コスト */
+    fun effectiveCost(ownerCount: Int): Int =
+        if (!isSoulState && level >= 1 && fieldCostCountThreshold > 0 && ownerCount >= fieldCostCountThreshold) {
+            fieldCostOverride
+        } else {
+            cost
+        }
+
+    /** AI: 効果適用後の色集合 (treatAsColorsMinLv 以上かつ非魂状態なら treatAsColors を含む) */
+    val effectiveColors: Set<CardColor>
+        get() = if (level >= treatAsColorsMinLv && !isSoulState) (colors + treatAsColors).toSet() else colors.toSet()
+
+    /** AI: 基本シンボル以外の追加シンボル色 (treatAsColors および創界神の神シンボル) */
+    val extraSymbolColors: Set<CardColor>
+        get() = if (level >= 1 && !isSoulState && baseSymbols.isNotEmpty()) {
+            (if (level >= treatAsColorsMinLv) treatAsColors.toSet() else emptySet()) +
+                if (isGrandwalker) setOf(CardColor.GOD) else emptySet()
+        } else {
+            emptySet()
+        }
 
     /** 現在スピリットとして扱うか (元スピリットまたは【転神】中で魂状態ではない) */
     val isSpirit: Boolean get() = !isSoulState && (category == CardCategory.SPIRIT || tenshinBp > 0)
@@ -278,7 +324,11 @@ data class PlayerState(
     var hand: MutableList<CardData> = mutableListOf(),
     var deck: MutableList<CardData> = mutableListOf(),
     var field: MutableList<FieldCard> = mutableListOf(),
-    var trashCards: MutableList<CardData> = mutableListOf()
+    var trashCards: MutableList<CardData> = mutableListOf(),
+    /** AI: カウント (契約・封印等) */
+    var count: Int = 0,
+    /** AI: ゲームから除外されたカード */
+    var exiledCards: MutableList<CardData> = mutableListOf()
 )
 
 /**
@@ -317,6 +367,8 @@ data class GameState(
     var coreWindow: MutableSet<String> = mutableSetOf(),
     /** ターンに1回しか使えない効果の使用済みフラグ (例: "fc_26RSD03-010_2:Lv2_SHINKAI_MAIN") */
     var usedOncePerTurnEffects: MutableSet<String> = mutableSetOf(),
+    /** AI: ゲーム中に1回しか使えない効果の使用済みフラグ (beginTurn で消さない) */
+    var usedOncePerGameEffects: MutableSet<String> = mutableSetOf(),
     /** 公開・オープンされたカードのリスト (相手・観戦者にも確認できるように表示) */
     var openedCards: MutableList<CardData> = mutableListOf(),
     /** フラッシュタイミングで優先権を持つプレイヤーID (総合ルール 8-1-2-1: 防御側から優先権を得る) */
@@ -330,7 +382,19 @@ data class GameState(
     /** AI: このバトル中だけアタッカーへ付与している BP 修正値 (endBattle で元に戻す) */
     var battleBpBonus: Int = 0,
     /** AI: アタッカーがバトル終了時に生き残っていれば実行する TLA+ 汎用効果命令 */
-    var battleEndEffect: String? = null
+    var battleEndEffect: String? = null,
+    /** AI: 直前の OPEN_TOP が緑のスピリットによるものだったか */
+    var openedByGreenSpirit: Boolean = false,
+    /** AI: 直前の OPEN_TOP が緑カードの効果によるものだったか */
+    var openedByGreenEffect: Boolean = false,
+    /** AI: 直前の OPEN_TOP 発揮元カードの系統集合 */
+    var openedSourceSystems: MutableSet<String> = mutableSetOf(),
+    /** AI: 直前の OPEN_TOP 時点でのプレイヤーの手札枚数 */
+    var openedHandCount: Int = 0,
+    /** AI: このターンの間、相手はバースト効果を発揮できない */
+    var oppNoBurstThisTurn: Boolean = false,
+    /** AI: このターンの間、相手は効果でアタックステップを終了できない */
+    var oppNoEndAttackStepThisTurn: Boolean = false
 ) {
     val activePlayer: PlayerState get() = if (activePlayerId == 1) player1 else player2
     val opponentPlayer: PlayerState get() = if (activePlayerId == 1) player2 else player1

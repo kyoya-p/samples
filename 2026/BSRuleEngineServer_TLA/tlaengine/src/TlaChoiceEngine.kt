@@ -162,6 +162,9 @@ object TlaChoiceEngine {
     private fun colorRecord(colors: List<CardColor>): String =
         CardColor.entries.joinToString(", ", "[", "]") { c -> "${c.name} |-> ${colors.count { it == c }}" }
 
+    private fun colorSet(colors: Collection<CardColor>): String =
+        colors.joinToString(", ", "{", "}") { q(it.name) }
+
     /** AI: 系統名集合 (TLA+ 1.8.0 UTF-8 日本語文字列をそのまま書き出す) */
     private fun systemsSet(systems: List<String>): String = systems.joinToString(", ", "{", "}") { q(it) }
 
@@ -173,14 +176,17 @@ object TlaChoiceEngine {
         CardCategory.ULTIMATE -> "ultimate"
     }
 
-    private fun fieldRecord(f: FieldCard, pos: Int): String {
-        val redColors = OFFICIAL_CARDS[f.cardNo]?.reductionSymbols ?: emptyList()
+    private fun fieldRecord(f: FieldCard, pos: Int, ownerCount: Int): String {
+        val redColors = CardLoader.allCards()[f.cardNo]?.reductionSymbols ?: OFFICIAL_CARDS[f.cardNo]?.reductionSymbols ?: emptyList()
+        val under = f.underCards.joinToString(", ", "{", "}") { u ->
+            "[cardNo |-> ${q(u.cardNo)}, kind |-> ${q(kindOf(u.category))}, colors |-> ${colorSet(u.colors)}, systems |-> ${systemsSet(u.systems)}]"
+        }
         return "[id |-> ${q(f.instanceId)}, pos |-> $pos, cardNo |-> ${q(f.cardNo)}, name |-> ${q(f.name)}, kind |-> ${q(kindOf(f.category))}, " +
-            "cost |-> ${f.cost}, red |-> ${colorRecord(redColors)}, minPlace |-> ${f.lvCosts.firstOrNull() ?: 0}, " +
+            "cost |-> ${f.effectiveCost(ownerCount)}, colors |-> ${colorSet(f.effectiveColors)}, red |-> ${colorRecord(redColors)}, minPlace |-> ${f.lvCosts.firstOrNull() ?: 0}, " +
             "cores |-> [n |-> ${f.cores.normal}, s |-> ${f.cores.soul}], lvCosts |-> ${f.lvCosts.joinToString(", ", "<<", ">>")}, " +
-            "shinkai |-> ${bool(f.shinkai)}, sym |-> ${colorRecord(f.baseSymbols)}, exh |-> ${bool(f.isExhausted)}, " +
+            "shinkai |-> ${bool(f.shinkai)}, sym |-> ${colorRecord(f.baseSymbols)}, altSym |-> ${colorSet(f.extraSymbolColors)}, exh |-> ${bool(f.isExhausted)}, " +
             "soulState |-> ${bool(f.isSoulState)}, tenshin |-> ${bool(f.tenshinBp > 0)}, contract |-> ${bool(f.isContract)}, " +
-            "systems |-> ${systemsSet(f.systems)}]"
+            "systems |-> ${systemsSet(f.systems)}, underCards |-> $under]"
     }
 
     /** AI: 選択するプレイヤー P (と相手 O) 視点の局面を BSEngineState モジュールとして書き出す */
@@ -191,16 +197,21 @@ object TlaChoiceEngine {
         val hand = p.hand.indices.map { idx ->
             val c = p.hand[idx]
             "[hidx |-> $idx, first |-> ${bool(idx in firstIdx)}, cardNo |-> ${q(c.cardNo)}, name |-> ${q(c.name)}, kind |-> ${q(kindOf(c.category))}, " +
-                "cost |-> ${c.cost}, red |-> ${colorRecord(c.reductionSymbols)}, minPlace |-> ${c.lvCosts.firstOrNull() ?: 0}, " +
+                "cost |-> ${c.cost}, colors |-> ${colorSet(c.colors)}, red |-> ${colorRecord(c.reductionSymbols)}, minPlace |-> ${c.lvCosts.firstOrNull() ?: 0}, " +
                 "flash |-> ${bool(EffectTiming.FLASH in c.timings)}, systems |-> ${systemsSet(c.systems)}]"
         }
         val opened = state.openedCards.indices.map { idx ->
             val c = state.openedCards[idx]
             "[oidx |-> $idx, cardNo |-> ${q(c.cardNo)}, name |-> ${q(c.name)}, kind |-> ${q(kindOf(c.category))}, " +
-                "cost |-> ${c.cost}, systems |-> ${systemsSet(c.systems)}]"
+                "cost |-> ${c.cost}, colors |-> ${colorSet(c.colors)}, systems |-> ${systemsSet(c.systems)}]"
         }
-        val field = p.field.mapIndexed { i, f -> fieldRecord(f, i) }
-        val oppField = o.field.mapIndexed { i, f -> fieldRecord(f, i) }
+        val trashCards = p.trashCards.indices.map { idx ->
+            val c = p.trashCards[idx]
+            "[tidx |-> $idx, cardNo |-> ${q(c.cardNo)}, name |-> ${q(c.name)}, kind |-> ${q(kindOf(c.category))}, " +
+                "cost |-> ${c.cost}, colors |-> ${colorSet(c.colors)}, systems |-> ${systemsSet(c.systems)}]"
+        }
+        val field = p.field.mapIndexed { i, f -> fieldRecord(f, i, p.count) }
+        val oppField = o.field.mapIndexed { i, f -> fieldRecord(f, i, o.count) }
         return buildString {
             appendLine("---- MODULE $STATE ----")
             appendLine("\\* AI: tlaengine が自動生成した局面 (選択するプレイヤー P の視点、相手 O)")
@@ -210,6 +221,9 @@ object TlaChoiceEngine {
             appendLine("ActiveIsP == ${bool(state.activePlayerId == p.playerId)}")
             appendLine("PIdStr == ${q(p.playerId.toString())}")
             appendLine("PDeckSize == ${p.deck.size}")
+            appendLine("PCount == ${p.count}")
+            appendLine("OCount == ${o.count}")
+            appendLine("PHandSize == ${p.hand.size}")
             appendLine("OLife == ${o.life}")
             val pendings = state.choosingPlayerPendingEffects()
             val firstPe = pendings.firstOrNull()
@@ -218,13 +232,21 @@ object TlaChoiceEngine {
                 val cno = pe.cardNo ?: p.field.find { it.instanceId == pe.cardInstanceId }?.cardNo ?: "NONE"
                 "[card |-> ${q(pe.cardInstanceId)}, cardNo |-> ${q(cno)}, type |-> ${q(pe.effectType)}]"
             }
-            appendLine("UsedOnce == ${state.usedOncePerTurnEffects.sorted().joinToString(", ", "{", "}") { q(it) }}")
+            appendLine("UsedOnce == ${(state.usedOncePerTurnEffects + state.usedOncePerGameEffects).sorted().joinToString(", ", "{", "}") { q(it) }}")
             appendLine("PendingCard == ${q(firstPe?.cardInstanceId ?: "NONE")}")
             appendLine("PendingCardNo == ${q(firstPeCardNo ?: "NONE")}")
             appendLine("PendingType == ${q(firstPe?.effectType ?: "NONE")}")
             appendLine("Pendings == {$pendingSetStr}")
             appendLine("Opened == ${opened.joinToString(",\n            ", "{", "}")}")
+            appendLine("PTrashCards == ${trashCards.joinToString(",\n               ", "{", "}")}")
+            appendLine("OpenedByGreenSpirit == ${bool(state.openedByGreenSpirit)}")
+            appendLine("OpenedByGreenEffect == ${bool(state.openedByGreenEffect)}")
+            appendLine("OpenedSourceSystems == ${systemsSet(state.openedSourceSystems.sorted())}")
+            appendLine("OpenedHandCount == ${state.openedHandCount}")
+            appendLine("OppNoBurstTurn == ${bool(state.oppNoBurstThisTurn)}")
+            appendLine("OppNoEndAttackStepTurn == ${bool(state.oppNoEndAttackStepThisTurn)}")
             appendLine("P == [reserve |-> [n |-> ${p.reserve.normal}, s |-> ${p.reserve.soul}],")
+            appendLine("      trash |-> [n |-> ${p.trash.normal}, s |-> ${p.trash.soul}],")
             appendLine("      hand |-> ${hand.joinToString(",\n               ", "{", "}")},")
             appendLine("      field |-> ${field.joinToString(",\n                ", "{", "}")}]")
             appendLine("O == [field |-> ${oppField.joinToString(",\n                ", "{", "}")}]")
@@ -432,6 +454,12 @@ private fun joinTriggers(triggers: Map<Pair<String, String>, List<String>>, even
     return if (parts.isEmpty()) null else parts.joinToString(";")
 }
 
+private fun appendOpenTopTriggers(op: String?, triggers: Map<Pair<String, String>, List<String>>): String? {
+    if (op.isNullOrBlank() || !op.contains("OPEN_TOP:")) return op
+    val extra = triggers["OPEN_TOP" to "ANY"]?.filter { it.isNotBlank() && it != "NONE" } ?: emptyList()
+    return if (extra.isEmpty()) op else (listOf(op) + extra).joinToString(";")
+}
+
 /** AI: TLC の選択肢タプル1件を、Kotlin エンジンと同じ形式の [GameAction] に変換する */
 fun tlaChoiceToAction(
     state: GameState,
@@ -455,7 +483,7 @@ fun tlaChoiceToAction(
                                    else mainPlayTypeAndCategory(state, card)
             val base = buildPlayAction(card, handIdx, category, type, cost, place, sources, dist, soulSrc, soulPlaced)
             val trigEvent = if (type == "USE_MAGIC") "MAGIC" else "SUMMON"
-            val trig = joinTriggers(triggers, trigEvent, card.cardNo)
+            val trig = appendOpenTopTriggers(joinTriggers(triggers, trigEvent, card.cardNo), triggers)
             if (trig != null) base.copy(tlaEffect = trig) else base
         }
         "MOVE" -> {
@@ -471,7 +499,7 @@ fun tlaChoiceToAction(
         "ATTACK" -> {
             val attacker = p.field.first { it.instanceId == e[1].str }
             val base = buildAttackAction(state, attacker)
-            val trig = joinTriggers(triggers, "ATTACK", attacker.instanceId)
+            val trig = appendOpenTopTriggers(joinTriggers(triggers, "ATTACK", attacker.instanceId), triggers)
             if (trig != null) base.copy(tlaEffect = trig) else base
         }
         "BLOCK" -> {
@@ -509,6 +537,8 @@ fun cardChoiceToAction(
         op.contains("VOID_CORE:Reserve") -> "ボイドからコアをリザーブに置く"
         op.contains("DEPLOY_OPENED") -> "オープンしたカードを召喚/配置する"
         op.contains("RETURN_OPENED") -> "召喚/配置せずデッキ下に戻す"
+        op.contains("TAKE_OPENED") -> "手札に加える"
+        op.contains("RETURN_TO_DECK_BOTTOM") || op.contains("SEND_TO_DECK_BOTTOM") -> "デッキの下に戻す"
         op.contains("TENSHIN:") -> "【転神】このターンの間、コア3個をボイドに置き BP3000 のスピリットとしても扱う"
         op.contains("MILL_CHARGE:") -> "《真・神託》デッキ上3枚をトラッシュに置き、対象カードにつきコア+1"
         op.contains("OPP_LIFE_TO_RESERVE:") -> "コア3個をボイドに置き、相手のライフ1個をリザーブへ"
@@ -536,6 +566,138 @@ fun cardChoiceToAction(
             ).copy(targetInstanceId = fc.instanceId)
             val combined = joinTriggers(triggers, "SUMMON", fc.cardNo, e[7].str)
             if (combined != null) base.copy(tlaEffect = combined) else base
+        }
+        "CARD_ONSOKU_SUMMON" -> {
+            val handIdx = e[1].int
+            val card = p.hand[handIdx]
+            val cost = e[2].int
+            val place = e[3].int
+            val payTake = e[4].elems.associate { it.elems[0].str to it.elems[1].int }
+            val paySoul = e[5].bool
+            val placeTake = e[6].elems.associate { it.elems[0].str to it.elems[1].int }
+            val placeSoulSrc = target(e[7])
+            val payFrom = buildList {
+                val resN = payTake["Reserve"] ?: 0
+                val resS = if (paySoul) 1 else 0
+                if (resN > 0 || resS > 0) add(CoreAlloc("Reserve", "R", resN, resS))
+            }
+            val payVoidFrom = payTake.entries.filter { it.key != "Reserve" && it.value > 0 }.map { (id, n) ->
+                val fc = fieldCard(id)
+                CoreAlloc(fc.instanceId, fc.displayName, n, 0)
+            }
+            val sources = coreSources(p)
+            val vanishingLabels = mutableListOf<String>()
+            val placeFrom = buildList {
+                for (s in sources) {
+                    val pn = placeTake[s.id] ?: 0
+                    val ps = if (placeSoulSrc == s.id) 1 else 0
+                    if (pn > 0 || ps > 0) {
+                        add(CoreAlloc(s.id, s.label, pn, ps))
+                        if (s.keep > 0 && s.cap - (pn + ps) < s.keep) vanishingLabels.add(s.label)
+                    }
+                }
+            }
+            val base = buildOnsokuPlayAction(card, handIdx, "⚡【音速】 ${card.name}", cost, place, payFrom, payVoidFrom, placeFrom, vanishingLabels)
+            val trig = joinTriggers(triggers, "SUMMON", card.cardNo)
+            if (trig != null) base.copy(tlaEffect = trig) else base
+        }
+        "CARD_KENGEN_SUMMON" -> {
+            val handIdx = e[1].int
+            val card = p.hand[handIdx]
+            val gw = fieldCard(e[2].str)
+            val soulSrc = e[3].str
+            val place = e[4].int
+            val placeTake = e[5].elems.associate { it.elems[0].str to it.elems[1].int }
+            val sources = coreSources(p)
+            val soulLabel = if (soulSrc == "Reserve") "R" else fieldCard(soulSrc).displayName
+            val payFrom = listOf(
+                CoreAlloc(soulSrc, soulLabel, 0, 1),
+                CoreAlloc(gw.instanceId, gw.displayName, 1, 0)
+            )
+            val vanishingLabels = mutableListOf<String>()
+            val placeFrom = buildList {
+                for (s in sources) {
+                    val pn = placeTake[s.id] ?: 0
+                    val soulOut = if (soulSrc == s.id) 1 else 0
+                    if (pn > 0) add(CoreAlloc(s.id, s.label, pn, 0))
+                    if (s.keep > 0 && s.cap - (pn + soulOut) < s.keep) vanishingLabels.add(s.label)
+                }
+            }
+            val actionType = if (state.step == Step.FLASH_TIMING) "FLASH_SUMMON" else "SUMMON"
+            val base = buildKengenPlayAction(card, handIdx, "⚡【顕現】 ${card.name}", actionType, place, payFrom, placeFrom, vanishingLabels)
+            val trig = appendOpenTopTriggers(
+                joinTriggers(triggers, "SUMMON", card.cardNo, joinTriggers(triggers, "KENGEN", card.cardNo)),
+                triggers
+            )
+            if (trig != null) base.copy(tlaEffect = trig) else base
+        }
+        "CARD_CHOKENGEN_SUMMON" -> {
+            val handIdx = e[1].int
+            val card = p.hand[handIdx]
+            val gw = fieldCard(e[2].str)
+            val soulSrc = e[3].str
+            val place = e[4].int
+            val placeTake = e[5].elems.associate { it.elems[0].str to it.elems[1].int }
+            val extraOp = e[6].str
+            val sources = coreSources(p)
+            val soulLabel = when (soulSrc) {
+                "Reserve" -> "R"
+                "Trash" -> "T"
+                else -> fieldCard(soulSrc).displayName
+            }
+            val vanishingLabels = mutableListOf<String>()
+            val placeFrom = buildList {
+                if (soulSrc == "Trash") add(CoreAlloc("Trash", soulLabel, 0, 1))
+                for (s in sources) {
+                    val pn = placeTake[s.id] ?: 0
+                    val ps = if (soulSrc == s.id) 1 else 0
+                    if (pn > 0 || ps > 0) add(CoreAlloc(s.id, s.label, pn, ps))
+                    if (s.keep > 0 && s.cap - (pn + ps) < s.keep) vanishingLabels.add(s.label)
+                }
+            }
+            val base = buildChokengenPlayAction(card, handIdx, "⚡【超顕現】 ${card.name}", place, placeFrom, vanishingLabels)
+            val combined = buildList {
+                add("VOID_CORE_ID:${gw.instanceId}:1")
+                if (extraOp.isNotBlank() && extraOp != "NONE") add(extraOp)
+                triggers["SUMMON" to card.cardNo]?.forEach { if (it.isNotBlank() && it != "NONE") add(it) }
+                triggers["KENGEN" to card.cardNo]?.forEach { if (it.isNotBlank() && it != "NONE") add(it) }
+            }.joinToString(";")
+            val trig = appendOpenTopTriggers(combined, triggers)
+            if (trig != null) base.copy(tlaEffect = trig) else base
+        }
+        "CARD_COST_OVERRIDE_PLAY" -> {
+            val handIdx = e[1].int
+            val card = p.hand[handIdx]
+            val sources = coreSources(p)
+            val take = e[4].elems.associate { it.elems[0].str to it.elems[1].int }
+            val dist = sources.map { take[it.id] ?: 0 }
+            val prefix = if (state.step == Step.MAIN_2) "[第2メイン] " else ""
+            val base = buildPlayAction(
+                card, handIdx, "🎴【${prefix}コスト変更召喚】 ${card.name}", "SUMMON",
+                e[2].int, e[3].int, sources, dist, target(e[5]), e[6].str == "place"
+            )
+            val trig = appendOpenTopTriggers(joinTriggers(triggers, "SUMMON", card.cardNo, e[7].str), triggers)
+            if (trig != null) base.copy(tlaEffect = trig) else base
+        }
+        "CARD_MAIN_EFFECT_OP" -> {
+            val self = fieldCard(e[1].str)
+            val tid = target(e[2])
+            val op = e[3].str
+            val combinedOp = appendOpenTopTriggers(op, triggers) ?: op
+            val parts = buildList {
+                if (op.contains("EXHAUST_SELF")) add("自身を疲労")
+                Regex("VOID_CORE:SELF:(\\d+)").find(op)?.let { add("ボイドからコア${it.groupValues[1]}個を置く") }
+                Regex("OPEN_TOP:(\\d+)").find(op)?.let { add("デッキ上${it.groupValues[1]}枚をオープン") }
+            }
+            GameAction(
+                index = 0,
+                type = "ACTIVATE_FIELD",
+                category = "🔮【起動：メイン】 ${self.displayName}",
+                detail = parts.joinToString("、").ifEmpty { opLabel(op) },
+                targetInstanceId = self.instanceId,
+                effectTargetId = tid,
+                tlaEffect = combinedOp
+            )
         }
         "CARD_FLASH_SUMMON" -> {
             // リザーブのコアのみでフラッシュ召喚
@@ -615,11 +777,16 @@ fun cardChoiceToAction(
                 joinTriggers(triggers, "REFRESH", tid, op) ?: op
             } else op
             val tgt = tid?.let { id -> p.field.find { it.instanceId == id } ?: opp.field.find { it.instanceId == id } }
+            val detail = when {
+                tgt != null && op.contains("REFRESH") && op.contains("VOID_CORE:TARGET") -> "「${tgt.displayName}」を回復し、ボイドからコア+1"
+                tgt != null -> "「${tgt.displayName}」を${opLabel(op)}"
+                else -> opLabel(op)
+            }
             GameAction(
                 index = 0,
                 type = "FLASH_EFFECT",
                 category = "🌀【起動：フラッシュ】 ${self.displayName}",
-                detail = if (tgt != null) "「${tgt.displayName}」を${opLabel(op)}" else opLabel(op),
+                detail = detail,
                 targetInstanceId = self.instanceId,
                 effectTargetId = tid,
                 tlaEffect = combinedOp
@@ -634,12 +801,12 @@ fun cardChoiceToAction(
                 ?: throw TlaException("$tag: 未解決効果がありません ($srcId:$pType)")
             val fieldSrc = p.field.find { it.instanceId == srcId }
             val cardName = fieldSrc?.displayName
-                ?: pending.cardNo?.let { OFFICIAL_CARDS[it]?.name }
+                ?: pending.cardNo?.let { CardLoader.allCards()[it]?.name ?: OFFICIAL_CARDS[it]?.name }
                 ?: pending.cardNo
                 ?: srcId
             val tid = target(e[3])
             val op = e[4].str
-            val combinedOp = when {
+            val rawCombinedOp = when {
                 tid != null && op.contains("REFRESH") -> joinTriggers(triggers, "REFRESH", tid, op) ?: op
                 op == "DEPLOY_OPENED" -> {
                     val oidx = tid?.toIntOrNull()
@@ -648,21 +815,92 @@ fun cardChoiceToAction(
                 }
                 else -> op
             }
+            val combinedOp = appendOpenTopTriggers(rawCombinedOp, triggers) ?: rawCombinedOp
+            val openTopMatch = Regex("OPEN_TOP:(\\d+)").find(op)
             val detail = when {
+                openTopMatch != null -> "デッキの上から${openTopMatch.groupValues[1]}枚をオープンする"
+                op.contains("TAKE_OPENED") && op.contains("COUNT_ADD:") -> {
+                    val oidx = tid?.toIntOrNull()
+                    val oc = oidx?.let { state.openedCards.getOrNull(it) }
+                    "オープンした「${oc?.name ?: tid}」を手札に加え、カウント+1（残りは破棄）"
+                }
+                op.contains("TAKE_OPENED") && op.contains("TAKE_ALL_OPENED:") && op.contains("EXILE_OPENED") -> {
+                    val oidx = tid?.toIntOrNull()
+                    val oc = oidx?.let { state.openedCards.getOrNull(it) }
+                    "オープンした「${oc?.name ?: tid}」と対象すべてを手札に加え、残りを除外する"
+                }
+                op.contains("TAKE_OPENED") && op.contains("RETURN_OPENED") -> {
+                    val oidx = tid?.toIntOrNull()
+                    val oc = oidx?.let { state.openedCards.getOrNull(it) }
+                    "オープンした「${oc?.name ?: tid}」を手札に加え、残りをデッキ下に戻す"
+                }
+                op.contains("TAKE_OPENED") -> {
+                    val oidx = tid?.toIntOrNull()
+                    val oc = oidx?.let { state.openedCards.getOrNull(it) }
+                    "オープンした「${oc?.name ?: tid}」を手札に加える"
+                }
+                op.contains("TAKE_ALL_OPENED:") && op.contains("EXILE_OPENED") -> "対象のオープンカードすべてを手札に加え、残りを除外する"
+                op == "TRASH_OPENED" -> "オープンしたカードを破棄する"
+                op == "EXILE_OPENED" -> "オープンしたカードを除外する"
+                op == "RETURN_OPENED" -> "オープンしたカードをデッキの下に戻す"
                 op == "DEPLOY_OPENED" -> {
                     val oidx = tid?.toIntOrNull()
                     val oc = oidx?.let { state.openedCards.getOrNull(it) }
                     "オープンした「${oc?.name ?: tid}」を召喚/配置する"
                 }
-                op == "RETURN_OPENED" -> "召喚/配置せずデッキ下に戻す"
+                op == "SEND_TO_DECK_BOTTOM" -> "デッキの下に戻す"
                 op == "ENTER_SOUL_STATE" -> "魂状態にしてフィールドに残す"
                 op == "SEND_TO_TRASH" -> "トラッシュに置く"
-                op.contains("MILL_CHARGE:") -> "《真・神託》デッキ上3枚をトラッシュに置き、対象カード1枚につきコア+1"
+                op.contains("TENSHIN_FILTER:") -> "自分の創界神「サラスヴァティー」すべてを【転神】する（コア消費なし）"
+                op.contains("GW_CORE_FROM:") -> {
+                    val names = Regex("GW_CORE_FROM:([^:;]+):(\\d+)").findAll(op).map { m ->
+                        val id = m.groupValues[1]
+                        p.field.find { it.instanceId == id }?.displayName ?: id
+                    }.toList()
+                    "${names.joinToString("・")} からコアを1個ずつ移して【界放】する"
+                }
+                op.contains("GW_CORE_TO_SELF:") -> {
+                    val n = Regex("GW_CORE_TO_SELF:(\\d+)").find(op)?.groupValues?.get(1) ?: "1"
+                    val targetCard = opp.field.find { it.instanceId == tid } ?: p.field.find { it.instanceId == tid }
+                    "「${targetCard?.displayName ?: tid}」のコア${n}個を移して【界放】する"
+                }
+                op.contains("VOID_CORE_IDS:") -> {
+                    val parts = op.substringAfter("VOID_CORE_IDS:").split(':')
+                    val ids = parts.getOrNull(0)?.split(',') ?: emptyList()
+                    val n = parts.getOrNull(1)?.substringBefore(';')?.toIntOrNull() ?: 1
+                    val names = ids.map { id -> p.field.find { it.instanceId == id }?.displayName ?: id }
+                    "${names.joinToString("・")} にコアを${n}個ずつ置く"
+                }
+                op.contains("MILL_CHARGE:") -> "《神託/真・神託》デッキ上3枚をトラッシュに置き、対象カード1枚につきコア+1"
+                op.contains("DISCARD_HAND:") -> {
+                    val hidx = Regex("DISCARD_HAND:(\\d+)").find(op)?.groupValues?.get(1)?.toIntOrNull()
+                    val hc = hidx?.let { p.hand.getOrNull(it) }
+                    if (op.contains("DRAW:1")) "手札の「${hc?.name ?: hidx}」を破棄し、1枚ドロー"
+                    else "手札の「${hc?.name ?: hidx}」を破棄"
+                }
+                op.contains("VOID_CORE:TARGET:1;COUNT_ADD:1") -> {
+                    val targetCard = p.field.find { it.instanceId == tid }
+                    "「${targetCard?.displayName ?: tid}」にボイドからコア+1＆カウント+1"
+                }
+                op == "COUNT_ADD:1" || op.startsWith("COUNT_ADD:1;") -> "カウント+1する"
+                op.contains("CORE_TO_VOID:SELF:3;REFRESH") -> {
+                    val targetCard = p.field.find { it.instanceId == tid }
+                    "コア3個をボイドに置き、「${targetCard?.displayName ?: tid}」を回復"
+                }
                 op.contains("OPP_LIFE_TO_RESERVE:") -> {
                     val payCard = tid?.let { id -> p.field.find { it.instanceId == id } }
                     "${payCard?.displayName ?: cardName} のコア3個をボイドに置き、相手ライフ1個をリザーブへ"
                 }
-                tid == null -> if (activePendings.size > 1) "${cardName}: 指定しない" else "指定しない"
+                tid == null -> {
+                    val noneLabel = when {
+                        pType.contains("OPEN_OPT") -> "オープンしない"
+                        pType == "OPENED_TO_HAND" -> "手札に加えない"
+                        pType.contains("TENSHIN") -> "【転神】しない"
+                        pType.contains("KAIHO") -> "【界放】しない"
+                        else -> "指定しない"
+                    }
+                    if (activePendings.size > 1) "${cardName}: $noneLabel" else noneLabel
+                }
                 else -> {
                     val targetCard = opp.field.find { it.instanceId == tid } ?: p.field.find { it.instanceId == tid }
                     "${targetCard?.displayName ?: tid} を${opLabel(op)}"
@@ -688,17 +926,21 @@ private fun orderKey(choice: TlaValue, fieldPos: Map<String, Int>): List<Int> {
     val e = choice.elems
     return when (e[0].str) {
         "CARD_PENDING", "CARD_STEP_START", "CARD_STEP_START_EFFECT" -> listOf(0, 0, 0)
-        "CARD_PENDING_EFFECT" -> listOf(0, fieldPos[e[1].str] ?: 999, if (e[3].str != "NONE") 0 else 1)
+        "CARD_PENDING_EFFECT" -> listOf(0, fieldPos[e[1].str] ?: 999, if (e[3].str != "NONE" || e[4].str != "NONE") 0 else 1)
         "PLAY" -> listOf(1, e[1].int, e[3].int)
+        "CARD_COST_OVERRIDE_PLAY" -> listOf(1, e[1].int, e[3].int)
+        "CARD_KENGEN_SUMMON" -> listOf(1, e[1].int, e[4].int)
         "CARD_REVIVE_DEPLOY" -> listOf(1, 1, e[3].int)
         "CARD_SOUL_MAGIC" -> listOf(1, e[1].int, 0)
         "MOVE" -> listOf(2, 0, 0)
         "SWAP" -> listOf(3, 0, 0)
         "CARD_FIELD", "CARD_FIELD_EFFECT" -> listOf(4, e[2].int, 0)
+        "CARD_MAIN_EFFECT_OP" -> listOf(4, fieldPos[e[1].str] ?: 999, 0)
         "ATTACK", "CARD_ATTACK", "CARD_ATTACK_EFFECT" -> listOf(5, 0, 0)
         "BLOCK" -> listOf(6, 0, 0)
         "PASS_BLOCK" -> listOf(7, 0, 0)
-        "CARD_FLASH_SUMMON" -> listOf(8, e[1].int, e[3].int)
+        "CARD_FLASH_SUMMON", "CARD_ONSOKU_SUMMON" -> listOf(8, e[1].int, e[3].int)
+        "CARD_CHOKENGEN_SUMMON" -> listOf(8, e[1].int, e[4].int)
         "CARD_FLASH_EFFECT", "CARD_FLASH_EFFECT_OP" -> listOf(9, 0, 0)
         else -> listOf(10, 0, 0)
     }
@@ -725,7 +967,9 @@ fun enumerateTlaActions(state: GameState): List<GameAction> {
         val produced = pair.first.filter { it.elems[0].str == "CARD_PENDING_EFFECT" }
             .map { it.elems[1].str to it.elems[2].str }
             .toSet()
+        val hasOpenToHandPriority = produced.any { it.second == "OPENED_TO_HAND" }
         for (pe in activePendings) {
+            if (hasOpenToHandPriority && pe.effectType != "OPENED_TO_HAND") continue
             if ((pe.cardInstanceId to pe.effectType) !in produced) {
                 state.removePendingEffect(pe.cardInstanceId, pe.effectType)
             }

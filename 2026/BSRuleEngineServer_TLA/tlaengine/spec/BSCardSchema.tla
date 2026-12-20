@@ -12,6 +12,7 @@
 EXTENDS Naturals, Sequences, FiniteSets
 
 CardColors == { "RED", "PURPLE", "GREEN", "WHITE", "YELLOW", "BLUE" }
+SymbolColors == CardColors \cup { "GOD", "ALL" }
 CardCategories == { "SPIRIT", "NEXUS", "MAGIC", "BRAVE", "ULTIMATE" }
 EffectTimings == { "MAIN", "FLASH" }
 
@@ -62,9 +63,9 @@ CardInfoInvariant(c) ==
   /\ c.category \in CardCategories
   /\ \A col \in c.colors : col \in CardColors
   /\ c.cost \in Nat
-  /\ IsSeqOf(c.reductionSymbols, CardColors)
+  /\ IsSeqOf(c.reductionSymbols, SymbolColors)
   /\ Len(c.reductionSymbols) <= c.cost
-  /\ IsSeqOf(c.symbols, CardColors)
+  /\ IsSeqOf(c.symbols, SymbolColors)
   /\ \A sys \in c.systems : HasNonAscii(sys)
   /\ IsSeqOf(c.lvCosts, Nat)
   /\ IsSeqOf(c.lvBps, Nat)
@@ -80,6 +81,9 @@ CardInfoInvariant(c) ==
   /\ (c.category = "MAGIC" =>
        /\ Len(c.lvCosts) = 0 /\ Len(c.lvBps) = 0 /\ Len(c.symbols) = 0
        /\ c.timings # {})
+  /\ (c.category = "BRAVE" =>
+       /\ Len(c.lvCosts) >= 1 /\ c.lvCosts[1] >= 1
+       /\ Len(c.lvBps) >= 1)
   /\ \A tm \in c.timings : tm \in EffectTimings
   /\ \A kw \in c.keywords : HasNonAscii(kw)
 

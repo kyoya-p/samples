@@ -3,10 +3,12 @@
 \* AI: 基本ルール BSEngineRules.tla とカード固有ルール BSCardRules.tla を合成し、ASSUME 内の PrintT で選択肢とトリガを出力する。
 EXTENDS BSCardRules
 
-\* 解決しなければならない効果 (未解決効果・ステップ開始時効果) があればそれだけを選ぶ。
+\* 解決しなければならない効果 (オープン時手札追加 → 未解決効果 → ステップ開始時効果) があればそれだけを選ぶ。
 \* 無ければ基本ルールの選択肢 (カード効果で置き換えられるものを除く) とカード固有の選択肢
+OpenToHandChoices == { ch \in PendingChoices : ch[1] = "CARD_PENDING_EFFECT" /\ ch[3] = "OPENED_TO_HAND" }
 Choices ==
-  IF PendingChoices # {} THEN PendingChoices
+  IF OpenToHandChoices # {} THEN OpenToHandChoices
+  ELSE IF PendingChoices # {} THEN PendingChoices
   ELSE IF StepName \in {"MAIN", "MAIN_2"} /\ StepStartChoices # {} THEN StepStartChoices
   ELSE (BaseChoices \ CardReplaced) \cup CardChoices
 

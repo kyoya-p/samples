@@ -16,7 +16,12 @@ class TlaConformanceTest {
             instanceId = id, cardNo = c.cardNo, name = c.name, category = c.category, colors = c.colors,
             cores = Cores(normal, soul), isExhausted = exhausted, lvCosts = c.lvCosts, baseSymbols = c.symbols,
             systems = c.systems, lvBps = c.lvBps, seq = seq, cost = c.cost, shinkai = c.shinkai,
-            isContract = c.isContract
+            isContract = c.isContract, treatAsColors = c.treatAsColors,
+            treatAsColorsMinLv = c.treatAsColorsMinLv,
+            protectDestroyToHandSystem = c.protectDestroyToHandSystem,
+            protectDestroyToHandMinLv = c.protectDestroyToHandMinLv,
+            fieldCostCountThreshold = c.fieldCostCountThreshold,
+            fieldCostOverride = c.fieldCostOverride
         )
     }
 
@@ -787,6 +792,164 @@ class TlaConformanceTest {
         }
     }
 
+    /** AI: [BS51-031] 音獣エイトーンラビット / [BS51-038] 五線獣バッファロースコア / [BS52-020] ヘ音獣リスクレフ の全効果検証 */
+    @Test
+    fun testBS51_031_BS51_038_BS52_020_OnsokuAndOpenToHand() {
+        val msgs = mutableListOf<String>()
+        val c31 = card("BS51-031")
+        val c38 = card("BS51-038")
+        val c20 = card("BS52-020")
+
+        // 1. CardInfo 読込確認
+        assertEquals(listOf(CardColor.GREEN, CardColor.GOD), c38.reductionSymbols)
+        assertEquals(listOf(CardColor.RED), c20.treatAsColors)
+        assertTrue(c31.openToHandOnGreenSpirit && c38.openToHandOnGreenSpirit && c20.openToHandOnGreenSpirit)
+
+        // 2. [緑][神] 軽減マッチング (BS51-038)
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            assertEquals(4, summonCost(c38, p))
+            p.field.add(spirit("fc_s1", "BS77-CP05", normal = 0, seq = 1))
+            assertEquals(3, summonCost(c38, p), "契約創界神1体では1軽減のみ")
+            p.field.add(spirit("fc_s2", "BS77-CP05", normal = 0, seq = 2))
+            assertEquals(2, summonCost(c38, p), "契約創界神2体で緑+神=2軽減")
+            p.field.clear()
+            p.field.addAll(listOf(spirit("fc_f1", "26RSD03-001", normal = 1, seq = 1), spirit("fc_s1", "BS77-CP05", normal = 0, seq = 2)))
+            assertEquals(2, summonCost(c38, p), "緑スピリット+契約創界神で2軽減")
+            p.field.clear()
+            p.field.addAll(listOf(spirit("fc_f1", "26RSD03-001", normal = 1, seq = 1), spirit("fc_f2", "26RSD03-001", normal = 1, seq = 2)))
+            assertEquals(3, summonCost(c38, p), "緑スピリット2体でも神軽減は満たせない")
+        }
+
+        // 3. BS52-020 の赤扱い (色・シンボル)
+        run {
+            val p = newState(Step.MAIN).player1
+            val r20 = spirit("fc_r20", "BS52-020", normal = 1, seq = 1)
+            p.field.add(r20)
+            assertTrue(CardColor.RED in r20.effectiveColors)
+            val redOnly = CardData("TEST-RED", "テスト赤", cost = 3, colors = listOf(CardColor.RED), reductionSymbols = listOf(CardColor.RED))
+            val greenRed = CardData("TEST-GR", "テスト緑赤", cost = 3, colors = listOf(CardColor.GREEN, CardColor.RED), reductionSymbols = listOf(CardColor.GREEN, CardColor.RED))
+            assertEquals(1, reductionFor(redOnly, p), "赤軽減1を満たすこと")
+            assertEquals(1, reductionFor(greenRed, p), "1シンボルで緑と赤を二重軽減しないこと")
+        }
+
+        // 4. 【音速】創界神支払 (→ボイド) + BS51-031 召喚時疲労 (強制) + BS77-CP05 《真・神託》同時誘発
+        run {
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 2)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            p.reserve = Cores(1, 0)
+            p.trash = Cores(0, 0)
+            val gw = spirit("fc_gw1", "BS77-CP05", normal = 2, seq = 1)
+            p.field.add(gw)
+            p.hand.add(c31)
+            val oppSp = spirit("fc_opp1", "26RSD03-001", normal = 1, seq = 2)
+            s.player2.field.add(oppSp)
+            s.attackingCardId = oppSp.instanceId
+
+            val acts = enumerateTlaActions(s).filter { it.category.contains("音速") && it.payVoidFrom.isNotEmpty() }
+            assertTrue(acts.isNotEmpty(), "BS77-CP05 からボイドに支払う【音速】選択肢があること")
+            val voidOnly = acts.first { it.payVoidFrom.sumOf { a -> a.normal } == 2 && it.payFrom.isEmpty() }
+            applyAction(s, voidOnly, msgs)
+
+            assertEquals(0, gw.cores.normal, "創界神コア2個がボイドに支払われること")
+            assertEquals(0, p.trash.total, "ボイド支払なのでトラッシュにコアが増えないこと")
+            assertEquals(0, p.reserve.total, "配置コア1個がリザーブから置かれたこと")
+
+            val exhaustActs = enumerateTlaActions(s).filter { it.pendingEffectType == "ON_SUMMON_EXHAUST" }
+            assertTrue(exhaustActs.any { it.effectTargetId == "fc_opp1" }, "相手スピリット疲労が選べること")
+            assertTrue(exhaustActs.none { it.effectTargetId == null }, "BS51-031 の疲労は強制効果であること")
+            val chargeActs = enumerateTlaActions(s).filter { it.pendingEffectType == "SHINTAKU_CHARGE" }
+            assertTrue(chargeActs.isNotEmpty(), "BS51-031 (コスト3遊精) で《真・神託》も同時誘発すること")
+
+            applyAction(s, exhaustActs.first { it.effectTargetId == "fc_opp1" }, msgs)
+            assertTrue(oppSp.isExhausted, "相手スピリットが疲労すること")
+            applyAction(s, enumerateTlaActions(s).first { it.pendingEffectType == "SHINTAKU_CHARGE" && it.effectTargetId == "fc_gw1" }, msgs)
+            assertEquals(1, gw.cores.normal)
+        }
+
+        // 5. BS51-038 【音速】+ 召喚時: 疲労スピリットをデッキ下へ戻す (契約カードは魂状態かデッキ下選択)
+        run {
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 2)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            p.reserve = Cores(1, 0)
+            p.field.add(spirit("fc_gw1", "BS77-CP05", normal = 3, seq = 1))
+            p.hand.add(c38)
+            val oppExh = spirit("fc_opp_e", "26RSD03-001", normal = 2, exhausted = true, seq = 2)
+            s.player2.field.add(oppExh)
+            val oppDeckBefore = s.player2.deck.size
+            val oppResBefore = s.player2.reserve.total
+
+            val act = enumerateTlaActions(s).first { it.category.contains("音速") && it.payVoidFrom.sumOf { a -> a.normal } == 3 }
+            applyAction(s, act, msgs)
+            val bounceAct = enumerateTlaActions(s).first { it.pendingEffectType == "ON_SUMMON_BOUNCE_BOTTOM" && it.effectTargetId == "fc_opp_e" }
+            applyAction(s, bounceAct, msgs)
+            assertTrue(s.player2.field.none { it.instanceId == "fc_opp_e" })
+            assertEquals(oppDeckBefore + 1, s.player2.deck.size)
+            assertEquals("26RSD03-001", s.player2.deck.last().cardNo, "デッキの一番下に戻ること")
+            assertEquals(oppResBefore + 2, s.player2.reserve.total, "コアが持ち主のリザーブへ戻ること")
+        }
+
+        // 6. BS52-020 はコスト1のため BS77-CP05 の《真・神託》は誘発しない
+        run {
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 1)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            p.reserve = Cores(2, 0)
+            p.field.add(spirit("fc_gw1", "BS77-CP05", normal = 1, seq = 1))
+            p.hand.add(c20)
+            val act = enumerateTlaActions(s).first { it.category.contains("音速") && it.payVoidFrom.sumOf { a -> a.normal } == 1 }
+            applyAction(s, act, msgs)
+            assertTrue(s.allPendingEffects().isEmpty(), "BS52-020 (コスト1) は真・神託対象外")
+        }
+
+        // 7. 緑のスピリット効果でオープンされたとき手札5枚以下なら全枚手札に加えられる (Q8067/Q8075/Q8195)
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(7, 0)
+            p.hand.addAll(listOf(card("26RSD03-009"), card("26RSD03-002"), card("26RSD03-002"), card("26RSD03-002"), card("26RSD03-002")))
+            p.deck.clear()
+            p.deck.addAll(listOf(c31, c38, c20, card("26RSD03-004")))
+            p.deckCount = p.deck.size
+
+            val summonOlynd = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("透笠オリンディアス") }
+            applyAction(s, summonOlynd, msgs)
+            assertEquals(4, p.hand.size, "オープン時点の手札は4枚")
+            assertEquals(3, s.allPendingEffects().count { it.effectType == "OPENED_TO_HAND" }, "3枚すべてが手札追加候補になること")
+
+            repeat(3) {
+                val take = enumerateTlaActions(s).first { it.pendingEffectType == "OPENED_TO_HAND" && it.effectTargetId != null }
+                applyAction(s, take, msgs)
+            }
+            assertEquals(7, p.hand.size, "手札4枚時点のオープンなら3枚とも加えられ手札7枚になること")
+            assertTrue(p.hand.any { it.cardNo == "BS51-031" })
+            assertTrue(p.hand.any { it.cardNo == "BS51-038" })
+            assertTrue(p.hand.any { it.cardNo == "BS52-020" })
+            val ret = enumerateTlaActions(s).first { it.pendingEffectType == "ON_SUMMON_OPEN" }
+            applyAction(s, ret, msgs)
+            assertTrue(s.allPendingEffects().isEmpty())
+        }
+
+        // 8. オープン時点の手札が6枚なら手札に加える効果は誘発しない
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(7, 0)
+            p.hand.addAll(listOf(card("26RSD03-009")) + List(6) { card("26RSD03-002") })
+            p.deck.clear()
+            p.deck.addAll(listOf(c31, c38, c20))
+            p.deckCount = p.deck.size
+
+            val summonOlynd = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("透笠オリンディアス") }
+            applyAction(s, summonOlynd, msgs)
+            assertEquals(6, p.hand.size)
+            assertEquals(0, s.allPendingEffects().count { it.effectType == "OPENED_TO_HAND" }, "手札6枚以上ではオープン時手札追加が誘発しないこと")
+        }
+    }
+
     /** AI: 新規 BSCard_*.tla を1ファイル追加するだけでカード情報読込・BSCardRules 自動生成・効果適用まで動作すること */
     @OptIn(ExperimentalForeignApi::class)
     @Test
@@ -868,6 +1031,713 @@ class TlaConformanceTest {
         } finally {
             CardLoader.specDirOverride = null
             TlaChoiceEngine.specDir = origEngineSpec
+        }
+    }
+
+    /** AI: 緑「遊精」デッキオープン系スピリット 7 枚の包括検証 (TLA+ 単独定義) */
+    @Test
+    fun testSevenYuseiDeckOpeners() {
+        val msgs = mutableListOf<String>()
+        val c77_021 = card("BS77-021")
+        val c51_033 = card("BS51-033")
+        val c51_032 = card("BS51-032")
+        val c51_042 = card("BS51-042")
+        val c76_025 = card("BS76-025")
+        val c76_029 = card("BS76-029")
+        val c63_033 = card("BS63-033")
+        val sarasvati = card("BS77-CP05")
+        val rabbit = card("BS51-031")
+        val filler = card("26RSD03-002")
+
+        // 1. BS77-021: 《顕現：「契約神サラスヴァティー」》(自メイン/自フラッシュ可、相手ターン不可) + 3枚オープン + Lv2遊精オープン回収
+        run {
+            val s = newState(Step.MAIN, activePlayerId = 1)
+            val p = s.player1
+            p.reserve = Cores(2, 1)
+            p.field.add(spirit("fc_sar", "BS77-CP05", normal = 2, seq = 1))
+            p.hand.add(c77_021)
+            p.deck.clear()
+            p.deck.addAll(listOf(c51_032, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            val kengenAct = enumerateTlaActions(s).first { it.category.contains("顕現") && it.payFrom.any { a -> a.sourceId == "fc_sar" } }
+            assertEquals(2, kengenAct.costToPay)
+            applyAction(s, kengenAct, msgs)
+            assertEquals(1, p.field.first { it.instanceId == "fc_sar" }.cores.normal)
+            assertEquals(1, p.trash.soul)
+            // 召喚時効果 & サラスヴァティー真・神託の同時誘発
+            val openOpt = enumerateTlaActions(s).first { it.pendingEffectType == "KAMOSHIKA_OPEN_OPT" && it.tlaEffect?.contains("OPEN_TOP:3") == true }
+            applyAction(s, openOpt, msgs)
+            val takeYusei = enumerateTlaActions(s).first { it.pendingEffectType == "KAMOSHIKA_OPEN_PICK" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s, takeYusei, msgs)
+            assertTrue(p.hand.any { it.cardNo == "BS51-032" })
+            assertEquals(3, p.deck.size)
+
+            // 相手ターンフラッシュでは顕現不可
+            val oppFlash = newState(Step.FLASH_TIMING, activePlayerId = 2)
+            oppFlash.flashPriorityPlayerId = 1
+            oppFlash.player1.reserve = Cores(2, 1)
+            oppFlash.player1.field.add(spirit("fc_sar", "BS77-CP05", normal = 2, seq = 1))
+            oppFlash.player1.hand.add(c77_021)
+            assertTrue(enumerateTlaActions(oppFlash).none { it.category.contains("顕現") })
+
+            // Lv2 カモシカがいるとき、遊精効果でオープンされた緑の眷属スピリットを手札に加えられる
+            val s2 = newState(Step.MAIN, activePlayerId = 1)
+            val p2 = s2.player1
+            p2.reserve = Cores(3, 0)
+            p2.field.add(spirit("fc_kam2", "BS77-021", normal = 3, seq = 1))
+            p2.hand.add(c51_032)
+            p2.deck.clear()
+            p2.deck.addAll(listOf(c77_021, filler, filler, filler))
+            p2.deckCount = p2.deck.size
+            // BS51-032 のメイン効果 (3枚オープン) → 遊精効果オープンなので Lv2 カモシカの OPENED_TO_HAND が優先割込
+            val pig = spirit("fc_pig", "BS51-032", normal = 1, seq = 2)
+            p2.field.add(pig)
+            val openAct = enumerateTlaActions(s2).first { it.type == "ACTIVATE_FIELD" && it.targetInstanceId == "fc_pig" }
+            applyAction(s2, openAct, msgs)
+            val pickLv2 = enumerateTlaActions(s2).first { it.pendingEffectType == "OPENED_TO_HAND" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s2, pickLv2, msgs)
+            assertTrue(p2.hand.any { it.cardNo == "BS77-021" })
+        }
+
+        // 2. BS51-033: 召喚/アタック時 4枚オープン → 「創界神サラスヴァティー」+ 天渡緑 + ターン1回
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(4, 0)
+            p.hand.add(c51_033)
+            val oldSara = CardData("BS51-070", "創界神サラスヴァティー", 2, listOf(CardColor.GREEN), category = CardCategory.NEXUS, lvCosts = listOf(0), symbols = listOf(CardColor.GREEN), systems = listOf("創界神", "インディーダ"))
+            p.deck.clear()
+            p.deck.addAll(listOf(oldSara, c51_032, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            val sumAct = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("チンチラスト") }
+            applyAction(s, sumAct, msgs)
+            val openOpt = enumerateTlaActions(s).first { it.tlaEffect?.contains("OPEN_TOP:4") == true }
+            applyAction(s, openOpt, msgs)
+            val pickA = enumerateTlaActions(s).first { it.pendingEffectType == "CHINCHILLA_OPEN_PICK_A" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s, pickA, msgs)
+            val pickB = enumerateTlaActions(s).first { it.pendingEffectType == "CHINCHILLA_OPEN_PICK_B" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s, pickB, msgs)
+            assertTrue(p.hand.any { it.name == "創界神サラスヴァティー" })
+            assertTrue(p.hand.any { it.cardNo == "BS51-032" })
+            assertEquals(3, p.deck.size)
+        }
+
+        // 3. BS51-032: 召喚時コア+1 & メインステップ自身疲労→3枚オープン→インディーダ緑創界神回収
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(4, 0)
+            p.hand.add(c51_032)
+            p.deck.clear()
+            p.deck.addAll(listOf(sarasvati, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            val sumAct = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("ピッグレスト") }
+            applyAction(s, sumAct, msgs)
+            val pig = p.field.first { it.cardNo == "BS51-032" }
+            assertEquals(2, pig.cores.normal, "召喚時ボイドから+1コア (配置1+1=2)")
+
+            val actMain = enumerateTlaActions(s).first { it.type == "ACTIVATE_FIELD" && it.targetInstanceId == pig.instanceId }
+            applyAction(s, actMain, msgs)
+            assertTrue(pig.isExhausted)
+            val pick = enumerateTlaActions(s).first { it.pendingEffectType == "PIGREST_OPEN_PICK" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s, pick, msgs)
+            assertTrue(p.hand.any { it.cardNo == "BS77-CP05" })
+            assertEquals(3, p.deck.size)
+            assertTrue(enumerateTlaActions(s).none { it.type == "ACTIVATE_FIELD" && it.targetInstanceId == pig.instanceId })
+        }
+
+        // 4. BS51-042: ゲーム中1回 疲労→コア+2→8枚オープン→緑創界神すべて+ガーヤトリー回収→残り除外 & Lv2相手効果破壊時手札戻し
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            val gclef = spirit("fc_gclef", "BS51-042", normal = 3, seq = 1)
+            p.field.add(gclef)
+            val fox = card("BS51-X03")
+            p.deck.clear()
+            p.deck.addAll(listOf(sarasvati, sarasvati, fox, filler, filler, filler, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            val actMain = enumerateTlaActions(s).first { it.type == "ACTIVATE_FIELD" && it.targetInstanceId == "fc_gclef" }
+            applyAction(s, actMain, msgs)
+            assertTrue(gclef.isExhausted)
+            assertEquals(5, gclef.cores.normal, "コア+2 (3+2=5)")
+            val pick = enumerateTlaActions(s).first { it.pendingEffectType == "GCLEF_OPEN_PICK" }
+            applyAction(s, pick, msgs)
+            assertEquals(2, p.hand.count { it.cardNo == "BS77-CP05" })
+            assertEquals(1, p.hand.count { it.name == "神聖天獣ガーヤトリー・フォックス" })
+            assertEquals(5, p.exiledCards.size)
+            assertEquals(1, p.deck.size)
+
+            // 次ターンになってもゲーム中1回のため再使用不可
+            s.step = Step.END
+            advanceStep(s, msgs) // P2
+            s.step = Step.END
+            advanceStep(s, msgs) // P1 次ターン
+            assertTrue(enumerateTlaActions(s).none { it.type == "ACTIVATE_FIELD" && it.targetInstanceId == "fc_gclef" })
+
+            // Lv2 ジークレフキャットがいるとき、相手の効果で破壊された遊精スピリットは手札に戻る
+            val yu = spirit("fc_yu", "BS51-031", normal = 1, seq = 2)
+            p.field.add(yu)
+            destroySpirits(s, listOf(p to yu), msgs, byOpponentEffect = true)
+            assertTrue(p.hand.any { it.cardNo == "BS51-031" })
+            assertTrue(p.trashCards.none { it.cardNo == "BS51-031" })
+        }
+
+        // 5. BS76-025: 召喚時3枚オープン→旗種緑回収でカウント+1＆残り破棄、カウント5以上でコスト4
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(4, 0)
+            p.hand.add(c76_025)
+            p.deck.clear()
+            p.deck.addAll(listOf(c76_029, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            val sumAct = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("ワオーザル") }
+            applyAction(s, sumAct, msgs)
+            val openOpt = enumerateTlaActions(s).first { it.tlaEffect?.contains("OPEN_TOP:3") == true }
+            applyAction(s, openOpt, msgs)
+            val pick = enumerateTlaActions(s).first { it.pendingEffectType == "WAOZARU_OPEN_PICK" && it.tlaEffect?.contains("COUNT_ADD:1") == true }
+            applyAction(s, pick, msgs)
+            assertEquals(1, p.count)
+            assertTrue(p.hand.any { it.cardNo == "BS76-029" })
+            assertEquals(2, p.trashCards.size)
+            val wao = p.field.first { it.cardNo == "BS76-025" }
+            assertEquals(3, wao.effectiveCost(p.count))
+            p.count = 5
+            assertEquals(4, wao.effectiveCost(p.count))
+        }
+
+        // 6. BS76-029: 相手ブレイヴ不在＋自陣緑フラッグネクサス(通常/魂状態/煌臨元)ありでコスト3召喚可 & 軽減計算 & ターン1回同名 & 5枚オープン回収
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(6, 0)
+            val flagData = CardData("TEST-FLAG", "緑フラッグ", 3, listOf(CardColor.GREEN), category = CardCategory.NEXUS, lvCosts = listOf(0), symbols = listOf(CardColor.GREEN), systems = listOf("フラッグ"))
+            val flagSoul = FieldCard("fc_flag", flagData.cardNo, flagData.name, flagData.category, flagData.colors, Cores(0, 0), isSoulState = true, lvCosts = flagData.lvCosts, baseSymbols = flagData.symbols, systems = flagData.systems, seq = 1, cost = flagData.cost)
+            p.field.add(flagSoul)
+            p.hand.addAll(listOf(c76_029, c76_029))
+            val imajin = CardData("BS76-062", "狸魔神", 4, listOf(CardColor.GREEN), category = CardCategory.BRAVE, lvCosts = listOf(1), symbols = emptyList(), systems = listOf("異魔神", "旗種", "遊精"))
+            p.deck.clear()
+            p.deck.addAll(listOf(imajin, filler, filler, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            // 6a. 魂状態(シンボル0): コスト変更召喚=支払3, 通常召喚=支払5
+            val actsSoul = enumerateTlaActions(s)
+            val c3Act = actsSoul.first { it.category.contains("コスト変更召喚") && it.costToPay == 3 }
+            assertTrue(actsSoul.any { it.type == "SUMMON" && !it.category.contains("コスト変更") && it.category.contains("動じないヤクルス") && it.costToPay == 5 })
+            applyAction(s, c3Act, msgs)
+            val openOpt = enumerateTlaActions(s).first { it.tlaEffect?.contains("OPEN_TOP:5") == true }
+            applyAction(s, openOpt, msgs)
+            val pick = enumerateTlaActions(s).first { it.pendingEffectType == "YAKURUS_OPEN_PICK" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s, pick, msgs)
+            assertTrue(p.hand.any { it.cardNo == "BS76-062" })
+            assertEquals(5, p.deck.size)
+
+            // 6b. 同一ターン2体目はターン1回同名によりコスト変更召喚不可
+            p.reserve = Cores(6, 0)
+            assertTrue(enumerateTlaActions(s).none { it.category.contains("コスト変更召喚") }, "ターン1回同名で2体目のコスト3召喚は不可")
+
+            // 6c. 通常配置の緑フラッグネクサス1つ(緑シンボル1): コスト3→軽減1で支払2, 通常5→軽減1で支払4
+            val s2 = newState(Step.MAIN)
+            s2.player1.reserve = Cores(6, 0)
+            s2.player1.field.add(FieldCard("fc_flag2", flagData.cardNo, flagData.name, flagData.category, flagData.colors, Cores(0, 0), isSoulState = false, lvCosts = flagData.lvCosts, baseSymbols = flagData.symbols, systems = flagData.systems, seq = 1, cost = flagData.cost))
+            s2.player1.hand.add(c76_029)
+            val actsActive = enumerateTlaActions(s2)
+            assertTrue(actsActive.any { it.category.contains("コスト変更召喚") && it.costToPay == 2 }, "緑シンボル1でコスト3→支払2")
+            assertTrue(actsActive.any { it.type == "SUMMON" && !it.category.contains("コスト変更") && it.category.contains("動じないヤクルス") && it.costToPay == 4 }, "緑シンボル1で通常5→支払4")
+
+            // 6d. 煌臨元(underCards)に緑フラッグネクサスを持つスピリットがある場合もコスト変更召喚可 (緑シンボル1→支払2)
+            val s3 = newState(Step.MAIN)
+            s3.player1.reserve = Cores(6, 0)
+            s3.player1.field.add(spirit("fc_host", "26RSD03-002", normal = 1, seq = 1).apply { underCards.add(flagData) })
+            s3.player1.hand.add(c76_029)
+            assertTrue(enumerateTlaActions(s3).any { it.category.contains("コスト変更召喚") && it.costToPay == 2 }, "煌臨元の緑フラッグでもコスト3→支払2")
+
+            // 6e. 相手フィールドのブレイヴ(または合体ブレイヴ)がある場合はコスト変更召喚不可
+            val s4 = s3.snapshot()
+            s4.player2.field.add(spirit("fc_opp_host", "26RSD03-002", normal = 1, seq = 2).apply { underCards.add(imajin) })
+            assertTrue(enumerateTlaActions(s4).none { it.category.contains("コスト変更召喚") }, "相手に合体ブレイヴがあるとコスト3召喚不可")
+        }
+
+        // 7. BS63-033: 召喚時 手札3枚以下で4枚オープン→「ランポ」回収 & カウント5以上Lv2アタック時重疲労
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(4, 0)
+            p.hand.add(c63_033)
+            val rampo = CardData("BS60-CX03", "相棒狼ランポ", 3, listOf(CardColor.GREEN), category = CardCategory.SPIRIT, lvCosts = listOf(1, 3), lvBps = listOf(2000, 4000), symbols = listOf(CardColor.GREEN), systems = listOf("碧雷"))
+            p.deck.clear()
+            p.deck.addAll(listOf(rampo, filler, filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            val sumAct = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("ウィンディア") }
+            applyAction(s, sumAct, msgs)
+            val openOpt = enumerateTlaActions(s).first { it.pendingEffectType == "WINDIA_SUMMON" && it.tlaEffect?.contains("OPEN_TOP:4") == true }
+            applyAction(s, openOpt, msgs)
+            val pick = enumerateTlaActions(s).first { it.pendingEffectType == "WINDIA_OPEN_PICK" && it.tlaEffect?.contains("TAKE_OPENED") == true }
+            applyAction(s, pick, msgs)
+            assertTrue(p.hand.any { it.name.contains("ランポ") })
+            assertEquals(4, p.deck.size)
+
+            // カウント5以上・Lv2 アタック時に相手スピリット重疲労
+            val s2 = newState(Step.ATTACK_DECLARATION)
+            s2.player1.count = 5
+            s2.player1.field.add(spirit("fc_win", "BS63-033", normal = 3, seq = 1))
+            val oppSp = spirit("fc_opp", "26RSD03-002", normal = 1, seq = 2)
+            s2.player2.field.add(oppSp)
+            applyAction(s2, enumerateTlaActions(s2).first { it.type == "ATTACK" && it.targetInstanceId == "fc_win" }, msgs)
+            applyAction(s2, enumerateTlaActions(s2).first { it.pendingEffectType == "WINDIA_ATK_HEAVY" && it.effectTargetId == "fc_opp" }, msgs)
+            assertTrue(oppSp.isHeavyExhausted)
+        }
+    }
+
+    /** AI: [BS51-X03] 神聖天獣ガーヤトリー・フォックス & [BS77-CP02] 天獣神帝ガーヤトリー・フォックス・オーム の検証 */
+    @Test
+    fun testBS51_X03_And_BS77_CP02_GayatriFox() {
+        val msgs = mutableListOf<String>()
+        val fox = card("BS51-X03")
+        val om = card("BS77-CP02")
+        val sarasvati = card("BS77-CP05")
+
+        // 1. CardInfo 読込確認
+        assertEquals(6, fox.cost)
+        assertEquals(listOf(CardColor.GREEN, CardColor.GREEN, CardColor.GOD), fox.reductionSymbols)
+        assertEquals(listOf("化神", "遊精"), fox.systems)
+        assertEquals(8, om.cost)
+        assertEquals(listOf(CardColor.GREEN, CardColor.GREEN, CardColor.GREEN, CardColor.GOD), om.reductionSymbols)
+        assertEquals(listOf("眷属", "締皇", "遊精"), om.systems)
+
+        // 2. BS51-X03: 召喚時インディーダ創界神へコア+2ずつ → 【界放：1】で相手バースト不可 & ターン終了で解除
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(6, 0)
+            val gw1 = spirit("fc_gw1", "BS77-CP05", normal = 0, seq = 1)
+            val gw2 = spirit("fc_gw2", "BS77-CP05", normal = 1, seq = 2)
+            p.field.addAll(listOf(gw1, gw2))
+            p.hand.add(fox)
+
+            val sumFox = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("神聖天獣ガーヤトリー・フォックス") }
+            applyAction(s, sumFox, msgs)
+            assertEquals(2, gw1.cores.normal, "召喚時インディーダ創界神#1にコア+2")
+            assertEquals(3, gw2.cores.normal, "召喚時インディーダ創界神#2にコア+2")
+            val kaiho = enumerateTlaActions(s).first { it.pendingEffectType == "GAYATRI_KAIHO1" && it.effectTargetId == "fc_gw1" }
+            applyAction(s, kaiho, msgs)
+            assertEquals(1, gw1.cores.normal)
+            assertTrue(s.oppNoBurstThisTurn)
+
+            // ターン終了でバースト封じ解除
+            s.step = Step.END
+            advanceStep(s, msgs)
+            assertFalse(s.oppNoBurstThisTurn)
+        }
+
+        // 3. BS51-X03: インディーダ創界神が4つあるときは3つ選択する GAYATRI_CHARGE3
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(6, 0)
+            repeat(4) { i -> p.field.add(spirit("fc_g${i + 1}", "BS77-CP05", normal = 0, seq = i + 1)) }
+            p.hand.add(fox)
+            applyAction(s, enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("神聖天獣ガーヤトリー・フォックス") }, msgs)
+            val charge3 = enumerateTlaActions(s).filter { it.pendingEffectType == "GAYATRI_CHARGE3" }
+            assertEquals(4, charge3.size, "4つから3つ選ぶ組合せ C(4,3)=4 通り")
+            applyAction(s, charge3.first(), msgs)
+            assertEquals(3, p.field.count { it.cardNo == "BS77-CP05" && it.cores.normal == 2 })
+            assertEquals(1, p.field.count { it.cardNo == "BS77-CP05" && it.cores.normal == 0 })
+        }
+
+        // 4. BS51-X03: Lv2 アタック時 → 遊精スピリット1体とインディーダ創界神1つへボイドから+1ずつ
+        run {
+            val s = newState(Step.ATTACK_DECLARATION)
+            val p = s.player1
+            val foxF = spirit("fc_fox", "BS51-X03", normal = 3, seq = 1)
+            val gw = spirit("fc_gw", "BS77-CP05", normal = 0, seq = 2)
+            p.field.addAll(listOf(foxF, gw))
+            applyAction(s, enumerateTlaActions(s).first { it.type == "ATTACK" && it.targetInstanceId == "fc_fox" }, msgs)
+            applyAction(s, enumerateTlaActions(s).first { it.pendingEffectType == "GAYATRI_ATK_SPIRIT" && it.effectTargetId == "fc_fox" }, msgs)
+            applyAction(s, enumerateTlaActions(s).first { it.pendingEffectType == "GAYATRI_ATK_GW" && it.effectTargetId == "fc_gw" }, msgs)
+            assertEquals(4, foxF.cores.normal)
+            assertEquals(1, gw.cores.normal)
+        }
+
+        // 5. BS77-CP02: 《超顕現》(スピリット2体不可 / 3体以上＆トラッシュソウルコア可 / ターン1回同名) + 【界放：2】→ 全サラスヴァティー無消費【転神】
+        run {
+            val s2sp = newState(Step.FLASH_TIMING, activePlayerId = 1)
+            s2sp.flashPriorityPlayerId = 1
+            s2sp.player1.trash = Cores(0, 1)
+            s2sp.player1.field.addAll(listOf(
+                spirit("fc_sar1", "BS77-CP05", normal = 1, seq = 1),
+                spirit("fc_sp1", "26RSD03-002", normal = 1, seq = 2),
+                spirit("fc_sp2", "26RSD03-002", normal = 1, seq = 3)
+            ))
+            s2sp.player1.hand.add(om)
+            assertTrue(enumerateTlaActions(s2sp).none { it.category.contains("超顕現") }, "スピリット2体では超顕現不可")
+
+            // スピリット3体・相手ターンフラッシュ不可
+            val oppTurn = s2sp.snapshot()
+            oppTurn.activePlayerId = 2
+            oppTurn.flashPriorityPlayerId = 1
+            oppTurn.player1.field.add(spirit("fc_sp3", "26RSD03-002", normal = 1, seq = 4))
+            assertTrue(enumerateTlaActions(oppTurn).none { it.category.contains("超顕現") }, "相手ターンフラッシュでは超顕現不可")
+
+            // 自分のアタックステップ・スピリット3体以上・トラッシュのソウルコアで超顕現
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 1)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            p.reserve = Cores(0, 0)
+            p.trash = Cores(0, 1)
+            val sar1 = spirit("fc_sar1", "BS77-CP05", normal = 1, seq = 1)
+            val sar2 = spirit("fc_sar2", "BS77-CP05", normal = 1, seq = 2)
+            p.field.addAll(listOf(
+                sar1, sar2,
+                spirit("fc_sp1", "26RSD03-002", normal = 1, seq = 3),
+                spirit("fc_sp2", "26RSD03-002", normal = 1, seq = 4),
+                spirit("fc_sp3", "26RSD03-002", normal = 1, seq = 5)
+            ))
+            p.hand.add(om)
+
+            val ck = enumerateTlaActions(s).first { it.category.contains("超顕現") && it.placeFrom.any { a -> a.sourceId == "Trash" && a.soul == 1 } }
+            assertEquals(0, ck.costToPay)
+            applyAction(s, ck, msgs)
+            assertEquals(0, p.trash.soul)
+            assertTrue(s.oppNoEndAttackStepThisTurn)
+
+            // 2体の創界神から1個ずつ取る【界放：2】→ サラスヴァティーすべて無消費【転神】
+            val kaihoPair = enumerateTlaActions(s).first { it.pendingEffectType == "OM_KAIHO2" && it.tlaEffect?.contains("GW_CORE_FROM:") == true }
+            applyAction(s, kaihoPair, msgs)
+            val tenshinAll = enumerateTlaActions(s).first { it.pendingEffectType == "OM_TENSHIN_OPT" && it.tlaEffect?.contains("TENSHIN_FILTER:") == true }
+            applyAction(s, tenshinAll, msgs)
+            assertEquals(3000, sar1.tenshinBp)
+            assertEquals(3000, sar2.tenshinBp)
+        }
+
+        // 6. BS77-CP02: Lv2-3 フラッシュで疲労中サラスヴァティー(2コア)を回復＆コア+1 → 3コアになって【契約域】連鎖誘発
+        run {
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 1)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            val omF = spirit("fc_om", "BS77-CP02", normal = 3, seq = 1)
+            val sar = spirit("fc_sar", "BS77-CP05", normal = 2, exhausted = true, seq = 2).apply { tenshinBp = 3000 }
+            p.field.addAll(listOf(omF, sar))
+            val flashRef = enumerateTlaActions(s).first { it.type == "FLASH_EFFECT" && it.targetInstanceId == "fc_om" && it.effectTargetId == "fc_sar" }
+            applyAction(s, flashRef, msgs)
+            assertFalse(sar.isExhausted)
+            assertEquals(3, sar.cores.normal)
+            assertEquals("KEIYAKUIKI_BURN", s.pendingEffect?.effectType)
+            val burn = enumerateTlaActions(s).first { it.effectTargetId == "fc_sar" }
+            applyAction(s, burn, msgs)
+            assertEquals(0, sar.cores.normal)
+            assertEquals(4, s.player2.life)
+        }
+    }
+
+    /** AI: [BS51-X10] 創界神サラスヴァティー (旧) & [BS76-CX02] 冒険の旗手リベル (緑フラッグネクサス) の検証 */
+    @Test
+    fun testBS51_X10_And_BS76_CX02() {
+        val msgs = mutableListOf<String>()
+        val oldSara = card("BS51-X10")
+        val libel = card("BS76-CX02")
+        val yakurus = card("BS76-029")
+        val yusei = card("BS51-031")
+        val filler = card("26RSD03-002")
+
+        // 1. CardInfo 読込確認
+        assertEquals("創界神サラスヴァティー", oldSara.name)
+        assertEquals(listOf(CardColor.RED), oldSara.treatAsColors)
+        assertEquals("冒険の旗手リベル", libel.name)
+        assertTrue(libel.isContract)
+        assertTrue("フラッグ" in libel.systems)
+
+        // 2. BS51-X10: 配置時神託(3枚トラッシュ) & 【転神：2】
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(3, 0)
+            p.hand.add(oldSara)
+            p.deck.clear()
+            p.deck.addAll(listOf(yusei, yakurus, filler, filler))
+            p.deckCount = p.deck.size
+
+            val deploy = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("創界神サラスヴァティー") }
+            applyAction(s, deploy, msgs)
+            assertEquals("OLD_SARA_SHINTAKU_DEPLOY", s.pendingEffect?.effectType)
+            applyAction(s, enumerateTlaActions(s).first { it.tlaEffect?.contains("MILL_CHARGE:") == true }, msgs)
+            val gw = p.field.first { it.cardNo == "BS51-X10" }
+            assertEquals(2, gw.cores.normal, "遊精C3+ヤクルスC5の2枚分でコア+2")
+
+            // アタック宣言ステップで【転神：2】
+            s.step = Step.ATTACK_DECLARATION
+            val tenshin = enumerateTlaActions(s).first { it.type == "FLASH_EFFECT" && it.targetInstanceId == gw.instanceId }
+            applyAction(s, tenshin, msgs)
+            assertEquals(0, gw.cores.normal)
+            assertEquals(3000, gw.tenshinBp)
+            assertTrue(gw.isSpirit)
+        }
+
+        // 3. BS76-CX02: 配置時カウント+1 & 旗種緑カード破棄→1ドロー、および BS76-029 コスト3召喚条件充足
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(8, 0)
+            p.hand.addAll(listOf(libel, yakurus))
+            p.deck.clear()
+            p.deck.addAll(listOf(filler, filler))
+            p.deckCount = p.deck.size
+
+            val deploy = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("冒険の旗手リベル") }
+            applyAction(s, deploy, msgs)
+            assertEquals("LIBEL_DEPLOY_COUNT", s.pendingEffect?.effectType)
+            applyAction(s, enumerateTlaActions(s).first { it.tlaEffect?.contains("COUNT_ADD:1") == true }, msgs)
+            assertEquals(1, p.count)
+            // 手札の緑「旗種」ヤクルスを破棄して1ドローできること
+            assertTrue(enumerateTlaActions(s).any { it.tlaEffect?.contains("DISCARD_HAND:") == true && it.tlaEffect?.contains("DRAW:1") == true })
+            applyAction(s, enumerateTlaActions(s).first { it.tlaEffect == "NONE" }, msgs)
+
+            // そのままリベル(緑フラッグネクサス、緑シンボル1)によりヤクルスのコスト変更召喚(支払2)と通常召喚(支払4)が選べること
+            val acts = enumerateTlaActions(s)
+            assertTrue(acts.any { it.category.contains("コスト変更召喚") && it.costToPay == 2 }, "リベル配置でヤクルスのコスト3→軽減1=支払2")
+            assertTrue(acts.any { it.type == "SUMMON" && !it.category.contains("コスト変更") && it.category.contains("動じないヤクルス") && it.costToPay == 4 })
+        }
+    }
+
+    /** AI: [BS27-021] 六分儀剣のルリ・オーサ / [BS27-070] 天空を貫くバリスタ / [BS27-024] 金殻皇ローゼンベルグ の検証 */
+    @Test
+    fun testBS27_RedGreenTrio() {
+        val msgs = mutableListOf<String>()
+        val ruri = card("BS27-021")
+        val ballista = card("BS27-070")
+        val rosen = card("BS27-024")
+        val filler = card("26RSD03-002")
+
+        // 1. CardInfo 読込確認
+        assertEquals(listOf(CardColor.RED), ruri.treatAsColors)
+        assertEquals(2, ruri.treatAsColorsMinLv)
+        assertEquals(listOf(CardColor.RED, CardColor.GREEN), ballista.symbols)
+        assertEquals(listOf(CardColor.GREEN, CardColor.GREEN), rosen.symbols)
+
+        // 2. BS27-021 Lv2: 赤扱い(effectiveColors) & 召喚時自身にも+1コア(Q4940) & バリスタによる2色軽減
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(5, 0)
+            val bal = spirit("fc_bal", "BS27-070", normal = 0, seq = 1)
+            p.field.add(bal)
+            p.hand.add(ruri)
+
+            // バリスタ(赤1+緑1)によりルリ・オーサ(C4, 軽減[緑][緑][赤])は軽減2→コスト2
+            val sumRuriLv2 = enumerateTlaActions(s).first {
+                it.type == "SUMMON" && it.category.contains("ルリ・オーサ") && it.placeFrom.sumOf { a -> a.normal } == 2
+            }
+            assertEquals(2, sumRuriLv2.costToPay)
+            applyAction(s, sumRuriLv2, msgs)
+            val ruriF = p.field.first { it.cardNo == "BS27-021" }
+            assertEquals(2, ruriF.level)
+            assertTrue(CardColor.RED in ruriF.effectiveColors, "Lv2は赤としても扱う")
+            assertTrue(CardColor.GREEN in ruriF.effectiveColors, "Lv2でも緑のまま(Q4938)")
+
+            val boost = enumerateTlaActions(s).first { it.pendingEffectType == "RURI_CORE_BOOST" && it.effectTargetId == ruriF.instanceId }
+            applyAction(s, boost, msgs)
+            assertEquals(3, ruriF.cores.normal, "Lv2召喚時は自身にコア+1 (2+1=3, Q4940)")
+        }
+
+        // 3. BS27-021 Lv1: 赤として扱わない & 召喚時自身にコアを置けない
+        run {
+            val lv1 = spirit("fc_ruri1", "BS27-021", normal = 1, seq = 1)
+            assertEquals(1, lv1.level)
+            assertFalse(CardColor.RED in lv1.effectiveColors, "Lv1は赤として扱わない")
+            assertTrue(lv1.extraSymbolColors.isEmpty())
+        }
+
+        // 4. BS27-024: 召喚時ボイドから+3コア & バリスタ(+ルリLv2で赤シンボル2)下のアタック時BP+10000(+バリスタ+2000)＆【連鎖：赤赤】2ドロー
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.reserve = Cores(6, 0)
+            p.field.addAll(listOf(
+                spirit("fc_bal", "BS27-070", normal = 0, seq = 1),
+                spirit("fc_ruri", "BS27-021", normal = 2, seq = 2)
+            ))
+            p.hand.add(rosen)
+            p.deck.clear()
+            p.deck.addAll(listOf(filler, filler, filler))
+            p.deckCount = p.deck.size
+
+            // ローゼンベルグ(C8, 軽減[緑][緑][緑][赤][赤]): バリスタ(赤1+緑1)+ルリLv2(緑/赤1)→軽減3→支払5
+            val sumRosen = enumerateTlaActions(s).first { it.type == "SUMMON" && it.category.contains("ローゼンベルグ") }
+            assertEquals(5, sumRosen.costToPay)
+            applyAction(s, sumRosen, msgs)
+            val rosF = p.field.first { it.cardNo == "BS27-024" }
+            assertEquals(4, rosF.cores.normal, "配置1+召喚時ボイド+3=4 (Lv2)")
+            assertEquals(2, rosF.symbols.size, "ダブルシンボル")
+
+            // アタック宣言: バリスタ+2000 + ローゼン+10000 = +12000 & 赤シンボル2以上(バリスタ赤1+ルリLv2赤1)で2ドロー
+            s.step = Step.ATTACK_DECLARATION
+            val handBefore = p.hand.size
+            val atk = enumerateTlaActions(s).first { it.type == "ATTACK" && it.targetInstanceId == rosF.instanceId }
+            applyAction(s, atk, msgs)
+            assertEquals(9000 + 12000, rosF.effectiveBp(s))
+            assertEquals(handBefore + 2, p.hand.size, "赤シンボル2以上で【連鎖】2枚ドロー(Q4946)")
+        }
+    }
+
+    /** AI: [BS77-075] ブレイブソング / [BS77-X06] 卯の十二神皇ミストラル・ビットX / [PX26-01] 神世界の導き手ヴィーナ / [BS77-RV008] 神楽器サヴィトリー・ヴィーナ / [BS49-081] 巨蟹神刀カニキリ の検証 */
+    @Test
+    fun testBS77_LatestRecipeFiveCards() {
+        val msgs = mutableListOf<String>()
+        val braveSong = card("BS77-075")
+        val mistral = card("BS77-X06")
+        val vina = card("PX26-01")
+        val savitri = card("BS77-RV008")
+        val kanikiri = card("BS49-081")
+        val oldSara = card("BS51-X10")
+        val newSara = card("BS77-CP05")
+
+        // 1. CardInfo 読込確認
+        assertEquals(listOf(CardColor.YELLOW, CardColor.GREEN, CardColor.ALL), vina.reductionSymbols)
+        assertEquals(6, vina.colors.size)
+        assertEquals(listOf(CardColor.GREEN, CardColor.GREEN, CardColor.GREEN, CardColor.GREEN), mistral.reductionSymbols)
+        assertTrue(mistral.openToHandOnGreenSpirit)
+        assertEquals(CardCategory.BRAVE, savitri.category)
+        assertEquals(CardCategory.BRAVE, kanikiri.category)
+        assertEquals(CardCategory.MAGIC, braveSong.category)
+
+        // 2. PX26-01 の ◇(ALL) 軽減マッチング: 緑シンボル2つ → 緑1+◇1 = 2軽減 → コスト2
+        run {
+            val s = newState(Step.MAIN)
+            val p = s.player1
+            p.field.addAll(listOf(
+                spirit("fc_g1", "26RSD03-002", normal = 1, seq = 1),
+                spirit("fc_g2", "26RSD03-002", normal = 1, seq = 2)
+            ))
+            assertEquals(2, summonCost(vina, p), "緑2体で緑+ALL=2軽減→コスト2")
+        }
+
+        // 3. BS77-075 ブレイブソング: トラッシュの緑創界神を無償配置 + サラスヴァティーから2コア払って回復
+        run {
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 1)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            p.reserve = Cores(3, 0)
+            p.trashCards.add(oldSara)
+            val exhGw = spirit("fc_sara", "BS77-CP05", normal = 2, exhausted = true, seq = 1)
+            p.field.add(exhGw)
+            p.hand.add(braveSong)
+
+            val cast = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.type == "USE_MAGIC" && it.category.contains("ブレイブソング") }
+                    ?: fail("3a cast missing: ${list.map { "${it.type}|${it.category}|${it.pendingEffectType}" }}")
+            }
+            applyAction(s, cast, msgs)
+            val deployTrash = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.pendingEffectType == "BRAVESONG_DEPLOY" && it.tlaEffect?.contains("DEPLOY_FREE_TRASH:0") == true }
+                    ?: fail("3b deployTrash missing: ${list.map { "${it.type}|${it.pendingEffectType}|${it.tlaEffect}" }}")
+            }
+            applyAction(s, deployTrash, msgs)
+            assertTrue(p.field.any { it.cardNo == "BS51-X10" })
+            val refAct = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.pendingEffectType == "BRAVESONG_REFRESH" && it.effectTargetId == "fc_sara" }
+                    ?: fail("3c refAct missing: ${list.map { "${it.type}|${it.pendingEffectType}|${it.effectTargetId}|${it.tlaEffect}" }}")
+            }
+            applyAction(s, refAct, msgs)
+            assertFalse(exhGw.isExhausted)
+            assertEquals(0, exhGw.cores.normal)
+        }
+
+        // 4. BS77-X06 ミストラル・ビットX: 《音速封印》召喚 + Lv2【真・跳躍】デッキ下戻し・ライフ-1・遊精+1コア
+        run {
+            val s = newState(Step.MAIN, activePlayerId = 1)
+            val p = s.player1
+            p.reserve = Cores(2, 0)
+            p.field.add(spirit("fc_gw", "BS77-CP05", normal = 4, seq = 1))
+            p.hand.add(mistral)
+            val oppExh = spirit("fc_opp_e", "26RSD03-002", normal = 1, exhausted = true, seq = 2)
+            s.player2.field.add(oppExh)
+
+            val onsoku = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.category.contains("音速") && it.placeFrom.sumOf { a -> a.normal } == 2 }
+                    ?: fail("4a onsoku missing: ${list.map { "${it.type}|${it.category}|${it.placeFrom}" }}")
+            }
+            applyAction(s, onsoku, msgs)
+            val mf = p.field.first { it.cardNo == "BS77-X06" }
+            assertEquals(2, mf.level)
+
+            // 召喚で誘発した BS77-CP05 の《真・神託》を解決してからアタック宣言へ
+            val shintaku = enumerateTlaActions(s).firstOrNull { it.pendingEffectType == "SHINTAKU_CHARGE" && it.effectTargetId == "fc_gw" }
+            if (shintaku != null) applyAction(s, shintaku, msgs)
+
+            s.step = Step.ATTACK_DECLARATION
+            val atk = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.type == "ATTACK" && it.targetInstanceId == mf.instanceId }
+                    ?: fail("4b atk missing: ${list.map { "${it.type}|${it.targetInstanceId}" }}")
+            }
+            applyAction(s, atk, msgs)
+            val sj = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.pendingEffectType == "MISTRAL_SHINCHOYAKU" && it.effectTargetId == "fc_opp_e" }
+                    ?: fail("4c sj missing: ${list.map { "${it.type}|${it.pendingEffectType}|${it.effectTargetId}|${it.tlaEffect}" }}")
+            }
+            applyAction(s, sj, msgs)
+            assertTrue(s.player2.field.none { it.instanceId == "fc_opp_e" })
+            assertEquals(4, s.player2.life)
+            assertEquals(3, mf.cores.normal, "真・跳躍で遊精にコア+1 (2+1=3)")
+        }
+
+        // 5. PX26-01 ヴィーナ Lv3 フラッシュ: 眷属/締皇スピリット回復
+        run {
+            val s = newState(Step.FLASH_TIMING, activePlayerId = 1)
+            s.flashPriorityPlayerId = 1
+            val p = s.player1
+            val vf = spirit("fc_vina", "PX26-01", normal = 4, seq = 1)
+            val exhM = spirit("fc_mis", "BS77-X06", normal = 1, exhausted = true, seq = 2)
+            p.field.addAll(listOf(vf, exhM))
+
+            val ref = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.type == "FLASH_EFFECT" && it.targetInstanceId == "fc_vina" && it.effectTargetId == "fc_mis" }
+                    ?: fail("5 ref missing: ${list.map { "${it.type}|${it.targetInstanceId}|${it.effectTargetId}|${it.tlaEffect}" }}")
+            }
+            applyAction(s, ref, msgs)
+            assertFalse(exhM.isExhausted)
+        }
+
+        // 6. BS77-RV008 サヴィトリー・ヴィーナ: 転神創界神アタック時に BP+10000
+        run {
+            val s = newState(Step.ATTACK_DECLARATION, activePlayerId = 1)
+            val p = s.player1
+            val sav = spirit("fc_sav", "BS77-RV008", normal = 1, seq = 1)
+            val tenshinSara = spirit("fc_ts", "BS77-CP05", normal = 1, seq = 2).apply { tenshinBp = 3000 }
+            p.field.addAll(listOf(sav, tenshinSara))
+
+            val atk = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.type == "ATTACK" && it.targetInstanceId == "fc_ts" }
+                    ?: fail("6 atk missing: ${list.map { "${it.type}|${it.targetInstanceId}" }}")
+            }
+            applyAction(s, atk, msgs)
+            assertEquals(13000, tenshinSara.effectiveBp(s))
+        }
+
+        // 7. BS49-081 カニキリ: アタック時に相手重疲労 + 緑1色創界神があれば自身回復 (REFRESH_SELF)
+        run {
+            val s = newState(Step.ATTACK_DECLARATION, activePlayerId = 1)
+            val p = s.player1
+            val kani = spirit("fc_kani", "BS49-081", normal = 1, seq = 1)
+            val atkSp = spirit("fc_atk", "26RSD03-002", normal = 1, seq = 2)
+            val gw = spirit("fc_gw", "BS77-CP05", normal = 0, seq = 3)
+            val oppSp = spirit("fc_opp", "26RSD03-002", normal = 1, seq = 4)
+            p.field.addAll(listOf(kani, atkSp, gw))
+            s.player2.field.add(oppSp)
+
+            applyAction(s, enumerateTlaActions(s).first { it.type == "ATTACK" && it.targetInstanceId == "fc_atk" }, msgs)
+            val act = enumerateTlaActions(s).let { list ->
+                list.firstOrNull { it.pendingEffectType == "KANIKIRI_ATTACK" && it.effectTargetId == "fc_opp" && it.tlaEffect?.contains("REFRESH_SELF") == true }
+                    ?: fail("7 kanikiri missing: ${list.map { "${it.type}|${it.pendingEffectType}|${it.effectTargetId}|${it.tlaEffect}" }}")
+            }
+            applyAction(s, act, msgs)
+            assertTrue(oppSp.isHeavyExhausted, "相手スピリットが重疲労すること")
+            assertFalse(atkSp.isExhausted, "緑1色創界神があるため攻撃スピリット自身が回復すること")
         }
     }
 }
