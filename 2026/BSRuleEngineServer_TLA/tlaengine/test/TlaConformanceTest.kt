@@ -792,14 +792,14 @@ class TlaConformanceTest {
     @Test
     fun testSingleTlaFileZeroTouchCardAddition() {
         val specDir = TlaChoiceEngine.resolveSpecDir() ?: fail("tlaengine/spec が見つかりません")
-        val baseTemp = (getenv("TEMP")?.toKString() ?: getenv("TMP")?.toKString() ?: ".").replace('/', '\\')
-        val tmpSpecDir = "$baseTemp\\bs_single_tla_${getpid()}"
-        mkdir(tmpSpecDir)
+        val baseTemp = platformTempBase().trimEnd('/', '\\')
+        val tmpSpecDir = "$baseTemp/bs_single_tla_${getpid()}"
+        platformMkdir(tmpSpecDir)
 
         fun rw(src: String, dst: String) {
             val f = fopen(src, "rb") ?: error("読めません: $src")
             val bytes = try {
-                fseek(f, 0, SEEK_END); val sz = ftell(f); fseek(f, 0, SEEK_SET)
+                fseek(f, 0, SEEK_END); val sz = ftell(f).toInt(); fseek(f, 0, SEEK_SET)
                 if (sz <= 0) ByteArray(0) else memScoped { val b = allocArray<ByteVar>(sz); fread(b, 1u, sz.convert(), f); b.readBytes(sz) }
             } finally { fclose(f) }
             val out = fopen(dst, "wb") ?: error("書けません: $dst")
@@ -812,7 +812,7 @@ class TlaConformanceTest {
                 val ent = readdir(d) ?: break
                 val name = ent.pointed.d_name.toKString()
                 if ((name.endsWith(".tla") || name.endsWith(".cfg")) && name != "BSEngineState.tla" && name != "BSCardRules.tla") {
-                    rw("$specDir\\$name", "$tmpSpecDir\\$name")
+                    rw("$specDir/$name", "$tmpSpecDir/$name")
                 }
             }
         } finally { closedir(d) }

@@ -28,6 +28,10 @@ flag "--dir <dir>" default="build-release" help="Output directory"
 '''
 run = '.\kotlin.bat build -m server -v release --build-dir {{usage.dir}}'
 
+[tasks."build-server-linux"]
+description = "Cross-compile BS Rule Engine Server for Linux (linuxX64)"
+run = '.\kotlin.bat build -m server-linux'
+
 [tasks.server]
 description = "Start BS Rule Engine Server (default port: 8090, 選択肢は TLA+ で列挙)"
 usage = '''

@@ -1,7 +1,7 @@
-# AI: TLA+ (TLC) で局面の選択肢を列挙するモジュール。TLC を子プロセスで起動するため Windows (mingwX64) 専用
+# AI: TLA+ (TLC) で局面の選択肢を列挙するモジュール。mingwX64 / linuxX64 対応
 product:
   type: lib
-  platforms: [ mingwX64 ]
+  platforms: [ mingwX64, linuxX64 ]
 
 dependencies:
   - ../engine

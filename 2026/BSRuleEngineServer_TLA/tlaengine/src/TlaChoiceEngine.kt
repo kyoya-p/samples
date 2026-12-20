@@ -266,43 +266,36 @@ object TlaChoiceEngine {
 
     private fun exists(path: String): Boolean = access(path, F_OK) == 0
 
-    /** AI: コマンドを実行し標準出力 (2>&1 で標準エラーも) を返す。cmd.exe の引用符処理のため全体を引用符で囲む */
-    fun runCommand(command: String): String {
-        val pipe = _popen("\"$command\"", "r") ?: throw TlaException("プロセスを起動できません: $command")
-        val sb = StringBuilder()
-        memScoped {
-            val buf = allocArray<ByteVar>(8192)
-            while (fgets(buf, 8192, pipe) != null) sb.append(buf.toKString())
-        }
-        _pclose(pipe)
-        return sb.toString()
-    }
+    /** AI: コマンドを実行し標準出力 (2>&1 で標準エラーも) を返す */
+    fun runCommand(command: String): String = platformRunCommand(command)
 
     fun resolveJar(): String? {
         jarPath?.let { return it }
         env("TLA2TOOLS_JAR")?.let { if (exists(it)) { jarPath = it; return it } }
-        val dir = runCatching { runCommand("mise where http:tla2tools 2>NUL").trim().lines().lastOrNull()?.trim() }.getOrNull()
+        val dir = runCatching { runCommand("mise where http:tla2tools ${platformNullRedirect()}").trim().lines().lastOrNull()?.trim() }.getOrNull()
         if (!dir.isNullOrEmpty()) {
-            val jar = "$dir\\tla2tools.jar"
-            if (exists(jar)) { jarPath = jar; return jar }
+            val jar = listOf("$dir/tla2tools.jar", "$dir\\tla2tools.jar").firstOrNull { exists(it) }
+            if (jar != null) { jarPath = jar; return jar }
         }
         return null
     }
 
     fun resolveSpecDir(): String? {
         specDir?.let { return it }
-        env("BS_TLA_SPEC_DIR")?.let { if (exists("$it\\$SPEC.tla")) { specDir = it; return it } }
+        env("BS_TLA_SPEC_DIR")?.let {
+            if (exists("$it/$SPEC.tla") || exists("$it\\$SPEC.tla")) { specDir = it; return it }
+        }
         val cwd = memScoped {
             val buf = allocArray<ByteVar>(1024)
-            getcwd(buf, 1024)?.toKString()
+            getcwd(buf, 1024.convert())?.toKString()
         } ?: "."
-        var dir = cwd
+        var dir = cwd.replace('\\', '/').trimEnd('/')
         repeat(6) {
-            for (cand in listOf("$dir\\tlaengine\\spec", "$dir\\spec", "$dir\\BSRuleEngineServer_TLA\\tlaengine\\spec")) {
-                if (exists("$cand\\$SPEC.tla")) { specDir = cand; return cand }
+            for (cand in listOf("$dir/tlaengine/spec", "$dir/spec", "$dir/BSRuleEngineServer_TLA/tlaengine/spec")) {
+                if (exists("$cand/$SPEC.tla")) { specDir = cand; return cand }
             }
-            val parent = dir.substringBeforeLast('\\', "")
-            if (parent.isEmpty() || parent == dir) return null
+            val parent = dir.substringBeforeLast('/', "")
+            if (parent == dir) return null
             dir = parent
         }
         return null
@@ -310,9 +303,9 @@ object TlaChoiceEngine {
 
     private fun resolveWorkDir(): String {
         workDir?.let { return it }
-        val base = (env("TEMP") ?: env("TMP") ?: ".").replace('/', '\\')
-        val dir = "$base\\bs_tla_${getpid()}"
-        if (!exists(dir)) mkdir(dir)
+        val base = platformTempBase().trimEnd('/', '\\')
+        val dir = "$base/bs_tla_${getpid()}"
+        if (!exists(dir)) platformMkdir(dir)
         workDir = dir
         return dir
     }
@@ -351,8 +344,8 @@ object TlaChoiceEngine {
         mods.forEachIndexed { idx, file ->
             val modName = file.removeSuffix(".tla")
             val alias = "M$idx"
-            val src = readText("$specDir\\$file") ?: readText("$specDir/$file")
-                ?: throw TlaException("読めません: $specDir\\$file")
+            val src = readText("$specDir/$file") ?: readText("$specDir\\$file")
+                ?: throw TlaException("読めません: $specDir/$file")
             val clean = CardLoader.stripTlaComments(src)
             instances.add("LOCAL $alias == INSTANCE $modName")
             cardInfoRefs.add("$alias!CardInfo")
@@ -400,15 +393,13 @@ object TlaChoiceEngine {
         val wd = resolveWorkDir()
         // AI: トップモジュールと、基本ルール・カード共通・カードごとのルール BSCard_*.tla を作業ディレクトリへ写す
         for (file in specFiles(spec)) {
-            writeText("$wd\\$file", readText("$spec\\$file") ?: throw TlaException("読めません: $spec\\$file"))
+            writeText("$wd/$file", readText("$spec/$file") ?: throw TlaException("読めません: $spec/$file"))
         }
-        writeText("$wd\\$CARD_RULES.tla", generateCardRulesModule(spec))
-        writeText("$wd\\$STATE.tla", stateModule(state))
+        writeText("$wd/$CARD_RULES.tla", generateCardRulesModule(spec))
+        writeText("$wd/$STATE.tla", stateModule(state))
         // AI: 作業ディレクトリへ移動して相対名で起動 (設定は既定の BSEngineChoices.cfg)。
         // AI: TLC のメタディレクトリ名は秒単位の時刻なので、連続実行で衝突しないよう実行ごとに親ディレクトリを分ける
-        val cmd = "cd /d \"$wd\" && \"$javaCommand\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
-            "-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss16m -cp \"$jar\" tlc2.TLC " +
-            "-nowarning -workers 1 -cleanup -metadir m$runCount $SPEC.tla 2>&1"
+        val cmd = platformTlcCommand(wd, javaCommand, jar, "m$runCount", SPEC)
         val mark = kotlin.time.TimeSource.Monotonic.markNow()
         val out = runCommand(cmd)
         lastElapsedMs = mark.elapsedNow().inWholeMilliseconds

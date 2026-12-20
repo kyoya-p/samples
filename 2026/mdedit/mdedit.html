@@ -5,7 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>クエリ Markdown エディタ</title>
+<title>MarkDraw</title><!-- 🤖 2026-12-19: アプリタイトルを MarkDraw へ変更 -->
+<link rel="icon" id="favicon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2228%22%20height%3D%2228%22%20rx%3D%226%22%20fill%3D%22%230f766e%22%2F%3E%3Cpath%20d%3D%22M8%2023V9l8%209%208-9v14%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"><!-- 🤖 2026-12-19: M アイコン（自動追従中はリンクバッジ付きへ切替） -->
 <style>
 :root{
   --bg:#ffffff;--panel:#ffffff;--panel-2:#f4f7f6;--panel-3:#e9efee;
@@ -149,14 +150,6 @@ main{grid-area:main;display:flex;min-width:0;min-height:0;background:var(--panel
 .md .emb[data-mode="edit"]{border-color:var(--line-2)}
 .md .emb:hover{box-shadow:0 0 0 2px var(--accent-soft)}
 .md .emb.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-.emb-btn{
-  position:absolute;top:4px;right:4px;z-index:2;height:auto;padding:2px 9px;font:11.5px/1.6 var(--ui);
-  background:var(--panel);border:1px solid var(--accent);border-radius:999px;color:var(--accent);cursor:pointer;
-  box-shadow:0 2px 8px rgba(0,0,0,.14);opacity:0;transition:opacity .12s ease;
-}
-.emb:hover .emb-btn,.emb-btn:focus-visible{opacity:1}
-.emb-btn:hover{background:var(--accent);color:var(--accent-ink)}
-.editing .emb-btn{display:none}
 /* ステータスバー (seqedit.html 準拠) */
 footer{grid-area:foot;display:flex;align-items:center;gap:14px;min-height:26px;padding:0 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;background:var(--panel)}
 #st{max-width:0;overflow:hidden;opacity:0;text-overflow:ellipsis;font-weight:600;color:var(--ink);transition:opacity .18s}
@@ -190,7 +183,7 @@ body.file-drag::after{
 /* 表示モード (?e 無し、seqedit.html 統一) */
 body.view-only{display:block}
 body.view-only main{height:100%}
-body.view-only .edit-only,body.view-only .src,body.view-only #split,body.view-only .emb-btn,body.view-only header .sp{display:none!important}
+body.view-only .edit-only,body.view-only .src,body.view-only #split,body.view-only header .sp{display:none!important}
 body.view-only .view-only-only{display:inline-flex!important}
 body.view-only header{
   display:flex;align-items:center;gap:2px;padding:4px;position:fixed;top:8px;right:20px;z-index:20;
@@ -221,7 +214,7 @@ body.view-only .md li.task input{pointer-events:none}
 /* 印刷 */
 @media print{
   body{overflow:visible;display:block;background:#fff;color:#000}
-  .rail,div.bar,.src,#split,footer,.emb-btn,.ask,#menu{display:none!important}
+  .rail,div.bar,.src,#split,footer,.ask,#menu{display:none!important}
   main{display:block}
   #stage{overflow:visible;padding:0;background:#fff}
   #stage::after{display:none}
@@ -268,7 +261,6 @@ body.view-only .md li.task input{pointer-events:none}
     </div>
     <span class="sp"></span>
     <div class="bar-act">
-      <button type="button" id="bPedit" class="edit-only" aria-pressed="false" title="プレビューを直接書き換える（結果はソースへ反映）">直接編集</button>
       <button type="button" id="bSrc" class="edit-only" aria-pressed="true" title="ソース欄を開く / 閉じる（セパレータのダブルクリックでも開閉）">ソース</button>
       <button type="button" id="bEdit" class="view-only-only" title="編集モードで開く" aria-label="編集モード"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 2.3l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.7 3.8l2.5 2.5"/></svg></button>
     </div>
@@ -290,7 +282,7 @@ body.view-only .md li.task input{pointer-events:none}
   <div id="st" role="status" aria-live="polite"></div>
   <span id="hInfo"></span>
   <span class="sp"></span>
-  <span class="hint">Ctrl+S: 保存 ／ ダブルクリック境界: ソース開閉 ／ Ctrl+B/I/K/E: 書式</span>
+  <span class="hint">Ctrl+S: 保存 ／ Ctrl+Z/Y: 戻す/やり直し ／ ダブルクリック境界: ソース開閉 ／ Ctrl+B/I/K/E: 書式</span>
   <span id="hPos"></span>
 </footer>
 <script>
@@ -306,7 +298,7 @@ const IN_FRAME=(()=>{try{return window.self!==window.top;}catch(e){return true;}
 const EMBEDDED_DATA=(()=>{try{const e=document.getElementById('embedded-data');if(!e)return null;const d=JSON.parse(e.textContent);return d&&typeof d.src==='string'?d:null;}catch(e){return null;}})();
 
 const LS={
-  draft:'mdedit:draft',doc:'mdedit:doc',theme:'mdedit:theme',pedit:'mdedit:pedit',
+  draft:'mdedit:draft',doc:'mdedit:doc',theme:'mdedit:theme',
   w:'mdedit.w',h:'mdedit.h',w0:'mdedit.w0',h0:'mdedit.h0'
 };
 const store={
@@ -322,6 +314,7 @@ let savedSrc='';
 let saveT=0,saveSeq=0,urlSeq=0,hashSeq=0;
 let urlMode='hash',lastUrl='',lastUrlSrc=null,lastSelfHash='';
 let dirty=false;
+let picking=0,needPostPickSync=false;   // 🤖 2026-12-19: ピッカー表示中の history.replaceState / blur / 多重起動を抑止
 let reloadPending=false;
 
 function setQueryFlag(u,k,on){
@@ -364,7 +357,7 @@ function enterEditMode(){
   $('header').classList.remove('near');
   ta.readOnly=false;
   try{history.replaceState(null,'',setQueryFlag(location.href,'e',true));}catch(e){}
-  setPreviewEdit(store.get(LS.pedit)!=='0');
+  setPreviewEdit(true);   // 🤖 2026-12-20: #bPedit 廃止。?e モードは常時編集
   syncLn();syncHlPos();updateMeta();
 }
 if(IN_FRAME){
@@ -709,10 +702,10 @@ async function readParams(){
   try{return{text:await unpack(location.hash.slice(3)),from:'#z='};}catch(e){return null;}
 }
 async function syncUrl(){
-  if(VIEW_MODE)return;
+  if(VIEW_MODE||picking>0){if(picking>0)needPostPickSync=true;return;}   // 🤖 2026-12-19: ピッカー表示中の replaceState を抑止
   const text=ta.value,seq=++urlSeq;
   const h=await makeHash(text);
-  if(seq!==urlSeq)return;
+  if(seq!==urlSeq||picking>0){if(picking>0)needPostPickSync=true;return;}   // 🤖 2026-12-19
   if(!h){
     urlMode='unsupported';lastUrl='';lastUrlSrc=null;
     updateMeta();return;
@@ -724,58 +717,119 @@ async function syncUrl(){
   updateMeta();
 }
 
+/* 🤖 2026-12-19: mdedit.md の本文をデモデータ (SAMPLE) として同期（タイトル MarkDraw） */
 const SAMPLE=[
-'# クエリ Markdown エディタ',
-'',
-'左の操作レールとステータスバーは `seqedit/seqedit.html` 準拠。URL の `#z=`（`deflate-raw` 圧縮 + Base64URL）で**本文**を共有できます（表・図の編集は `table/`・`seqedit/`・`statediagram/` を埋め込み）。',
-'',
-'## URL パラメータとモード',
-'',
-'| パラメータ | 内容 | 補足 |',
-'|---|---|---|',
-'| `?e` | 編集モード | 無し = プレビューのみの表示モード |',
-'| `#z=<圧縮データ>` | 本文 | `deflate-raw` + Base64URL のみ対応 |',
-'',
-'> 編集モードでは入力停止 0.3 秒後に `#z=` と `localStorage` へ自動反映。',
-'> `保存` → `URL をコピー` で `?e` 無しの閲覧用 URL をコピーできます。',
-'',
-'## プレビュー直接編集とタスク',
-'',
-'`直接編集` ON の間はプレビュー上で直接編集し、ソースへ書き戻せます。タスクのチェックボックスは直接編集 OFF でもクリックで切替可能です。',
-'',
-'- [x] 表（`table/table.html` 埋め込み）',
-'- [x] シーケンス図（`seqedit/seqedit.html` 埋め込み）',
-'- [x] 状態遷移図（`statediagram/statediagram.html` 埋め込み）',
-'- [ ] 数式（未対応）',
-'',
-'## シーケンス図',
-'',
-'```mermaid',
-'sequenceDiagram',
-'  participant U as ユーザー',
-'  participant E as mdedit',
-'  U->>E: Markdown を入力',
-'  E-->>U: プレビュー描画',
-'```',
-'',
-'## 状態遷移図',
-'',
-'```mermaid',
-'stateDiagram-v2',
-'  [*] --> 閲覧',
-'  閲覧 --> 編集: ?e またはドロップ',
-'  編集 --> 保存済: Ctrl+S',
-'  保存済 --> [*]',
-'```',
-'',
-'```js',
-'const share = location.href.split("#")[0] + "#z=" + compressedBase64Url;',
-'```',
-'',
-'---',
-'',
-'HTML はエスケープして描画するため、外部から渡された本文でも安全に開けます。',
-''
+"# MarkDraw",
+"",
+"ブラウザで開くだけで使える Markdown エディタ（インストール不要、`file://` でも動作）。",
+"",
+"- `mdedit.html`（`?e` なし）: 表示モード（プレビューのみ全面表示。右上 60px 近接で編集ボタン表示）",
+"- `mdedit.html?e`: 編集モード（左操作レール・書式ツールバー・ソース欄・直接編集）",
+"",
+"## 1. ファイル構成",
+"",
+"`mdedit.html` 単体でも通常の Markdown 編集・プレビューは動作します。プレビュー内での表・図の埋め込み表示と GUI 編集には、同じフォルダに以下の相対パスで配置します。",
+"",
+"| パス | 用途 |",
+"|---|---|",
+"| `mdedit.html` | エディタ本体 |",
+"| `table/table.html` | 最上位の Markdown 表エディタ |",
+"| `seqedit/seqedit.html` | シーケンス図（Mermaid / PlantUML）エディタ |",
+"| `statediagram/statediagram.html` | 状態遷移図（Mermaid `stateDiagram-v2`）エディタ |",
+"",
+"同フォルダ内の `mdedit.260904.html` / `mdedit.261218.html` / `mdedit.161219.html` は過去版スナップショットで、動作には不要です。",
+"",
+"## 2. URL パラメータとモード",
+"",
+"`seqedit/seqedit.html` 準拠の URL パラメータ体系です。本文データ用ハッシュは **`#z=`（`deflate-raw` 圧縮 + Base64URL）のみ**対応します（`#md=` / `#t=` / `#src=` 非対応）。",
+"",
+"| パラメータ | 内容 | 補足 |",
+"|---|---|---|",
+"| `?e` | 編集モード | 無し = プレビューのみの表示モード |",
+"| `#z=<圧縮データ>` | 本文 | `deflate-raw` + Base64URL のみ |",
+"",
+"> 編集モードでは入力停止 0.3 秒後に `#z=` へ自動反映します（60,000 文字超で停止、`CompressionStream` 非対応時は「非対応」表示）。",
+"> `保存` → `URL をコピー (?e 無し #z=)` で閲覧用 URL をコピーします（8,000 文字超で注意表示）。",
+"",
+"## 3. ファイルの読み込み・保存・自動追従",
+"",
+"### 開く・ドロップ・再読込",
+"",
+"- **開く / ドロップ**: `.md` / `.markdown` / `.txt` / `.html` / `.htm` に対応。左レールの `開く`（`showOpenFilePicker`、未対応時は file input）またはドラッグ＆ドロップ（埋め込み表・図上も透過して親で受信）。",
+"- **表示モードへのドロップ**: 再読込なしで編集モード（`?e`）へ切り替わり、本文とハンドルを保持。",
+"- **スタンドアロン HTML の再編集**: `#embedded-data` 入りの HTML を開くと、本文（`src`）と BOM・CRLF 設定を抽出して編集。",
+"- **ハンドル無しで開いた場合**: 誤上書き防止のため以前の上書き対象を解除。改行は内部で LF 正規化し、元ファイルの UTF-8 BOM・CRLF を記憶。",
+"- **外部変更の自動追従**: ハンドル有り・編集モード時、1.5 秒間隔・フォーカス・タブ復帰で更新確認（未保存変更が無ければ自動再読込、有れば警告して保留）。左レール `再読込` で手動再読込も可。",
+"- **状態表示（上部バー左・タイトルバー）**: 上部バーにファイル名と `[自動追従]` / `[要許可:クリック]`（クリックで読込権限要求）/ `[追従不可]`、未保存時は `*` を表示。タイトルバー（`MarkDraw`）では自動追従中は `[自動追従]` を省き、M アイコンのリンクバッジで表示。",
+"",
+"### 保存（`Ctrl+S` と `保存` メニュー）",
+"",
+"- **`Ctrl+S`（全画面 capture フック）**: ドロップ直後・ソース欄・プレビュー・埋め込み表/図内・IME ON（`code === \"KeyS\"`）でもブラウザ標準の保存を抑止（表示モード時は切替案内のみ、ダイアログ中・iframe 埋め込み時は抑止のみ）。",
+"- **拡張子一致フォーマット保存（デフォルト `.md`）**: `.html` / `.htm` はスタンドアロン HTML（`#embedded-data` 埋め込み）、`.md` / `.markdown` / `.txt` 等は BOM・CRLF 維持のテキストで保存。",
+"- **ハンドル有り時**: 権限確認・外部変更確認のうえ直接上書き。失敗時はダウンロードへ落とさずエラー通知のみ。",
+"- **ハンドル無し時**: 初回のみ `showSaveFilePicker()` で保存先を選んで書き込み、ハンドルを保持（2 回目以降は上書き）。非対応ブラウザのみダウンロード。",
+"- **左レール `保存` メニュー**: `上書き保存 [Ctrl+S]`（ハンドル有り時）、`Markdown形式 *.md`、`HTML形式 *.html`（既存ファイルを開いている場合は元ハンドルを維持）、`URL をコピー (?e 無し #z=)`、`MD コピー`、`印刷 / PDF`。",
+"- **iframe 埋め込み時**: `開く` / `再読込` / `保存` / `表示` を非表示とし、`Ctrl+S` 保存も無効。",
+"",
+"### 起動優先順と永続化",
+"",
+"- **起動優先順**: `#z=` → スタンドアロン HTML の `#embedded-data` → `localStorage` 下書き → このデモデータ。",
+"- **`localStorage`**: 編集モードで入力停止 0.3 秒後に `mdedit:draft` / `mdedit:doc` を保存（表示モードやスタンドアロン HTML 直接起動時は未書換）。配色（`mdedit:theme`）・ソース欄サイズ（`mdedit.w/h/w0/h0`）も保持。",
+"- **`IndexedDB`**: `mdedit` / `kv` / `handle` にファイルハンドルを保持し、編集モード起動時にファイル名一致で復元。",
+"",
+"## 4. 画面構成・直接編集・表の操作",
+"",
+"- **画面構成**: 左操作レール（`開く` / `再読込` / `保存` / `Demo` / `配色` / `表示`）、上部バー（状態・書式ツールバー・`ソース`）、2 ペイン（左プレビュー / 右ソース）、フッター（行数・文字数・語数・URL 長・現在位置・通知）。",
+"- **開閉・幅変更・狭幅**: `ソース` ボタン・セパレータのダブルクリック・端（60px 未満）ドラッグで開閉、矢印キーでも幅調整。画面幅 **820px 以下** でレール上端横並び＋プレビュー上・ソース下へ自動切替。",
+"- **書式・入力補助**: `Ctrl+B` 太字 / `Ctrl+I` 斜体 / `Ctrl+K` リンク / `Ctrl+E` コード / `Ctrl+1〜6` 見出し / `Ctrl+S` 保存 / `Ctrl+Z` 元に戻す / `Ctrl+Y`（`Ctrl+Shift+Z`）やり直し。直接編集の `Enter` はタスク項目（`- [ ]`）を自動継続（空項目で抜ける）。ソース欄では箇条書き・番号付き・タスク・引用も自動継続。",
+"- **対応機能チェックリスト**（編集モードで切替可、表示モード不可）:",
+"",
+"- [x] 表のインライン GUI 編集（`table/table.html` 埋め込み）",
+"- [x] シーケンス図のインライン GUI 編集（`seqedit/seqedit.html` 埋め込み）",
+"- [x] 状態遷移図のインライン GUI 編集（`statediagram/statediagram.html` 埋め込み）",
+"- [ ] 数式（未対応）",
+"",
+"### 表の操作",
+"",
+"最上位の表は `table/table.html` の埋め込みで、編集モードでは常時編集状態になります（リスト・引用内の表は埋め込みにならず `Enter` はセル内改行のみ）。",
+"",
+"- `Tab` / `Shift+Tab`: 次 / 前セルへ移動（最終セルの `Tab` で行追加）。`→` は最終列で停止。",
+"- 選択中の文字入力: 内容を置換して編集開始。`Enter` / `F2` / 同一セルのダブルクリックで内容を残して編集。",
+"- 編集中: `Enter` で確定して下セル、`Shift+Enter` / `Alt+Enter` でセル内改行（`<br>` 保存）、`Esc` で取消。",
+"- `Ctrl+V`: セル選択中は左上起点で展開貼り付け（1 値なら選択全セル）、編集中は 1 セル内の通常貼り付け。",
+"- 右クリック・行列操作: 挿入/削除メニュー（不可操作は無効）、選択中の右クリックで一括挿入/削除、`Delete` は内容クリア、削除は `Ctrl+-`、挿入は `Ctrl++`、`Ctrl+X/C/V` は行列操作、ハンドラドラッグでアニメ移動。",
+"- セル選択（スプレッドシート風）: クリック選択、`Ctrl+クリック` 追加/解除、ドラッグ矩形選択、`Ctrl+ドラッグ` 矩形追加、`Shift+クリック` 拡張。選択中はキャレット非表示、`Delete` 内容クリア、`Ctrl+X/C/V` セル操作、枠の辺ドラッグで移動・`Ctrl+ドラッグ` でコピー（移動/コピー先は上書き）。",
+"",
+"## 5. 図・コードブロック（埋め込みデモ）",
+"",
+"```mermaid",
+"sequenceDiagram",
+"  participant U as ユーザー",
+"  participant E as mdedit",
+"  participant F as ローカルファイル",
+"  U->>E: ファイルを開く / ドロップ",
+"  F-->>E: 本文・BOM・CRLF・ハンドル",
+"  U->>E: 編集・Ctrl+S",
+"  E->>F: 拡張子一致フォーマットで保存",
+"```",
+"",
+"```mermaid",
+"stateDiagram-v2",
+"  [*] --> 閲覧",
+"  閲覧 --> 編集: ?e またはドロップ",
+"  編集 --> 保存済: Ctrl+S",
+"  保存済 --> 編集: 再編集",
+"  保存済 --> [*]",
+"```",
+"",
+"```js",
+"const share = location.href.split(\"#\")[0] + \"#z=\" + compressedBase64Url;",
+"```",
+"",
+"---",
+"",
+"HTML はすべてエスケープして描画するため、外部から渡された本文でも安全に開けます。",
+""
 ].join('\n');
 
 /* ===================================================================
@@ -843,21 +897,35 @@ function caretInfo(){
   $('#hPos').textContent=`行 ${parts.length}, 列 ${parts[parts.length-1].length+1}`;
   syncLn();syncHlPos();
 }
+/* 🤖 2026-12-19: タイトルバーアイコン (通常 = M / 自動追従中 = リンクバッジ付き M) */
+const FAV_PREFIX='data:image/svg+xml;charset=utf-8,';
+const FAV_PLAIN=FAV_PREFIX+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="6" fill="#0f766e"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+const FAV_LINKED=FAV_PREFIX+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="26" height="26" rx="5.5" fill="#0f766e"/><path d="M6.5 20.5V7.5l7.5 8 7.5-8v13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="23.5" r="8" fill="#16a34a" stroke="#fff" stroke-width="2"/><g transform="translate(23.5 23.5) rotate(-45)" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="-5" y="-2.2" width="5.2" height="4.4" rx="2.2"/><rect x="-0.2" y="-2.2" width="5.2" height="4.4" rx="2.2"/></g></svg>');
+let favLinked=null;
+function setFavicon(linked){
+  const el=$('#favicon');
+  if(!el||favLinked===linked)return;
+  favLinked=linked;
+  el.href=linked?FAV_LINKED:FAV_PLAIN;
+}
+/* 🤖 2026-12-19: seqedit.html 準拠。タイトルバーは MarkDraw とし、自動追従中はリンクバッジで示すため [自動追従] を省く */
 function showName(){
   const fn=$('#fn');
   const text=ta.value,hm=text.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/m);
   const heading=hm?hm[1].replace(/[*`_~]/g,'').trim():'';
   const base=doc.name||heading||'無題';
-  let s=base,ptr=false;
+  let s=base,t=base,ptr=false;
+  const linked=!!(doc.handle&&(!doc.perm||doc.perm==='granted'));
   if(doc.handle){
-    if(doc.perm==='prompt'){s+=' [要許可:クリック]';ptr=true;}
+    if(doc.perm&&doc.perm!=='granted'){s+=' [要許可:クリック]';t+=' [要許可:クリック]';ptr=true;}
     else s+=' [自動追従]';
-  }else if(doc.name)s+=' [追従不可]';
-  if(dirty)s+=' *';
+  }else{s+=' [追従不可]';t+=' [追従不可]';}
+  if(dirty){s+=' *';t+=' *';}
   fn.textContent=s;fn.title=s;fn.style.cursor=ptr?'pointer':'';
   fn.classList.toggle('need-perm',ptr);
   $('#bReload').hidden=!doc.name||IN_FRAME;
-  document.title=base+' - クエリ Markdown エディタ';
+  document.title=t+' - MarkDraw';
+  setFavicon(linked);
 }
 function updateMeta(){
   const text=ta.value;
@@ -889,6 +957,7 @@ function schedule(skipPreview){
   dirty=ta.value!==savedSrc;
   showName();
   clearTimeout(saveT);
+  if(picking>0){needPostPickSync=true;return;}   // 🤖 2026-12-19: ピッカー表示中は 300ms syncUrl タイマーを予約しない
   const seq=++saveSeq;
   saveT=setTimeout(()=>{
     if(seq!==saveSeq)return;
@@ -899,7 +968,103 @@ function schedule(skipPreview){
   },300);
 }
 
-ta.addEventListener('input',()=>{schedule();caretInfo();});
+// 🤖 2026-12-20: アプリ共通 Undo/Redo 履歴（ソース手入力・書式・チェックボックス・直接編集 blur 後・埋め込み編集を統一管理）
+const HIST_MAX=200,HIST_COALESCE_MS=600;
+let histStack=[],histIdx=-1,histCoalesce='',histApplying=false,taComposing=false,mdComposing=false;
+function histSnap(){
+  return{v:ta.value,s:ta.selectionStart,e:ta.selectionEnd,t:Date.now()};
+}
+function histReset(){
+  histStack=[histSnap()];
+  histIdx=0;
+  histCoalesce='';
+}
+function histPush(coalesceKey){
+  if(histApplying||VIEW_MODE)return;
+  const v=ta.value;
+  if(histIdx<0){histReset();return;}
+  const cur=histStack[histIdx];
+  if(cur&&cur.v===v)return;
+  const now=Date.now();
+  const key=coalesceKey||'';
+  if(key&&key===histCoalesce&&histIdx>0&&histIdx===histStack.length-1&&now-cur.t<=HIST_COALESCE_MS){
+    histStack[histIdx]={v,s:ta.selectionStart,e:ta.selectionEnd,t:now};
+    return;
+  }
+  if(histIdx<histStack.length-1)histStack.length=histIdx+1;
+  histStack.push({v,s:ta.selectionStart,e:ta.selectionEnd,t:now});
+  if(histStack.length>HIST_MAX)histStack.shift();
+  histIdx=histStack.length-1;
+  histCoalesce=key;
+}
+function histRestoreMdCaret(prevText,nextText){
+  const mn=Math.min(prevText.length,nextText.length);
+  let p=0;while(p<mn&&prevText.charCodeAt(p)===nextText.charCodeAt(p))p++;
+  const ln=nextText.slice(0,p).split('\n').length-1;
+  const map=[];mdToHtml(nextText,map);
+  let k=map.findIndex(b=>ln>=b.l0&&ln<b.l1);
+  if(k<0)k=Math.max(0,map.length-1);
+  let target=mdEl.children[k]||mdEl.lastElementChild;
+  if(!target||target.classList.contains('emb')||target.classList.contains('tablewrap')||/^(HR|TABLE)$/.test(target.nodeName))return;
+  while(target){
+    if(/^(UL|OL|BLOCKQUOTE)$/.test(target.nodeName)&&target.lastElementChild){target=target.lastElementChild;continue;}
+    if(target.nodeName==='PRE'&&target.lastElementChild&&target.lastElementChild.nodeName==='CODE'){target=target.lastElementChild;continue;}
+    break;
+  }
+  const r=document.createRange();
+  r.selectNodeContents(target);r.collapse(false);
+  const sel=getSelection();
+  sel.removeAllRanges();sel.addRange(r);
+}
+function histApply(idx){
+  if(idx<0||idx>=histStack.length)return;
+  const entry=histStack[idx];
+  const prevText=ta.value;
+  const active=document.activeElement;
+  const sT=ta.scrollTop,sL=ta.scrollLeft,gT=stage.scrollTop,gL=stage.scrollLeft;
+  histApplying=true;
+  try{
+    cancelAnimationFrame(pRaf);pRaf=0;
+    domDirty=true;   // 🤖 2026-12-20: #md 直接編集後の Undo で _key 一致によるスキップを防ぎ、非埋め込み要素を再描画
+    histIdx=idx;
+    histCoalesce='';
+    ta.value=entry.v;
+    render();
+    ta.scrollTop=sT;ta.scrollLeft=sL;stage.scrollTop=gT;stage.scrollLeft=gL;
+    const len=ta.value.length;
+    const ss=Math.min(entry.s,len),se=Math.min(entry.e,len);
+    try{ta.setSelectionRange(ss,se);}catch(e){}
+    if(active===ta){caretInfo();}
+    else if(active===mdEl){
+      mdEl.focus({preventScroll:true});
+      histRestoreMdCaret(prevText,entry.v);
+    }
+    schedule(true);
+  }finally{
+    histApplying=false;
+  }
+}
+function histUndo(){
+  if(VIEW_MODE)return;
+  if(previewEdit&&pRaf)syncFromPreview('');
+  if(histIdx>0)histApply(histIdx-1);
+}
+function histRedo(){
+  if(VIEW_MODE)return;
+  if(previewEdit&&pRaf)syncFromPreview('');
+  if(histIdx>=0&&histIdx<histStack.length-1)histApply(histIdx+1);
+}
+
+ta.addEventListener('compositionstart',()=>{taComposing=true;});
+ta.addEventListener('compositionend',()=>{taComposing=false;histPush('');});
+ta.addEventListener('input',e=>{
+  if(!taComposing&&!(e&&e.isComposing)){
+    const t=(e&&e.inputType)||'';
+    const ck=(t==='insertText'||t==='deleteContentBackward'||t==='deleteContentForward')?'src:'+t:'';
+    histPush(ck);
+  }
+  schedule();caretInfo();
+});
 ta.addEventListener('keyup',caretInfo);
 ta.addEventListener('click',caretInfo);
 document.addEventListener('selectionchange',()=>{if(document.activeElement===ta)caretInfo();});
@@ -1010,6 +1175,7 @@ function apply(fn){
   ta.setRangeText(r.text,r.from===undefined?s:r.from,r.to===undefined?e:r.to,'end');
   if(r.select)ta.setSelectionRange(r.select[0],r.select[1]);
   ta.focus();
+  histPush('');   // 🤖 2026-12-20: 書式・ブロック挿入を Undo 履歴へ記録
   schedule();caretInfo();
 }
 const wrapSel=(pre,post,ph)=>apply((sel,s)=>{
@@ -1026,6 +1192,7 @@ function eachLine(fn){
   const[a,b]=lineRange(),body=ta.value.slice(a,b).split('\n').map(fn).join('\n');
   ta.setRangeText(body,a,b,'end');
   ta.focus();
+  histPush('');   // 🤖 2026-12-20: 行単位変換を Undo 履歴へ記録
   schedule();caretInfo();
 }
 const togglePrefix=p=>eachLine(l=>l.startsWith(p)?l.slice(p.length):p+l);
@@ -1121,9 +1288,23 @@ window.addEventListener('keydown',e=>{
   if(!mod||e.altKey)return;
   if((e.key||'').toLowerCase()!=='s'&&e.code!=='KeyS')return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(IN_FRAME||asking>0)return;
+  if(e.repeat||IN_FRAME||asking>0||picking>0)return;   // 🤖 2026-12-19: 長押し連打・ピッカー表示中の再起動を抑止
   if(VIEW_MODE)return flash('表示モードでは保存できません（右上の編集ボタンで編集モードへ）');
   saveFile();
+},true);
+
+// 🤖 2026-12-20: 全画面 Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z capture フック（IME ON 時は code で捕捉、変換中・ダイアログ input は除外）
+window.addEventListener('keydown',e=>{
+  if(VIEW_MODE||asking>0||picking>0||e.isComposing||taComposing||mdComposing)return;
+  const mod=e.ctrlKey||e.metaKey;
+  if(!mod||e.altKey)return;
+  const t=e.target;
+  if(t&&t!==ta&&(t.tagName==='TEXTAREA'||(t.tagName==='INPUT'&&t.type!=='checkbox')))return;
+  const k=(e.key||'').toLowerCase();
+  const isZ=k==='z'||e.code==='KeyZ';
+  const isY=k==='y'||e.code==='KeyY';
+  if(isZ&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();histUndo();}
+  else if((isZ&&e.shiftKey)||(isY&&!e.shiftKey)){e.preventDefault();e.stopImmediatePropagation();histRedo();}
 },true);
 
 ta.addEventListener('keydown',e=>{
@@ -1159,50 +1340,89 @@ ta.addEventListener('keydown',e=>{
 /* ===================================================================
  * 第7部 プレビュー直接編集（WYSIWYG）・チェックボックス反転
  * =================================================================== */
-let previewEdit=store.get(LS.pedit)!=='0',lastFocus='src',pRaf=0;
-const pbtn=$('#bPedit');
+// 🤖 2026-12-20: #bPedit 廃止。?e 編集モードは常に直接編集 ON、表示モードのみ OFF
+let previewEdit=!VIEW_MODE,lastFocus='src',pRaf=0;
 try{
   document.execCommand('defaultParagraphSeparator',false,'p');
   document.execCommand('styleWithCSS',false,false);
 }catch(e){}
 function setPreviewEdit(on){
-  previewEdit=on;
-  mdEl.contentEditable=on?'true':'false';
+  previewEdit=!!on;
+  mdEl.contentEditable=previewEdit?'true':'false';
   mdEl.spellcheck=false;
-  pbtn.setAttribute('aria-pressed',String(on));
-  stage.classList.toggle('editing',on);
-  store.set(LS.pedit,on?'1':'0');
-  embAll().forEach(box=>{box._emb.force=false;embReload(box);});
+  stage.classList.toggle('editing',previewEdit);
+  embAll().forEach(box=>embReload(box));
 }
-pbtn.addEventListener('click',()=>setPreviewEdit(!previewEdit));
 
-function syncFromPreview(){
+function syncFromPreview(coalesceKey){
   cancelAnimationFrame(pRaf);pRaf=0;
+  domDirty=true;   // 🤖 2026-12-20: PACTS/paste/keydown 経由の編集でも blur 時に正規再描画する
   const md=blocksOf(mdEl).replace(/\n{3,}/g,'\n\n').replace(/^\s+|\s+$/g,'');
   ta.value=md?md+'\n':'';
+  if(!mdComposing)histPush(coalesceKey||'');   // 🤖 2026-12-20: 直接編集を共通 Undo 履歴へ記録
   schedule(true);
 }
-mdEl.addEventListener('input',()=>{
+mdEl.addEventListener('compositionstart',()=>{mdComposing=true;});
+mdEl.addEventListener('compositionend',()=>{mdComposing=false;if(previewEdit){domDirty=true;syncFromPreview('');}});
+mdEl.addEventListener('input',e=>{
   if(!previewEdit)return;
+  if(e.target&&e.target.matches&&e.target.matches('input[type="checkbox"]'))return;   // 🤖 2026-12-20: チェックボックスの input を無視し change で単一行反転する
   domDirty=true;
+  if(mdComposing||e.isComposing)return;
   cancelAnimationFrame(pRaf);
-  pRaf=requestAnimationFrame(syncFromPreview);
+  pRaf=requestAnimationFrame(()=>syncFromPreview('md-input'));
 });
 mdEl.addEventListener('blur',()=>{
-  if(!previewEdit||asking)return;
+  if(!previewEdit||asking||picking)return;   // 🤖 2026-12-19: OS ダイアログに伴う blur で再描画・URL更新しない
+  if(!domDirty&&!pRaf)return;   // 🤖 2026-12-20: 未編集時のクリック→blur で不要な HTML→MD 再変換を抑止
   syncFromPreview();render();
 });
 ta.addEventListener('focus',()=>{lastFocus='src';});
 mdEl.addEventListener('focus',()=>{lastFocus='md';});
 
-/* チェックボックス: 直接編集 OFF でも操作可 (表示モード不可) */
+// 🤖 2026-12-20: プレビュー下部余白（#stage / #md の最終要素より下）クリックで最終行にキャレットを配置
+function focusPreviewEnd(){
+  let last=mdEl.lastElementChild,target=null,atStart=false;
+  if(!last||last.classList.contains('emb')||last.classList.contains('tablewrap')||/^(HR|TABLE)$/.test(last.nodeName)){
+    const p=document.createElement('p');
+    p.innerHTML='<br>';
+    mdEl.appendChild(p);
+    target=p;atStart=true;
+  }else{
+    target=last;
+    while(target){
+      if(/^(UL|OL|BLOCKQUOTE)$/.test(target.nodeName)&&target.lastElementChild){target=target.lastElementChild;continue;}
+      if(target.nodeName==='PRE'&&target.lastElementChild&&target.lastElementChild.nodeName==='CODE'){target=target.lastElementChild;continue;}
+      break;
+    }
+  }
+  mdEl.focus({preventScroll:true});
+  lastFocus='md';
+  const r=document.createRange();
+  if(atStart){r.setStart(target,0);r.collapse(true);}
+  else{r.selectNodeContents(target);r.collapse(false);}
+  const sel=getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+stage.addEventListener('mousedown',e=>{
+  if(!previewEdit||e.button!==0)return;
+  if(e.target!==stage&&e.target!==mdEl)return;
+  const sr=stage.getBoundingClientRect();
+  if(e.clientX>=sr.left+stage.clientWidth||e.clientY>=sr.top+stage.clientHeight)return;
+  const last=mdEl.lastElementChild;
+  if(last&&e.clientY<=last.getBoundingClientRect().bottom)return;
+  e.preventDefault();
+  focusPreviewEnd();
+});
+
+/* チェックボックス: 編集モードのみ切替可（未編集時は該当行のみ反転し不要な全体再変換を避ける） */
 mdEl.addEventListener('change',e=>{
   const cb=e.target;
   if(!cb.matches||!cb.matches('input[type="checkbox"]'))return;
   if(VIEW_MODE){cb.checked=!cb.checked;return;}
-  if(previewEdit)return syncFromPreview();
-  if(!toggleTaskInSource(cb)){cb.checked=!cb.checked;return flash('対応するソース行が見つからない');}
-  schedule();
+  if(!domDirty&&!pRaf&&toggleTaskInSource(cb)){histPush('');schedule();return;}   // 🤖 2026-12-20: 未編集時は単一行のみ反転し Undo 履歴へ記録
+  syncFromPreview();
 });
 function toggleTaskInSource(cb){
   const tops=Array.from(mdEl.children),top=tops.find(el=>el.contains(cb)),map=[];
@@ -1290,7 +1510,7 @@ mdEl.addEventListener('keydown',e=>{
   const mod=e.ctrlKey||e.metaKey;
   if(mod&&!e.altKey){
     const k=e.key.toLowerCase(),map={b:'bold',i:'italic',k:'link',e:'code'};
-    if(map[k]){e.preventDefault();Promise.resolve(PACTS[map[k]]()).then(syncFromPreview);return;}
+    if(map[k]){e.preventDefault();Promise.resolve(PACTS[map[k]]()).then(()=>syncFromPreview());return;}
     if(/^[1-6]$/.test(e.key)){e.preventDefault();cmd('formatBlock','h'+e.key);return syncFromPreview();}
   }
   if(e.key==='Tab'&&blockAtCaret()==='li'){
@@ -1356,22 +1576,16 @@ function embCreate(ed,text){
   const f=document.createElement('iframe');
   f.title=EDITORS[ed].name+'エディタ';
   f.style.height=Math.min(640,40+text.split('\n').length*(ed==='table'?34:30))+'px';
-  const btn=document.createElement('button');
-  btn.type='button';btn.className='emb-btn';
-  btn.addEventListener('mousedown',e=>e.preventDefault());
-  btn.addEventListener('click',()=>embForce(box,box._emb.mode!=='edit'));
-  box.append(f,btn);
-  box._emb={ed,src:text,loaded:'',frame:f,btn,mode:'',force:false,ready:false};
+  box.append(f);   // 🤖 2026-12-20: #bPedit 廃止に伴い .emb-btn を撤去
+  box._emb={ed,src:text,loaded:'',frame:f,mode:'',ready:false};
   embReload(box);
   return box;
 }
-const embWant=box=>!VIEW_MODE&&(previewEdit||box._emb.force)?'edit':'view';
+const embWant=()=>VIEW_MODE?'view':'edit';   // 🤖 2026-12-20: ?e モードは常時 edit
 function embReload(box){
-  const m=box._emb,mode=embWant(box);
+  const m=box._emb,mode=embWant();
   if(mode===m.mode)return;
   m.mode=mode;m.ready=false;m.loaded=m.src;box.dataset.mode=mode;
-  m.btn.textContent=mode==='edit'?'表示に戻す':'✎ '+EDITORS[m.ed].name+'を編集';
-  m.btn.title=mode==='edit'?'編集状態を終えて表示に戻す':'このブロックを編集状態にする (ダブルクリックでも可)';
   const qs='?'+(mode==='edit'?'e&':'')+'mdedit&inline',hash='#src='+encodeURIComponent(m.src);
   m.frame.src=new URL(EDITORS[m.ed].url,location.href).href.split(/[?#]/)[0]+qs+hash;
 }
@@ -1384,7 +1598,6 @@ function embSet(box,text){
   m.src=text;
   if(m.ready)embPost(box,{type:'set',src:text});
 }
-function embForce(box,on){box._emb.force=on;embReload(box);if(on)embFocus(box);}
 function embFocus(box){
   box.scrollIntoView({block:'nearest',behavior:'smooth'});
   const f=box._emb.frame,go=()=>{try{f.focus();f.contentWindow.focus();}catch(e){}};
@@ -1409,6 +1622,7 @@ function embFromChild(box,text){
   }
   ta.setRangeText(next,s0,s1,'preserve');
   m.src=next;box._key=embKey(m.ed,next);
+  histPush('');   // 🤖 2026-12-20: 埋め込み編集を Undo 履歴へ記録
   schedule();
 }
 addEventListener('message',e=>{
@@ -1426,11 +1640,12 @@ addEventListener('message',e=>{
   }else if(d.type==='src'&&typeof d.src==='string'&&m.mode==='edit'){
     embFromChild(box,d.src);
   }else if(d.type==='commit'&&typeof d.src==='string'){
+    if(picking>0)return;   // 🤖 2026-12-19: ピッカー表示中の再実行抑止
     if(VIEW_MODE)return flash('表示モードでは保存できません（右上の編集ボタンで編集モードへ）');
     embFromChild(box,d.src);
     if(!IN_FRAME)saveFile();
   }else if(d.type==='wantEdit'){
-    if(!VIEW_MODE)embForce(box,true);
+    if(!VIEW_MODE)embFocus(box);
   }else if(d.type==='fileDrag'){
     if(!IN_FRAME){document.body.classList.add('file-drag');dragDepth=Math.max(dragDepth,1);}
   }
@@ -1478,9 +1693,10 @@ function insertEdBlock(blk,ed,k){
   const post=after.length&&after[0].trim()?['']:[];
   const l0=before.length+pre.length;
   ta.value=before.concat(pre,blk,post,after).join('\n')+'\n';
+  histPush('');   // 🤖 2026-12-20: 埋め込みブロック挿入を Undo 履歴へ記録
   schedule();cancelAnimationFrame(raf);render();
   const box=embAtLine(l0);
-  if(box)embForce(box,true);
+  if(box)embFocus(box);
 }
 const lineOfOffset=o=>ta.value.slice(0,o).split('\n').length-1;
 function embAtLine(ln){
@@ -1495,7 +1711,7 @@ function embAtCaret(){
     box=el&&el._emb?el:null;
   }else box=embAtLine(lineOfOffset(ta.selectionStart));
   if(!box)return flash('カーソル位置に表・シーケンス図・状態遷移図がありません');
-  embForce(box,true);
+  embFocus(box);
 }
 
 /* ===================================================================
@@ -1525,9 +1741,13 @@ function fullText(){return (doc.bom?'\uFEFF':'')+(doc.crlf?ta.value.replace(/\n/
 function fileExt(name){const m=/\.([^.\\/]+)$/.exec(name||'');return m?m[1].toLowerCase():'';}
 function isHtmlExt(ext){return ext==='html'||ext==='htm';}
 function extractEmbeddedHtml(raw){
-  const m=String(raw||'').match(/<script\b[^>]*\bid=(?:"embedded-data"|'embedded-data'|embedded-data)\b[^>]*>([\s\S]*?)<\/script>/i);
-  if(!m)return null;
-  try{const d=JSON.parse(m[1]);return d&&typeof d.src==='string'?d:null;}catch(e){return null;}
+  try{
+    const doc=new DOMParser().parseFromString(String(raw||''),'text/html');
+    const el=doc.getElementById('embedded-data');
+    if(!el)return null;
+    const d=JSON.parse(el.textContent);
+    return d&&typeof d.src==='string'?d:null;
+  }catch(e){return null;}
 }
 function suggestedBase(){
   if(doc.name)return doc.name.replace(/\.[^.\\/]+$/,'');
@@ -1563,15 +1783,30 @@ async function copyShareUrl(){
   }
   await copyText(u,u.length>8000?`コピーしました (${u.length.toLocaleString()} 字・長さに注意)`:'閲覧用 URL (?e 無し #z=) をコピーしました');
 }
+/* 🤖 2026-12-19: ピッカー表示中は saveT/syncUrl(history.replaceState)/blur 再描画を止め、ダイアログが即閉じないようにする */
 async function pick(kind,opts){
+  if(picking>0){const e=new Error('picker busy');e.name='AbortError';throw e;}
   const fn=kind==='open'?window.showOpenFilePicker:window.showSaveFilePicker;
   const o=Object.assign({id:'mdedit-md'},opts);
   if(doc.handle)o.startIn=doc.handle;
-  try{return await fn.call(window,o);}
-  catch(e){
-    if((e&&e.name==='AbortError')||!o.startIn)throw e;
-    delete o.startIn;
-    return await fn.call(window,o);
+  const hadTimer=!!saveT;
+  if(saveT){clearTimeout(saveT);saveT=0;saveSeq++;}
+  urlSeq++;
+  if(hadTimer)needPostPickSync=true;
+  picking++;asking++;
+  try{
+    try{return await fn.call(window,o);}
+    catch(e){
+      if((e&&e.name==='AbortError')||!o.startIn)throw e;
+      delete o.startIn;
+      return await fn.call(window,o);
+    }
+  }finally{
+    picking--;asking--;
+    if(!picking&&needPostPickSync){
+      needPostPickSync=false;
+      storeLocal();syncUrl();
+    }
   }
 }
 async function writeHandle(h,data){
@@ -1633,6 +1868,7 @@ function loadText(text,name,handle,meta,silent){
   ta.value=body.replace(/\r\n?/g,'\n').replace(/\u200B/g,'');
   savedSrc=ta.value;dirty=false;
   render();caretInfo();
+  histReset();   // 🤖 2026-12-20: 新規読込時は Undo 履歴を初期化
   storeLocal();keepHandle();
   if(!silent){
     flash((name||'テキスト')+' を読み込みました'+(handle?' (Ctrl+S で上書き保存)':''));
@@ -1684,6 +1920,7 @@ function reloadFromExternal(raw,meta){
   doc.orig=s0;doc.lastPrompted=null;
   ta.value=nt;savedSrc=nt;dirty=false;
   render();
+  histPush('');   // 🤖 2026-12-20: 外部変更反映も Undo 可能にする
   const mp=mapOffset(old,nt);
   try{ta.setSelectionRange(mp(sS),mp(sE),dir);}catch(e){}
   ta.scrollTop=sT;ta.scrollLeft=sL;stage.scrollTop=gT;stage.scrollLeft=gL;
@@ -1788,7 +2025,8 @@ function buildStandaloneHtml(name){
   root.removeAttribute('data-theme');
   root.querySelectorAll('#embedded-data,#menu,.ask').forEach(e=>e.remove());
   const ti=q('title');
-  if(ti)ti.textContent=(name||doc.name||suggestedBase())+' - クエリ Markdown エディタ';
+  if(ti)ti.textContent=(name||doc.name||suggestedBase())+' - MarkDraw';   // 🤖 2026-12-19: MarkDraw
+  const fv=q('#favicon');if(fv)fv.setAttribute('href',FAV_PLAIN);   // 🤖 2026-12-19: 書き出し HTML は通常アイコンへリセット
   const sc=document.createElement('script');
   sc.id='embedded-data';sc.type='application/json';
   sc.textContent=JSON.stringify({src:ta.value,name:name||doc.name,bom:doc.bom,crlf:doc.crlf}).replace(/</g,'\\u003c').replace(/>/g,'\\u003e');   // 🤖 2026-12-19: 保存ファイル名を埋め込み保持
@@ -1801,7 +2039,7 @@ function buildStandaloneHtml(name){
   if(q('.src'))q('.src').classList.remove('zero');
   if(q('#stage'))q('#stage').classList.remove('editing');
   if(q('#bReload'))q('#bReload').setAttribute('hidden','');
-  if(q('#bPedit'))q('#bPedit').setAttribute('aria-pressed','false');
+  if(q('#md'))q('#md').removeAttribute('contenteditable');   // 🤖 2026-12-20: #bPedit 廃止に伴い contenteditable をリセット
   if(q('#bSrc'))q('#bSrc').setAttribute('aria-pressed','true');
   if(q('header'))q('header').removeAttribute('class');
   if(q('#st'))q('#st').removeAttribute('class');
@@ -1957,12 +2195,9 @@ async function init(){
     }
   }
   render();caretInfo();
-  if(VIEW_MODE){
-    previewEdit=false;
-    mdEl.contentEditable='false';
-    return;
-  }
-  setPreviewEdit(previewEdit);
+  histReset();   // 🤖 2026-12-20: 起動時に Undo 履歴を初期化
+  if(VIEW_MODE){setPreviewEdit(false);return;}
+  setPreviewEdit(true);
   await syncUrl();
   if(!IN_FRAME&&!EMBEDDED_DATA&&doc.name&&!doc.handle){
     const saved=await loadHandle();

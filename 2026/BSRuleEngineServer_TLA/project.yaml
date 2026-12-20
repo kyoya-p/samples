@@ -1,5 +1,7 @@
 modules:
   - engine
+  - server-core
   - server
+  - server-linux
   # AI: TLA+ (TLC) による選択肢列挙モジュール
   - tlaengine

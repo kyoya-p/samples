@@ -210,21 +210,22 @@ object CardLoader {
 
     /** AI: `tlaengine/spec` ディレクトリを探索する */
     fun resolveSpecDir(): String? {
-        specDirOverride?.let { if (access("$it\\BSEngineChoices.tla", F_OK) == 0 || access("$it/BSEngineChoices.tla", F_OK) == 0) return it }
+        specDirOverride?.let { if (access("$it/BSEngineChoices.tla", F_OK) == 0 || access("$it\\BSEngineChoices.tla", F_OK) == 0) return it }
         getenv("BS_TLA_SPEC_DIR")?.toKString()?.takeIf { it.isNotBlank() }?.let {
-            if (access("$it\\BSEngineChoices.tla", F_OK) == 0 || access("$it/BSEngineChoices.tla", F_OK) == 0) return it
+            if (access("$it/BSEngineChoices.tla", F_OK) == 0 || access("$it\\BSEngineChoices.tla", F_OK) == 0) return it
         }
         val cwd = memScoped {
             val buf = allocArray<ByteVar>(1024)
-            getcwd(buf, 1024)?.toKString()
+            getcwd(buf, 1024.convert())?.toKString()
         } ?: "."
-        var dir = cwd.replace('/', '\\')
+        var dir = cwd.replace('\\', '/').trimEnd('/')
         repeat(6) {
-            for (cand in listOf("$dir\\tlaengine\\spec", "$dir\\spec", "$dir\\BSRuleEngineServer_TLA\\tlaengine\\spec")) {
-                if (access("$cand\\BSEngineChoices.tla", F_OK) == 0) return cand
+            val base = dir
+            for (cand in listOf("$base/tlaengine/spec", "$base/spec", "$base/BSRuleEngineServer_TLA/tlaengine/spec")) {
+                if (access("$cand/BSEngineChoices.tla", F_OK) == 0) return cand
             }
-            val parent = dir.substringBeforeLast('\\', "")
-            if (parent.isEmpty() || parent == dir) return null
+            val parent = dir.substringBeforeLast('/', "")
+            if (parent == dir) return null
             dir = parent
         }
         return null
@@ -248,7 +249,7 @@ object CardLoader {
                     closedir(d)
                 }
                 for (name in files.sorted()) {
-                    val src = readFileText("$dir\\$name") ?: readFileText("$dir/$name") ?: continue
+                    val src = readFileText("$dir/$name") ?: readFileText("$dir\\$name") ?: continue
                     val card = parseTlaCardInfo(src) ?: continue
                     tlaMap[card.cardNo] = card
                 }

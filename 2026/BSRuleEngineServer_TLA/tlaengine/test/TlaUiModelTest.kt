@@ -14,16 +14,14 @@ class TlaUiModelTest {
             ?: fail("tla2tools.jar が見つかりません (TLA2TOOLS_JAR を設定するか mise で http:tla2tools を導入)")
         val specDir = TlaChoiceEngine.resolveSpecDir()
             ?: fail("tlaengine/spec ディレクトリが見つかりません")
-        val tlaPath = "$specDir\\BSPlaymatUI.tla"
-        val cfgPath = "$specDir\\BSPlaymatUI.cfg"
+        val tlaPath = "$specDir/BSPlaymatUI.tla"
+        val cfgPath = "$specDir/BSPlaymatUI.cfg"
         assertTrue(access(tlaPath, F_OK) == 0, "BSPlaymatUI.tla が見つかりません: $tlaPath")
         assertTrue(access(cfgPath, F_OK) == 0, "BSPlaymatUI.cfg が見つかりません: $cfgPath")
 
-        val baseTemp = (getenv("TEMP")?.toKString() ?: getenv("TMP")?.toKString() ?: ".").replace('/', '\\')
-        val metaDir = "$baseTemp\\bs_ui_tla_meta_${getpid()}"
-        val cmd = "cd /d \"$specDir\" && \"${TlaChoiceEngine.javaCommand}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
-            "-XX:+UseSerialGC -XX:TieredStopAtLevel=1 " +
-            "-cp \"$jar\" tlc2.TLC -nowarning -workers 1 -cleanup -metadir \"$metaDir\" BSPlaymatUI.tla 2>&1"
+        val baseTemp = platformTempBase().trimEnd('/', '\\')
+        val metaDir = "$baseTemp/bs_ui_tla_meta_${getpid()}"
+        val cmd = platformTlcCommand(specDir, TlaChoiceEngine.javaCommand, jar, metaDir, "BSPlaymatUI")
         val mark = kotlin.time.TimeSource.Monotonic.markNow()
         val out = TlaChoiceEngine.runCommand(cmd)
         val elapsedMs = mark.elapsedNow().inWholeMilliseconds
