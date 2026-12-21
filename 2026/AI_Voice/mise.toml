@@ -1,0 +1,110 @@
+# 🤖 AI生成
+[tools]
+"github:ggml-org/llama.cpp" = { version = "b13171", asset_pattern = "llama-*-bin-win-cpu-x64.zip" }
+"conda:ffmpeg" = "latest"
+# 🤖 AI追記 (whisper.cpp)
+"github:ggml-org/whisper.cpp" = { version = "b5907", asset_pattern = "whisper-bin-x64.zip" }
+
+[env]
+VIDEO_SRC = 'G:\マイドライブ\tmp\1218\rec_20261218_101141_1004.webm'
+GEMMA_MODEL_DIR = 'C:\Users\kyoya\projs\samples\2026\Gemma\gemma4\models'
+GEMMA_MODEL_FILE = 'gemma-4-E4B-it-Q4_0.gguf'
+GEMMA_MMPROJ_FILE = 'mmproj-gemma-4-E4B-it-Q8_0.gguf'
+GEMMA_CTX = '8192'
+GEMMA_TEMP = '0'
+GEMMA_DRY_MULTIPLIER = '0.8'
+GEMMA_DRY_BASE = '1.75'
+GEMMA_DRY_ALLOWED_LENGTH = '2'
+GEMMA_DRY_PENALTY_LAST_N = '512'
+GEMMA_REPEAT_PENALTY = '1.08'
+GEMMA_REPEAT_LAST_N = '64'
+SILENCE_DB = '-35'
+SILENCE_MIN_SEC = '0.6'
+CHUNK_PAD_SEC = '0.20'
+CHUNK_MERGE_GAP_SEC = '0.8'
+MAX_CHUNK_SEC = '18'
+MIN_SPEECH_SEC = '0.4'
+N_PREDICT_MIN = '64'
+N_PREDICT_PER_SEC = '12'
+N_PREDICT_CAP = '300'
+GEMMA_PROMPT = 'Transcribe the following speech segment in Japanese into Japanese text. Follow these specific instructions for formatting the answer: Only output the transcription, with no newlines. When transcribing numbers, write the digits.'
+BENCH_VIDEO_URL = 'https://archive.org/download/20100312-final-lecture-prof-ichikawa/20100312_final_lecture_prof_ichikawa.mp4'
+BENCH_VIDEO_ID = '20100312-final-lecture-prof-ichikawa'
+BENCH_CLIP_START = '300'
+BENCH_CLIP_SEC = '300'
+BENCH_CLIP_COUNT = '10'
+# 🤖 AI追記 (recon パイプライン)
+RECON_SRC_DIR = 'G:\マイドライブ\tmp\1218'
+RECON_CLIP_SEC = '60'
+RECON_SEG_SEC = '30'
+RECON_EVAL_SEGS = '0,1'
+RECON_PROFILES = 'gemma4_e4b,gemma4_e2b,whisper_gemma4,whisper_qwen3vl,whisper_internvl3,whisperv3_qwen3vl,whisper_minicpmv4,whisper_qwen3vl8b,whisper_glm46v'
+WHISPER_MODEL_FILE = 'ggml-large-v3-turbo.bin'
+# 🤖 AI追記 (Whisper large-v3 full)
+WHISPER_V3_MODEL_FILE = 'ggml-large-v3.bin'
+RECON_EVAL_MODEL_FILE = 'gemma-4-12B-it-Q4_0.gguf'
+RECON_EVAL_MMPROJ_FILE = 'mmproj-gemma-4-12B-it-Q8_0.gguf'
+RECON_TTS_VOICE = 'Microsoft Haruka Desktop'
+
+[tasks.transcribe]
+description = "Gemma 4 で動画/音声を文字起こしする (無音区切り分割 + 英語プロンプト + DRY/repeat-penalty 反復抑止)"
+usage = '''
+arg "[input]" help="入力動画/音声 (省略時: VIDEO_SRC)" default=""
+arg "[out]" help="出力テキスト (省略時: <入力名>_1min.gemma4.txt 等)" default=""
+flag "--start <sec>" help="開始秒" default="0"
+flag "--duration <sec>" help="長さ秒" default="60"
+'''
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\transcribe_gemma4.ps1" -StartSec {{usage.start}} -DurationSec {{usage.duration}}{% if usage.input %} -InputFile "{{usage.input}}"{% endif %}{% if usage.out %} -OutFile "{{usage.out}}"{% endif %}'
+
+[tasks.bench-fetch]
+description = "検証用公開動画 (BENCH_VIDEO_URL) を bench_data/source.mp4 へ冪等取得"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\bench_gemma4.ps1" -Action fetch'
+
+[tasks.bench-cut]
+description = "検証用動画から 5 分×10 本を bench_data/clips/ へ切り出し・検証"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\bench_gemma4.ps1" -Action cut'
+
+[tasks.bench-run]
+description = "5 分×10 本を Gemma 4 対策前後 + Whisper 参照で順次実行 (途中再開・スリープ抑止対応)"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\bench_gemma4.ps1" -Action run'
+
+[tasks.bench-report]
+description = "ベンチマーク結果を bench_report.md / bench_results.csv に集計出力"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\bench_gemma4.ps1" -Action report'
+
+[tasks.bench-all]
+description = "公開動画取得→10本切り出し→対策前後比較→レポート生成を一括実行"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\bench_gemma4.ps1" -Action all'
+
+[tasks.bench-eval]
+description = "10本文字起こしの日本語文法・内容・機械指標を評価し bench_eval_jp.md / bench_eval_jp.csv を生成"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\eval_jp_quality.ps1"'
+
+# 🤖 AI追記 (recon タスク)
+[tasks.recon-models]
+description = "比較用 OpenLLM GGUF (Qwen3-VL-4B/8B / InternVL3-2B / MiniCPM-V-4 / GLM-4.6V-Flash) を GEMMA_MODEL_DIR へ冪等取得"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action models'
+
+[tasks.recon-extract]
+description = "会議録画の先頭60秒・キーフレーム・20秒音声を切り出し"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action extract'
+
+[tasks.recon-textify]
+description = "Gemma 4 E4B で音声文字起こし・画面記述・textify.md を生成"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action textify'
+
+[tasks.recon-rebuild]
+description = "テキストのみから Gemma 4 E4B で scene.json → Chrome 描画 + Haruka TTS → recon.mp4 を再現"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action rebuild'
+
+[tasks.recon-eval]
+description = "Gemma 4 12B (画像/音声) + SSIM で再現性を評価"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action eval'
+
+[tasks.recon-report]
+description = "評価スコアのみを recon_report.md / recon_results.csv に集計"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action report'
+
+[tasks.recon-all]
+description = "会議録画テキスト化→動画再現→Gemma 4 12B評価→レポートを一括実行"
+run = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{config_root}}\recon_pipeline.ps1" -Action all'

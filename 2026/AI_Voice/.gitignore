@@ -1,0 +1,8 @@
+# 🤖 AI生成
+bench_data/
+*.mp4
+*.webm
+*.wav
+*.log
+# 🤖 AI追記
+recon_data*/

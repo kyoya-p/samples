@@ -1,0 +1,182 @@
+[
+  {
+    "clip": "clip_01",
+    "before": {
+      "grammar": 58, "g_struct": 28, "g_surface": 7, "g_noise": 8, "g_bound": 15,
+      "content": 74, "c_sense": 24, "c_terms": 12, "c_halluc": 20, "c_cov": 18,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "プロンプト混入3箇所と分かち書き多。専門語誤変換あるが網羅性高い"
+    },
+    "after": {
+      "grammar": 66, "g_struct": 26, "g_surface": 10, "g_noise": 14, "g_bound": 16,
+      "content": 77, "c_sense": 24, "c_terms": 14, "c_halluc": 20, "c_cov": 19,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "末尾に英語指示混入・反復。分かち書き一部残り映画鑑賞等の誤変換"
+    },
+    "whisper": {
+      "grammar": 65, "g_struct": 26, "g_surface": 16, "g_noise": 13, "g_bound": 10,
+      "content": 51, "c_sense": 13, "c_terms": 11, "c_halluc": 20, "c_cov": 7,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "全体の約6割欠落し反復ループあり。残存部の表記と序盤精度は良好"
+    }
+  },
+  {
+    "clip": "clip_02",
+    "before": {
+      "grammar": 64, "g_struct": 29, "g_surface": 8, "g_noise": 11, "g_bound": 16,
+      "content": 80, "c_sense": 27, "c_terms": 14, "c_halluc": 20, "c_cov": 19,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "プロンプト混入2箇所と分かち書き。始原細菌等誤変換あるが内容網羅"
+    },
+    "after": {
+      "grammar": 76, "g_struct": 28, "g_surface": 10, "g_noise": 20, "g_bound": 18,
+      "content": 81, "c_sense": 26, "c_terms": 15, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "指示混入なく網羅性高いが分かち書き混在。板野選手等の漢字誤変換"
+    },
+    "whisper": {
+      "grammar": 93, "g_struct": 37, "g_surface": 18, "g_noise": 20, "g_bound": 18,
+      "content": 91, "c_sense": 32, "c_terms": 20, "c_halluc": 20, "c_cov": 19,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白・反復なく高精度。キサンガニやイツリ等の固有名詞も正確に再現"
+    }
+  },
+  {
+    "clip": "clip_03",
+    "before": {
+      "grammar": 55, "g_struct": 26, "g_surface": 8, "g_noise": 6, "g_bound": 15,
+      "content": 72, "c_sense": 22, "c_terms": 12, "c_halluc": 20, "c_cov": 18,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "プロンプト混入4箇所。騙した・安定など意味反転や誤変換が目立つ"
+    },
+    "after": {
+      "grammar": 76, "g_struct": 28, "g_surface": 10, "g_noise": 20, "g_bound": 18,
+      "content": 79, "c_sense": 24, "c_terms": 15, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "指示混入なく網羅性高い。テリトリアル等は良好だが漢字誤変換あり"
+    },
+    "whisper": {
+      "grammar": 58, "g_struct": 26, "g_surface": 12, "g_noise": 10, "g_bound": 10,
+      "content": 69, "c_sense": 20, "c_terms": 16, "c_halluc": 20, "c_cov": 13,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点全欠落、あるいは連呼あり。終盤3割欠落だが序盤は明瞭"
+    }
+  },
+  {
+    "clip": "clip_04",
+    "before": {
+      "grammar": 63, "g_struct": 28, "g_surface": 8, "g_noise": 11, "g_bound": 16,
+      "content": 76, "c_sense": 25, "c_terms": 12, "c_halluc": 20, "c_cov": 19,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "プロンプト混入2箇所と分かち書き。白菜市民等誤変換あるが網羅"
+    },
+    "after": {
+      "grammar": 73, "g_struct": 26, "g_surface": 9, "g_noise": 20, "g_bound": 18,
+      "content": 55, "c_sense": 20, "c_terms": 12, "c_halluc": 4, "c_cov": 19,
+      "halluc_cnt": 1, "halluc_quotes": ["2018年4月1日、東京の渋谷で発生した地震は、マグニチュード6.5と推定され"], "note": "渋谷M6.5地震の無関係な幻覚文混入。消費者等の誤変換も多数"
+    },
+    "whisper": {
+      "grammar": 57, "g_struct": 23, "g_surface": 16, "g_noise": 8, "g_bound": 10,
+      "content": 51, "c_sense": 14, "c_terms": 9, "c_halluc": 20, "c_cov": 8,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "言ったこと反復2箇所と5割超の大幅欠落。残存部の表記は自然"
+    }
+  },
+  {
+    "clip": "clip_05",
+    "before": {
+      "grammar": 66, "g_struct": 28, "g_surface": 8, "g_noise": 14, "g_bound": 16,
+      "content": 78, "c_sense": 25, "c_terms": 14, "c_halluc": 20, "c_cov": 19,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "末尾に指示混入と音声漏れ。分かち書き多だが内容と専門語は概ね網羅"
+    },
+    "after": {
+      "grammar": 67, "g_struct": 26, "g_surface": 10, "g_noise": 14, "g_bound": 17,
+      "content": 75, "c_sense": 22, "c_terms": 14, "c_halluc": 20, "c_cov": 19,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "英語指示混入・反復あり。八王子・野球植物・kg等の誤変換目立つ"
+    },
+    "whisper": {
+      "grammar": 64, "g_struct": 26, "g_surface": 13, "g_noise": 15, "g_bound": 10,
+      "content": 65, "c_sense": 18, "c_terms": 16, "c_halluc": 20, "c_cov": 11,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点欠落で約4割欠落。ただし植物名やアフローラ等の再現性が高い"
+    }
+  },
+  {
+    "clip": "clip_06",
+    "before": {
+      "grammar": 65, "g_struct": 30, "g_surface": 9, "g_noise": 10, "g_bound": 16,
+      "content": 77, "c_sense": 24, "c_terms": 13, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白過多・指示文混入2回・ハングル混入。誤変換多いが全編網羅。"
+    },
+    "after": {
+      "grammar": 68, "g_struct": 26, "g_surface": 9, "g_noise": 20, "g_bound": 13,
+      "content": 74, "c_sense": 22, "c_terms": 12, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白混在・改行不自然・誤変換多発。指示文や幻覚なし。"
+    },
+    "whisper": {
+      "grammar": 64, "g_struct": 28, "g_surface": 12, "g_noise": 14, "g_bound": 10,
+      "content": 64, "c_sense": 18, "c_terms": 18, "c_halluc": 20, "c_cov": 8,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点なし・反復あり。後半の歩行実験や他地域調査が大幅欠落。"
+    }
+  },
+  {
+    "clip": "clip_07",
+    "before": {
+      "grammar": 58, "g_struct": 30, "g_surface": 10, "g_noise": 4, "g_bound": 14,
+      "content": 71, "c_sense": 22, "c_terms": 12, "c_halluc": 20, "c_cov": 17,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "指示文混入4回と承諾文でノイズ甚大。FAIRS-2付近が一部欠落。"
+    },
+    "after": {
+      "grammar": 70, "g_struct": 28, "g_surface": 9, "g_noise": 19, "g_bound": 14,
+      "content": 70, "c_sense": 24, "c_terms": 12, "c_halluc": 14, "c_cov": 20,
+      "halluc_cnt": 1, "halluc_quotes": ["えー、2018年4月1日"], "note": "空白混在・改行細切れ・誤変換多い。無関係な日付1件混入。"
+    },
+    "whisper": {
+      "grammar": 75, "g_struct": 33, "g_surface": 12, "g_noise": 17, "g_bound": 13,
+      "content": 91, "c_sense": 31, "c_terms": 20, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点なし・小反復1回のみ。全編網羅し専門用語の精度が最高。"
+    }
+  },
+  {
+    "clip": "clip_08",
+    "before": {
+      "grammar": 64, "g_struct": 30, "g_surface": 9, "g_noise": 10, "g_bound": 15,
+      "content": 76, "c_sense": 24, "c_terms": 12, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白過多・指示文混入2回。専門用語に誤変換あるが全編網羅。"
+    },
+    "after": {
+      "grammar": 67, "g_struct": 24, "g_surface": 9, "g_noise": 20, "g_bound": 14,
+      "content": 56, "c_sense": 21, "c_terms": 11, "c_halluc": 4, "c_cov": 20,
+      "halluc_cnt": 1, "halluc_quotes": ["2018年4月1日、東京の渋谷で発生した地震は、マグニチュード6.5と推定され"], "note": "渋谷地震の完全捏造ブロック混入。空白混在・誤変換も深刻。"
+    },
+    "whisper": {
+      "grammar": 63, "g_struct": 28, "g_surface": 12, "g_noise": 13, "g_bound": 10,
+      "content": 62, "c_sense": 17, "c_terms": 18, "c_halluc": 20, "c_cov": 7,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点なし・反復あり。象牙貿易以降と後半6割前後が欠落。"
+    }
+  },
+  {
+    "clip": "clip_09",
+    "before": {
+      "grammar": 65, "g_struct": 30, "g_surface": 10, "g_noise": 10, "g_bound": 15,
+      "content": 76, "c_sense": 24, "c_terms": 12, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白過多・指示文混入2回。誤変換目立つが全編網羅。"
+    },
+    "after": {
+      "grammar": 68, "g_struct": 26, "g_surface": 9, "g_noise": 20, "g_bound": 13,
+      "content": 74, "c_sense": 22, "c_terms": 12, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白混在・改行細切れ・誤変換多発。指示文や幻覚なし。"
+    },
+    "whisper": {
+      "grammar": 72, "g_struct": 30, "g_surface": 12, "g_noise": 20, "g_bound": 10,
+      "content": 66, "c_sense": 19, "c_terms": 19, "c_halluc": 20, "c_cov": 8,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点なし。漁労調査や構造調整など中盤〜後半が大幅欠落。"
+    }
+  },
+  {
+    "clip": "clip_10",
+    "before": {
+      "grammar": 64, "g_struct": 30, "g_surface": 9, "g_noise": 10, "g_bound": 15,
+      "content": 78, "c_sense": 24, "c_terms": 14, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "空白過多・指示文混入2回。誤変換あるが全編網羅。"
+    },
+    "after": {
+      "grammar": 61, "g_struct": 26, "g_surface": 9, "g_noise": 13, "g_bound": 13,
+      "content": 76, "c_sense": 22, "c_terms": 14, "c_halluc": 20, "c_cov": 20,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "英語指示文と直前文の重複漏出。空白混在・数値誤変換多い。"
+    },
+    "whisper": {
+      "grammar": 62, "g_struct": 28, "g_surface": 12, "g_noise": 12, "g_bound": 10,
+      "content": 64, "c_sense": 18, "c_terms": 18, "c_halluc": 20, "c_cov": 8,
+      "halluc_cnt": 0, "halluc_quotes": [], "note": "句読点なし・重度反復。ワイス名や内戦・伐採権など半分以上欠落。"
+    }
+  }
+]

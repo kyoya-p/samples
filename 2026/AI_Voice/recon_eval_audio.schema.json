@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["content", "coverage", "overall", "reason"],
+  "properties": {
+    "content": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "coverage": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "overall": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "reason": { "type": "string" }
+  }
+}

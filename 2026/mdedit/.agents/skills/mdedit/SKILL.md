@@ -136,3 +136,7 @@ update: 2026-12-20 (#bPedit 直接編集ボタン・mdedit:pedit・.emb-btn 廃�
 - 🤖 **2026-12-20 プレビュー下部余白クリック時の最終行キャレット配置**: `stage` の `mousedown` で `#stage` / `#md` の最終要素より下の余白クリック時に `focusPreviewEnd()` を呼び、末尾編集可能ブロックの終端（空文書・`.emb`/`.tablewrap`/`hr`/`table` 末尾時は新規 `<p><br></p>`）にキャレットを配置。スクロールバーと View モードは除外。検証 (ヘッドレス Chrome CDP、`file://`): 6/6 PASS・JS エラー 0・残留 chrome プロセス 0。
 - 🤖 **2026-12-20 アプリ共通 Undo/Redo 履歴実装**: `histStack` (`HIST_MAX=200`・`HIST_COALESCE_MS=600`) と全画面 capture `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` フックを追加（IME 変換中・`.ask` ダイアログ `<input>`・View モード除外）。ソース手入力・書式 (`apply`/`eachLine`)・チェックボックス単一行反転・プレビュー直接編集 (`blur` 前後とも。`histApply` で `domDirty=true` として `_key` 一致による再描画スキップを防止)・埋め込み編集 (`embFromChild`/`insertEdBlock`)・外部変更反映 (`reloadFromExternal`) を統一管理。`loadText` / `init` で `histReset()`。フッター `.hint`・`mdedit.md`・`SAMPLE` 同期済。検証 (ヘッドレス Chrome CDP、`file://`): 9/9 PASS・JS エラー 0・残留 chrome プロセス 0。
 
+
+- 🤖 **2026-12-21 プレビューのキャレット → ソース同期**: #md (フォーカス中) の selectionchange を rAF で間引き、previewCaretToSource() が最上位ブロック (mdToHtml の map で行範囲) から行を求め (UL/OL は li 順、PRE は改行数で行補正、列は直前テキスト末尾の一致位置)、フォーカスを奪わず 	a.setSelectionRange + caretInfo() で #hl ハイライトを更新。直接編集の反映待ちで map と子要素数が不一致の間・埋め込み (iframe) 内のキャレットは対象外。syncFromPreview 後にも再同期。検証 (ヘッドレス Chrome): 見出し/箇条書き/コードブロックで行・ハイライト位置一致、JS エラー 0
+
+- 🤖 2026-12-21 追記: 埋め込み表 (table.html) は選択セルを {type:'caret',r,c} で親へ通知 (pointerup/keyup/focusin)。親は表ブロック l0 + (r==0 ? 0 : r+1) 行、c 番目の '|' 直後 (空白除く) へソースのキャレットを移しハイライト。見出しの列位置補正も検証済 (## 1. ファイル構成 の 'ファ' 直前 = 列 6)。シーケンス図・状態遷移図の埋め込みは未対応

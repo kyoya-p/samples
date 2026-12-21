@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["view", "clock", "participants", "slide", "captions_panel", "captions"],
+  "properties": {
+    "view": {
+      "type": "string",
+      "enum": ["gallery", "screenshare"]
+    },
+    "clock": {
+      "type": "string"
+    },
+    "participants": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "initial", "active"],
+        "properties": {
+          "name": { "type": "string" },
+          "initial": { "type": "string" },
+          "active": { "type": "boolean" }
+        }
+      }
+    },
+    "slide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "lines", "logo", "page"],
+      "properties": {
+        "title": { "type": "string" },
+        "lines": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "string" }
+        },
+        "logo": { "type": "string" },
+        "page": { "type": "string" }
+      }
+    },
+    "captions_panel": {
+      "type": "boolean"
+    },
+    "captions": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["speaker", "text"],
+        "properties": {
+          "speaker": { "type": "string" },
+          "text": { "type": "string" }
+        }
+      }
+    }
+  }
+}

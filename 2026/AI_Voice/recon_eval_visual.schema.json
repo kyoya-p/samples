@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["layout", "text", "people", "overall", "reason"],
+  "properties": {
+    "layout": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "text": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "people": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "overall": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "reason": { "type": "string" }
+  }
+}
