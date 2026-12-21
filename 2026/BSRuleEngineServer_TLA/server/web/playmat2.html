@@ -3979,6 +3979,10 @@ function getUniquePaymentPatterns(parsedOptions) {
     }
     map.get(key).options.push(opt);
   }
+  // 🤖 消滅バッジはパターン内の全選択肢が消滅する場合のみ付与 (消滅しない配置が選べるなら付けない)
+  for (const pat of map.values()) {
+    if (pat.options.some(o => !(o.vanishingIds && o.vanishingIds.length > 0))) pat.vanishingIds = [];
+  }
   return Array.from(map.values());
 }
 
