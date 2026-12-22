@@ -140,3 +140,17 @@ update: 2026-12-20 (#bPedit 直接編集ボタン・mdedit:pedit・.emb-btn 廃�
 - 🤖 **2026-12-21 プレビューのキャレット → ソース同期**: #md (フォーカス中) の selectionchange を rAF で間引き、previewCaretToSource() が最上位ブロック (mdToHtml の map で行範囲) から行を求め (UL/OL は li 順、PRE は改行数で行補正、列は直前テキスト末尾の一致位置)、フォーカスを奪わず 	a.setSelectionRange + caretInfo() で #hl ハイライトを更新。直接編集の反映待ちで map と子要素数が不一致の間・埋め込み (iframe) 内のキャレットは対象外。syncFromPreview 後にも再同期。検証 (ヘッドレス Chrome): 見出し/箇条書き/コードブロックで行・ハイライト位置一致、JS エラー 0
 
 - 🤖 2026-12-21 追記: 埋め込み表 (table.html) は選択セルを {type:'caret',r,c} で親へ通知 (pointerup/keyup/focusin)。親は表ブロック l0 + (r==0 ? 0 : r+1) 行、c 番目の '|' 直後 (空白除く) へソースのキャレットを移しハイライト。見出しの列位置補正も検証済 (## 1. ファイル構成 の 'ファ' 直前 = 列 6)。シーケンス図・状態遷移図の埋め込みは未対応
+
+## 🤖 ローカルファイル参照・自動追従とブラウザ制約 (2026-12-22、Web 一次情報で確認)
+
+- 🤖 mdedit の実装範囲 (ソース確認): 開く `showOpenFilePicker` (非対応は file input)・D&D `getAsFileSystemHandle`、上書き `createWritable`、自動追従 `checkFileUpdate` (1.5 秒・focus・visibilitychange、`lastModified`+`size` 比較、未保存変更ありなら保留通知)。**未実装**: フォルダを開く (`showDirectoryPicker` 不使用)、相対パスの画像・リンク解決 (`![alt](src)` をそのまま出力)
+- 🤖 ブラウザ制約 (出典: developer.chrome.com File System Access / Persistent permissions、MDN requestPermission、caniuse):
+  - Chromium 系のみ (Chrome/Edge 86+)。Firefox・Safari 非対応
+  - ピッカーはセキュアコンテキスト + ユーザー操作必須。ユーザーが選んだファイル/フォルダのみ
+  - 許可は永続しない。最後のタブを閉じるまで有効、バックグラウンド放置で自動失効 (時間は記述なし)。再訪時は `queryPermission` → `requestPermission`
+  - `requestPermission` は transient activation 無しだと TypeError (MDN)、クロスオリジン iframe 不可。Chrome ブログ本文には要件の記述なし
+  - Chrome 122+: 再要求時に三択プロンプト ("Allow on every visit" で無期限)、3 回拒否で通常プロンプトへ、インストール済みアプリは自動永続化
+  - `getFile()` の File はディスク更新で無効化 → 毎回呼び直し
+  - `FileSystemObserver`: Chrome 129–134 でオリジントライアル、仕様化されておらず安定版は未確認 → ポーリングが実用解
+- 🤖 mdedit 側の挙動: `checkFileUpdate` は `queryPermission !== 'granted'` で何もしない → 失効中は追従停止、`#fn` クリックで再許可
+- 🤖 **未確認**: システムディレクトリのブロックリスト、`file://` 起源での扱い、外部削除時の `getFile()`、放置失効の具体時間、実ディスクでの追従・失効・再許可の実測
