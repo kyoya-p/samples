@@ -31,7 +31,6 @@ h2.ch{margin:0 0 4px 0;font-size:15px;font-weight:600}
 .cl-toggle:hover{background:var(--card);border-color:var(--line);color:var(--fg)}
 .cl-toggle.expanded{background:var(--card);border-color:var(--line);color:var(--fg)}
 .cl-toggle.collapsed{opacity:0.65}
-.rem-badge{font-size:12px;font-weight:400;color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:middle}
 .ch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 4px 0}
 .rt{display:flex;align-items:center;gap:8px}
 .now{font-size:24px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
@@ -56,7 +55,7 @@ svg text{paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:
 <div class="grid">
   <div class="card">
     <h2 class="ch">
-      <span>残量推移/7d<span class="rem-badge" id="rem-1w"></span></span>
+      <span>残量推移/7d</span>
       <span class="rt">
         <b class="now" id="now-1w"></b><span class="range"><select id="range-1w" aria-label="週次の表示範囲"></select></span>
       </span>
@@ -66,7 +65,7 @@ svg text{paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:
   </div>
   <div class="card">
     <h2 class="ch">
-      <span>残量推移/5h<span class="rem-badge" id="rem-5h"></span></span>
+      <span>残量推移/5h</span>
       <span class="rt">
         <b class="now" id="now-5h"></b><span class="range"><select id="range-5h" aria-label="5時間枠の表示範囲"></select></span>
       </span>
@@ -173,7 +172,8 @@ try { showAlt = localStorage.getItem('usageShowAlt') !== '0'; } catch (e) {}
 
 function usageChart() {
   const S = D.samples || [], DAYS = D.byDay || [];
-  const W = 640, H = 148, PL = 56, PR = 18, PT = 14, PB = 26;
+  // 🤖 AI変更: 上端100%ライン・点滅リングと「現在」ラベルの重なり回避のため PT=26, H=160 (描画域高さ108維持)
+  const W = 640, H = 160, PL = 56, PR = 18, PT = 26, PB = 26;
   const dayMs = 86400000;
   const firstDay = DAYS.length ? Date.parse(DAYS[0].key + 'T00:00:00Z') : Date.now() - dayMs;
   const lastDay = DAYS.length ? Date.parse(DAYS[DAYS.length - 1].key + 'T00:00:00Z') + dayMs : Date.now();
@@ -193,10 +193,12 @@ function usageChart() {
     };
 
     const stepPts = sg => sg.flatMap((q, i) => i ? [q.split(',')[0] + ',' + sg[i - 1].split(',')[1], q] : [q]);
+    let hasTopPulse = false;
     const pulseAt = (t, v, col, p) => {
       if (typeof v !== 'number' || now - t > 1800000) return '';
       const pt = (now > t && (!p?.reset || now < p.reset)) ? now : t;
       if (pt < t0 || pt > t1) return '';
+      if (v <= 15 && Math.abs(x(pt) - x(now)) < 20) hasTopPulse = true;
       return '<circle cx="' + x(pt).toFixed(1) + '" cy="' + yPct(v).toFixed(1) + '" r="6" fill="none" stroke="' + col + '" stroke-width="3"><animate attributeName="r" values="5;13;5" dur="1.6s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/></circle>';
     };
     const pulse = (key, col, p) => S.length ? pulseAt(sampleTs[S.length - 1], S[S.length - 1][key], col, p) : '';
@@ -253,7 +255,7 @@ function usageChart() {
     // 🤖 週次・表示期間3d以下: 現在時刻の1時間前(now-1h)の値（前後サンプルの線形補間、枠開始=0%）を起点に、最新値までのペースで外挿する
     const at1h = (p, key) => {
       const tb = now - 3600000;
-      if (!p || !(p.ts > tb)) return null;
+      if (!p || !(p.ts > tb) || tb < p.start) return null;
       const pts = S.map((sm, i) => ({ t: sampleTs[i], v: sm[key], l: sm.weekAltLabel })).filter(q => q.v !== null && q.v !== undefined && (key !== 'weekAltPct' || q.l === ALT_LABEL) && q.t >= p.start && q.t <= p.ts);
       let a = { t: p.start, v: 0 }, b = null;
       for (const q of pts) { if (q.t <= tb) a = q; else { b = q; break; } }
@@ -278,8 +280,13 @@ function usageChart() {
       return !showProj || !p || !r || !r.t100 ? '' : '<line x1="' + x(r.ts0).toFixed(1) + '" y1="' + yPct(r.pct0).toFixed(1) + '" x2="' + x(r.t100).toFixed(1) + '" y2="' + yPct(100).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="1 3"><title>' + (nm ? nm + ' ' : '') + '残量0%到達予測・' + recentBaseLabel + '（推定） ' + fmtT(r.t100) + '（基準 ' + fmtT(r.ts0) + ' ' + r.pct0 + '%）' + (r.t100 > p.reset ? '（リセットより後）' : '') + '</title></line>';
     };
     const resetLine = (p, col, label) => (p && p.reset && p.reset <= t1) ? '<line x1="' + x(p.reset).toFixed(1) + '" x2="' + x(p.reset).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="' + col + '" stroke-width="1"><title>' + label + ' ' + fmtT(p.reset) + '</title></line><text x="' + (x(p.reset) + (x(p.reset) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT + 12) + '" font-size="15" text-anchor="' + (x(p.reset) > W / 2 ? 'end' : 'start') + '" fill="' + col + '">' + label + ' ' + fmtDelta(p.reset, now) + '<title>' + label + ' ' + fmtT(p.reset) + '</title></text>' : '';
-    // 🤖 AI変更: 現在ラベルをグラフ最上部(PT直上)へ移動
-    const nowLine = '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (x(now) > W / 2 ? -4 : 4)).toFixed(1) + '" y="' + (PT - 1) + '" font-size="15" text-anchor="' + (x(now) > W / 2 ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
+    // 🤖 AI変更: 現在ラベルを100%ラインより上(PT-10)へ配置し、上端付近の点滅リングがある場合は横オフセット拡大
+    const nowTextY = PT - 10;
+    const nowR = x(now) > W / 2;
+    const nowLine = () => {
+      const dx = hasTopPulse ? 16 : 4;
+      return '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + PT + '" y2="' + (H - PB) + '" stroke="var(--fg)" stroke-width="1"><title>現在 ' + fmtT(now) + '</title></line><text x="' + (x(now) + (nowR ? -dx : dx)).toFixed(1) + '" y="' + nowTextY + '" font-size="15" text-anchor="' + (nowR ? 'end' : 'start') + '" fill="var(--fg)">現在 ' + fmtT(now) + '</text>';
+    };
     const clip = '<clipPath id="plotArea"><rect x="' + PL + '" y="0" width="' + (W - PL - PR) + '" height="' + H + '"/></clipPath>';
 
     // 🤖 AI変更: 全予測ラベルをまとめて動的配置し、文字同士が重ならない空きレーン (ty) と左右向きを選択する
@@ -339,7 +346,7 @@ function usageChart() {
     const bandItems = [...past.map(w => ({ start: w.start, reset: w.reset, end: w.end, title: '過去の枠', outline: true })), ...curBand];
     const wkBg = weekendBg(t0, t1, x, PT, PB, H);
     const band = '<g clip-path="url(#plotArea)">' + bandItems.map(b => triMask(b.start, b.reset, b.end)).join('') + bandItems.map(b => tri(b.start, b.reset, b.title, b.outline, b.end)).join('') + '</g>';
-    const plot = '<g clip-path="url(#plotArea)">' + altLine() + line(c.key, col, c.p) + projLine(p, col) + projLine1h(p, col) + projLine(pAlt, ALT_COL, ALT_LABEL) + projLine1h(pAlt, ALT_COL, 'weekAltPct', ALT_LABEL) + resetLine(c.p, col, c.label) + nowLine + hit100All([[p, col, c.key, ''], [pAlt, ALT_COL, 'weekAltPct', ALT_LABEL]]) + '</g>';
+    const plot = '<g clip-path="url(#plotArea)">' + altLine() + line(c.key, col, c.p) + projLine(p, col) + projLine1h(p, col) + projLine(pAlt, ALT_COL, ALT_LABEL) + projLine1h(pAlt, ALT_COL, 'weekAltPct', ALT_LABEL) + resetLine(c.p, col, c.label) + nowLine() + hit100All([[p, col, c.key, ''], [pAlt, ALT_COL, 'weekAltPct', ALT_LABEL]]) + '</g>';
     document.getElementById(c.id).innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="残量推移/' + c.nm + '">' + clip + wkBg + band + grid + plot + xLabels + '</svg>';
   };
 
@@ -378,14 +385,9 @@ function usageChart() {
   charts.forEach(c => {
     c.view = { ...full };
     const menu = document.getElementById('range-' + c.nm);
-    const remEl = document.getElementById('rem-' + c.nm);
+    // 🤖 AI変更: 残り時間を左バッジから % 横の /<残り時間> へ移動
     const remain = c.p?.reset ? Math.max(0, c.p.reset - Date.now()) / 3600000 : null;
     const remStr = remain === null ? '' : remain === 0 ? '更新済・未採取' : (remain < 1 ? Math.round(remain * 60) + 'm' : c.nm === '1w' ? Math.floor(remain / 24) + 'd' + Math.floor(remain % 24) + 'h' : remain.toFixed(1) + 'h');
-    if (remEl) {
-      remEl.textContent = remStr ? (remain === 0 ? remStr : '残り ' + remStr) : '';
-      remEl.style.display = remStr ? '' : 'none';
-      if (c.p?.reset) remEl.title = '更新予定: ' + fmtT(c.p.reset);
-    }
 
     // 現在残量（100 - 使用率）。黒: 通常 / 橙: 20%未満 / 赤: 10%未満
     const nowEl = document.getElementById('now-' + c.nm);
@@ -395,11 +397,11 @@ function usageChart() {
         const rem = 100 - sv;
         nowEl.textContent = rem + '%';
         const lab = document.createElement('small');
-        lab.textContent = ' /' + c.def;
+        lab.textContent = ' /' + (remStr || c.def);
         lab.style.cssText = 'font-size:12px;font-weight:400;color:var(--mut)';
         nowEl.appendChild(lab);
         nowEl.style.color = rem < 10 ? '#d32f2f' : rem < 20 ? '#e8760a' : 'var(--fg)';
-        nowEl.title = new Date(S[S.length - 1].ts).toLocaleString('ja-JP') + ' 時点の残量（100 - 使用率 ' + sv + '%）';
+        nowEl.title = new Date(S[S.length - 1].ts).toLocaleString('ja-JP') + ' 時点の残量（100 - 使用率 ' + sv + '%）' + (c.p?.reset ? ' / 更新予定: ' + fmtT(c.p.reset) : '');
       } else {
         nowEl.textContent = '-';
         nowEl.style.color = 'var(--fg)';
@@ -634,10 +636,12 @@ function cumChart() {
     }
 
     const stackKeys = keys.filter(kk => isModelVis(kk) && bars.some(bar => bar.r[kk]));
-    const max = Math.max(1, ...bars.map(bar => stackKeys.reduce((acc, kk) => acc + (bar.r[kk] || 0) * mult, 0)));
+    // 🤖 AI変更: データ0件時は Y 軸目盛の重複(0,0,1,1,1)を防ぎ、0ラベルと案内文のみ表示
+    const rawMax = Math.max(0, ...bars.map(bar => stackKeys.reduce((acc, kk) => acc + (bar.r[kk] || 0) * mult, 0)));
+    const max = rawMax <= 0 ? 1 : Math.max(4, rawMax);
     const x = ms => PL + ((Math.min(Math.max(ms, t0), t1) - t0) / (t1 - t0)) * (W - PL - PR);
     const y = v => H - PB - (v / max) * (H - PT - PB);
-    const grid = [0, 0.25, 0.5, 0.75, 1].map(f => '<line x1="' + PL + '" x2="' + (W - PR) + '" y1="' + y(max * f) + '" y2="' + y(max * f) + '" stroke="var(--line)"/><text x="' + (PL - 6) + '" y="' + (y(max * f) + 5) + '" font-size="15" text-anchor="end" fill="var(--mut)">' + k(Math.round(max * f)) + '</text>').join('');
+    const grid = [0, 0.25, 0.5, 0.75, 1].map(f => '<line x1="' + PL + '" x2="' + (W - PR) + '" y1="' + y(max * f) + '" y2="' + y(max * f) + '" stroke="var(--line)"/>' + (rawMax <= 0 && f > 0 ? '' : '<text x="' + (PL - 6) + '" y="' + (y(max * f) + 5) + '" font-size="15" text-anchor="end" fill="var(--mut)">' + k(Math.round(max * f)) + '</text>')).join('');
     const span = t1 - t0;
     // 🤖 AI変更: 日付のみラベル(1日以上の刻み)は目盛数上限を 8 に拡大。3d/5d 刻みを追加
     const stepMin = [10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10080, 20160, 43200].find(m => span / (m * 60000) <= (m >= 1440 ? 8 : 4)) || 43200;

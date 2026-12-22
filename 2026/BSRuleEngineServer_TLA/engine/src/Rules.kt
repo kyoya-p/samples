@@ -981,7 +981,14 @@ fun resolveVanish(p: PlayerState, messages: MutableList<String>) {
             fc.cores = Cores(0, 0)
         }
         p.field.remove(fc)
-        p.trashCards.add(CardData(fc.cardNo, fc.name, 0, fc.colors, category = fc.category))
+        // AI: 消滅時もマスタから完全な CardData を復元し、未登録カードでもコスト・軽減・系統等を保持する
+        val cardData = CardLoader.allCards()[fc.cardNo] ?: OFFICIAL_CARDS[fc.cardNo]
+            ?: CardData(
+                fc.cardNo, fc.name, fc.cost, fc.colors,
+                category = fc.category, lvCosts = fc.lvCosts, symbols = fc.baseSymbols,
+                systems = fc.systems, lvBps = fc.lvBps, shinkai = fc.shinkai, isContract = fc.isContract
+            )
+        p.trashCards.add(cardData)
         messages.add("💥 「${fc.name}」はコアがLv1未満になり消滅")
     }
 }
@@ -1410,7 +1417,13 @@ private fun applyTlaEffects(
                         fc.cores = Cores(0, 0)
                     }
                     p.field.remove(fc)
-                    val trashCard = OFFICIAL_CARDS[fc.cardNo] ?: CardData(fc.cardNo, fc.name, fc.cost, fc.colors, category = fc.category)
+                    // AI: トラッシュ送り時もマスタから完全な CardData を復元し、未登録カードでも属性を保持する
+                    val trashCard = CardLoader.allCards()[fc.cardNo] ?: OFFICIAL_CARDS[fc.cardNo]
+                        ?: CardData(
+                            fc.cardNo, fc.name, fc.cost, fc.colors,
+                            category = fc.category, lvCosts = fc.lvCosts, symbols = fc.baseSymbols,
+                            systems = fc.systems, lvBps = fc.lvBps, shinkai = fc.shinkai, isContract = fc.isContract
+                        )
                     p.trashCards.add(trashCard)
                     messages.add("💥 「${fc.name}」をトラッシュに置いた")
                 }

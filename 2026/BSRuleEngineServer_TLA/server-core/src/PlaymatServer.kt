@@ -172,6 +172,8 @@ fun runPlaymatServer(port: Int) {
                                 }
                             }
                             cleanPath == "/api/state" -> responseBody = jsonFormat.encodeToString(session(sid).dto(viewer))
+                            // AI: 機械学習向けの正規化・非公開マスク済み盤面/行動 JSON
+                            cleanPath == "/api/ml-state" -> responseBody = compactJson.encodeToString(buildMlStateDto(session(sid).state, sid, parseMlViewer(path)))
                             cleanPath == "/api/act" -> {
                                 val s = session(sid)
                                 val st = s.state

@@ -260,17 +260,32 @@ if (out.trim()) {
 
 const lines = out.trim().split('\n').map(l => l.trim()).filter(Boolean);
 
+const nowMs = Date.now();
+// 🤖 AI追加: 1970-01-01(未使用ダミー)を除き、リセット時刻を過ぎた枠を期限切れ判定
+const isExpired = (lim, tsMs) => {
+  const r = lim?.reset ? Date.parse(lim.reset) : NaN;
+  return Number.isFinite(r) && r > 0 && r <= tsMs;
+};
+
 const parsed = {};
+const disabledKeys = new Set();
 let parsedCount = 0;
 for (const line of lines) {
   const parts = line.split('\t').map(p => p.trim());
   if (parts.length < 3) continue;
   const [modelGroup, limitType, pctStr, resetStr = ''] = parts;
-  const remainPct = parseInt(pctStr.replace('%', ''), 10);
-  if (isNaN(remainPct)) continue;
   const g = modelGroup.toLowerCase();
   const prefix = g.includes('argon') ? 'gemini_argon' : g.includes('gemini') ? 'gemini' : 'claude_gpt';
   const key = prefix + (limitType.toLowerCase().includes('five') ? '_5h' : '_week');
+  if (pctStr.toLowerCase() === 'disabled') {
+    disabledKeys.add(key);
+    continue;
+  }
+  const remainPct = parseInt(pctStr.replace('%', ''), 10);
+  if (isNaN(remainPct)) {
+    disabledKeys.add(key);
+    continue;
+  }
   const pct = remainPct;
   parsed[key] = {
     group: modelGroup,
@@ -282,9 +297,9 @@ for (const line of lines) {
   parsedCount++;
 }
 
-// 今回の /usage に情報がない枠（usage）は、前回の最後の値を継続しているものとして引き継ぐ
+// 🤖 AI変更: disabled 明示枠およびリセット期限切れ枠は前方補完しない
 for (const [k, lim] of Object.entries(lastKnownLimits)) {
-  if (!parsed[k] && lim) {
+  if (!parsed[k] && !disabledKeys.has(k) && lim && !isExpired(lim, nowMs)) {
     parsed[k] = { ...lim };
   }
 }
@@ -306,7 +321,7 @@ if (process.env.USAGE_GATE && prev) {
   }
 }
 
-const nowIso = new Date().toISOString();
+const nowIso = new Date(nowMs).toISOString();
 const byModel = modelUsage(prevTs, Date.parse(nowIso));
 const tokens = Object.values(byModel).reduce((acc, a) => ({
   total: acc.total + a.total,

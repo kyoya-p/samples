@@ -286,4 +286,43 @@ class LevelMaintenanceAndVanishTest {
         assertTrue(messages.all { !it.contains("破壊") })
         assertTrue(messages.any { it.contains("消滅") })
     }
+
+    /** AI: 消滅時にマスタ登録カード・未登録カードともにコスト・軽減・系統・BP等が trashCards に保持されること */
+    @Test
+    fun testVanishPreservesMasterCardMetadataInTrash() {
+        val (_, p1) = TestFixtures.createTestState()
+        val master = CardLoader.allCards()["26RSD03-002"]
+        if (master != null) {
+            val fcMaster = FieldCard(
+                instanceId = "fc_master", cardNo = master.cardNo, name = master.name,
+                category = master.category, colors = master.colors, cores = Cores(0, 0),
+                lvCosts = master.lvCosts, baseSymbols = master.symbols, systems = master.systems,
+                lvBps = master.lvBps, cost = master.cost
+            )
+            p1.field.add(fcMaster)
+        }
+        val fcCustom = FieldCard(
+            instanceId = "fc_custom", cardNo = "CUSTOM-999", name = "テスト遊精",
+            category = CardCategory.SPIRIT, colors = listOf(CardColor.GREEN), cores = Cores(0, 0),
+            lvCosts = listOf(1, 3), baseSymbols = listOf(CardColor.GREEN), systems = listOf("遊精"),
+            lvBps = listOf(3000, 5000), cost = 4
+        )
+        p1.field.add(fcCustom)
+
+        resolveVanish(p1, mutableListOf())
+
+        val customTrash = p1.trashCards.first { it.cardNo == "CUSTOM-999" }
+        assertEquals(4, customTrash.cost)
+        assertEquals(listOf("遊精"), customTrash.systems)
+        assertEquals(listOf(1, 3), customTrash.lvCosts)
+        assertEquals(listOf(3000, 5000), customTrash.lvBps)
+
+        if (master != null) {
+            val masterTrash = p1.trashCards.first { it.cardNo == master.cardNo }
+            assertEquals(master.cost, masterTrash.cost)
+            assertEquals(master.reductionSymbols, masterTrash.reductionSymbols)
+            assertEquals(master.systems, masterTrash.systems)
+            assertEquals(master.lvBps, masterTrash.lvBps)
+        }
+    }
 }

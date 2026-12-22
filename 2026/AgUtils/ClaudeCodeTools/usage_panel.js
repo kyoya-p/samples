@@ -142,13 +142,23 @@ if (lastS) {
     // 同一枠の判定はリセット時刻の一致（表記は分単位で揺れるため15分以内を同一とみなす）
     const sameWindow = s => Math.abs(parseReset(s[resetKey] || '', year) - reset) < 15 * 60000;
     // 基準時間以上前の記録が無い場合は、同一枠で基準時間以内の最も古い記録（現在値より小さいもの）を起点にする
-    // 起点サンプルから直近ペースの予測を作る（lb: 基準時間 ms）
+    // 🤖 AI変更: 基準時刻 tb = ts - lb の使用率を枠開始(0%)と同一枠サンプルの線形補間で算出し、直近短時間区間の誤外挿を防ぐ
     const mkRecent = lb => {
-      const base = [...samples].reverse().find(s => Date.parse(s.ts) <= ts - lb && sameWindow(s) && s[pctKey] < pct)
-        || samples.find(s => Date.parse(s.ts) > ts - lb && Date.parse(s.ts) < ts && sameWindow(s) && s[pctKey] < pct);
-      if (!base) return null;
-      const rr = (pct - base[pctKey]) / (ts - Date.parse(base.ts)); // %/ms
-      return { ts0: Date.parse(base.ts), pct0: base[pctKey], t100: rr > 0 ? Math.round(ts + (100 - pct) / rr) : null };
+      const tb = ts - lb;
+      if (tb < start) return null;
+      const pts = samples
+        .filter(s => sameWindow(s) && typeof s[pctKey] === 'number')
+        .map(s => ({ t: Date.parse(s.ts), v: s[pctKey] }))
+        .filter(q => q.t >= start && q.t <= ts);
+      let a = { t: start, v: 0 }, b = null;
+      for (const q of pts) {
+        if (q.t <= tb) a = q;
+        else { b = q; break; }
+      }
+      const v0 = b ? a.v + (b.v - a.v) * (tb - a.t) / (b.t - a.t) : a.v;
+      if (!(pct > v0)) return null;
+      const rr = (pct - v0) / (ts - tb); // %/ms
+      return { ts0: tb, pct0: Math.round(v0 * 10) / 10, t100: rr > 0 ? Math.round(ts + (100 - pct) / rr) : null };
     };
     const h1 = mkRecent(lookbackMs);
     proj[key] = {
@@ -156,7 +166,7 @@ if (lastS) {
       t100: rate > 0 ? Math.round(ts + (100 - pct) / rate) : null,
       h1,
       // 基準が出せない理由（表示用）
-      h1Reason: h1 ? null : (ts - start < lookbackMs ? `枠開始から${lookbackLabel}未満` : `同一枠で${lookbackLabel}以上前の記録なし`),
+      h1Reason: h1 ? null : (ts - start < lookbackMs ? `枠開始から${lookbackLabel}未満` : `${lookbackLabel}前から増加なし`),
     };
     if (key === 'weekAlt') proj[key].label = lastS.weekAltLabel || '';
   }

@@ -242,15 +242,25 @@ if (mTime) {
   latestUsageText = '[取得日時: ' + latestUsageTime + ']\n' + latestUsageText;
 }
 
-// 過去サンプルで枠情報が欠損している場合、直前の値を引き継ぐ（チャートの連続性確保）
+// 🤖 AI追加: 1970-01-01(未使用ダミー)を除き、リセット時刻を過ぎた枠を期限切れ判定
+const isExpired = (lim, tsMs) => {
+  const r = lim?.reset ? Date.parse(lim.reset) : NaN;
+  return Number.isFinite(r) && r > 0 && r <= tsMs;
+};
+
+// 🤖 AI変更: 期限切れの引き継ぎ値を除外したうえで、欠損している有効枠を前方補完する（usage_samples.jsonl は書き換えない）
 let lastRunningLimits = {};
 for (const s of samples) {
+  const sTs = Date.parse(s.ts) || 0;
   if (s.limits) {
+    for (const [k, lim] of Object.entries(s.limits)) {
+      if (isExpired(lim, sTs)) delete s.limits[k];
+    }
     for (const [k, lim] of Object.entries(lastRunningLimits)) {
-      if (!s.limits[k] && lim) s.limits[k] = { ...lim };
+      if (!s.limits[k] && lim && !isExpired(lim, sTs)) s.limits[k] = { ...lim };
     }
     for (const [k, lim] of Object.entries(s.limits)) {
-      if (lim && typeof lim.pct === 'number') lastRunningLimits[k] = { ...lim };
+      if (lim && typeof lim.pct === 'number' && !isExpired(lim, sTs)) lastRunningLimits[k] = { ...lim };
     }
   }
 }
@@ -312,21 +322,30 @@ if (lastS) {
       const r = resetOf(s, key);
       return r !== null && Math.abs(r - reset) < 15 * 60000;
     };
-    // 起点サンプルから直近ペースの予測を作る（lb: 基準時間 ms）
+    // 🤖 AI変更: 基準時刻 tb = ts - lb の使用率を枠開始(0%)と同一枠サンプルの線形補間で算出し、直近短時間区間の誤外挿を防ぐ
     const mkRecent = lb => {
-      const base = [...samples].reverse().find(s => Date.parse(s.ts) <= ts - lb && sameWindow(s) && usedOf(s, key) !== null && usedOf(s, key) < pct)
-        || samples.find(s => Date.parse(s.ts) > ts - lb && Date.parse(s.ts) < ts && sameWindow(s) && usedOf(s, key) !== null && usedOf(s, key) < pct);
-      if (!base) return null;
-      const basePct = usedOf(base, key);
-      const rr = (pct - basePct) / (ts - Date.parse(base.ts));
-      return { ts0: Date.parse(base.ts), pct0: basePct, t100: rr > 0 ? Math.round(ts + (100 - pct) / rr) : null };
+      const tb = ts - lb;
+      if (tb < start) return null;
+      const pts = samples
+        .filter(s => sameWindow(s) && usedOf(s, key) !== null)
+        .map(s => ({ t: Date.parse(s.ts), v: usedOf(s, key) }))
+        .filter(q => q.t >= start && q.t <= ts);
+      let a = { t: start, v: 0 }, b = null;
+      for (const q of pts) {
+        if (q.t <= tb) a = q;
+        else { b = q; break; }
+      }
+      const v0 = b ? a.v + (b.v - a.v) * (tb - a.t) / (b.t - a.t) : a.v;
+      if (!(pct > v0)) return null;
+      const rr = (pct - v0) / (ts - tb);
+      return { ts0: tb, pct0: Math.round(v0 * 10) / 10, t100: rr > 0 ? Math.round(ts + (100 - pct) / rr) : null };
     };
     const h1 = mkRecent(lookbackMs);
     proj[key] = {
       ts, pct, remainPct: 100 - pct, start, reset,
       t100: rate > 0 ? Math.round(ts + (100 - pct) / rate) : null,
       h1,
-      h1Reason: h1 ? null : (ts - start < lookbackMs ? `枠開始から${lookbackLabel}未満` : `同一枠で${lookbackLabel}以上前の記録なし`),
+      h1Reason: h1 ? null : (ts - start < lookbackMs ? `枠開始から${lookbackLabel}未満` : `${lookbackLabel}前から増加なし`),
     };
   }
 }
