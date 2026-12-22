@@ -39,6 +39,14 @@
     </div>
   </header>
 
+  <!-- 🤖[AI追加] 全 Redmine 横断検索 -->
+  <div id="search-bar">
+    <input type="search" id="rm-search" placeholder="🔍 全 Redmine を検索 (5秒間隔で自動検索)" autocomplete="off">
+    <label id="rm-ai-label" title="質問文を端末内の Gemini Nano で検索語に変換して検索"><input type="checkbox" id="rm-ai"> 🤖 AI検索</label>
+    <span id="rm-ai-status"></span>
+    <div id="search-results" hidden></div>
+  </div>
+
   <div class="filter-bar">
     <div class="filter-title">🔍 表示関連:</div>
     <label class="filter-label"><input type="checkbox" id="chk-rel-parent" data-rel="parent" checked><span class="filter-badge dashed"></span>親子タスク</label>
@@ -132,7 +140,7 @@
         <div class="legend-item"><span class="legend-line" style="border-bottom:2px dotted #d946ef;"></span><span>記載 (mentions / 桃)</span></div>
         <div style="margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.4;">
           ※金色の太枠が起点チケットです。<br>
-          ※ノードをダブルクリックで関連を展開できます。<br>
+          ※ノードをダブルクリックでブラウザに表示します。<br>
           ※401エラーが出るサーバは「⚙️ 設定」から API キーを登録してください。
         </div>
       </div>
@@ -158,12 +166,24 @@
     </div>
   </div>
 
+  <!-- 🤖[AI追加] 履歴削除の確認 -->
+  <dialog id="hist-clear-dialog">
+    <form method="dialog">
+      <p style="margin-bottom:12px;">どの履歴を削除しますか?</p>
+      <button value="all" class="btn" style="background:#dc2626;border-color:#b91c1c;">全サーバー</button>
+      <button value="current" id="btn-hist-clear-current" class="btn" style="background:#dc2626;border-color:#b91c1c;">現在のサーバーのみ</button>
+      <button value="" class="btn" autofocus>キャンセル</button>
+    </form>
+  </dialog>
+
   <div id="statusbar">
     <div id="status-left">準備完了</div>
     <div id="status-right">ノード: 0 | エッジ: 0</div>
   </div>
 
+  <script src="baseurls.js"></script>
   <script src="gantt.js"></script>
   <script src="graph.js"></script>
+  <script src="search.js"></script>
 </body>
 </html>

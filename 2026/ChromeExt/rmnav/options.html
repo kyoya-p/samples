@@ -75,14 +75,15 @@
   </div>
 
   <div class="card">
-    <h2>2. Redmine サーバー別 API キー</h2>
+    <h2>2. Redmine サーバー一覧と API キー</h2>
     <p style="font-size:12px;color:#64748b;margin-bottom:12px;">
       Cookie 認証を受け付けない Redmine（401 エラーになる環境）では、Base URL と API キーを登録すると確実に関連チケットを取得できます。<br>
+      この一覧が検索の対象です。API キーは空欄でも URL を保存できます。<br>
       例: <code>http://172.29.240.236:8090/srdm</code> または <code>http://nar-svc94.win.sharp.co.jp/RM3</code>
     </p>
     <div class="row">
       <input type="text" id="inp-url" placeholder="Base URL (例: http://172.29.240.236:8090/srdm)" style="flex:2;min-width:260px;">
-      <input type="password" id="inp-key" placeholder="API Key" style="flex:1;min-width:180px;">
+      <input type="password" id="inp-key" placeholder="API Key (任意)" style="flex:1;min-width:180px;">
       <button id="btn-save-key" class="btn">保存</button>
       <button id="btn-test-key" class="btn btn-sec">接続テスト</button>
     </div>
@@ -100,6 +101,18 @@
     </table>
   </div>
 
+  <!-- 🤖[AI追加] 失敗ログ -->
+  <div class="card">
+    <h2>3. 取得・検索の失敗ログ (直近100件)</h2>
+    <div class="row">
+      <button id="btn-log-copy" class="btn">コピー</button>
+      <button id="btn-log-clear" class="btn btn-sec">消去</button>
+      <span id="log-msg" class="msg"></span>
+    </div>
+    <pre id="error-log" style="max-height:320px;overflow:auto;background:#f1f5f9;padding:10px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;"></pre>
+  </div>
+
+  <script src="baseurls.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

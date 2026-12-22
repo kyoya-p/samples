@@ -27,9 +27,13 @@
     const data = await chrome.storage.local.get(API_KEYS_STORAGE);
     const map = data[API_KEYS_STORAGE] || {};
     const tbody = document.getElementById("key-tbody");
-    const entries = Object.entries(map);
+    // 🤖[AI修正] キー未登録の URL も一覧に表示
+    const entries = (await RmnavUrls.load()).map((url) => {
+      const found = Object.keys(map).find((k) => RmnavUrls.same(k, url));
+      return [url, found ? map[found] : ""];
+    });
     if (entries.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="3" style="color:#94a3b8;text-align:center;">登録された API キーはありません</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="3" style="color:#94a3b8;text-align:center;">登録されたサーバはありません</td></tr>';
       return;
     }
     tbody.innerHTML = "";
@@ -38,7 +42,7 @@
       const tdUrl = document.createElement("td");
       tdUrl.textContent = url;
       const tdKey = document.createElement("td");
-      tdKey.textContent = maskKey(key);
+      tdKey.textContent = key ? maskKey(key) : "未登録";
       tdKey.style.fontFamily = "monospace";
       const tdOp = document.createElement("td");
       const btn = document.createElement("button");
@@ -46,8 +50,9 @@
       btn.textContent = "削除";
       btn.onclick = async () => {
         const cur = (await chrome.storage.local.get(API_KEYS_STORAGE))[API_KEYS_STORAGE] || {};
-        delete cur[url];
+        Object.keys(cur).filter((k) => RmnavUrls.same(k, url)).forEach((k) => delete cur[k]);
         await chrome.storage.local.set({ [API_KEYS_STORAGE]: cur });
+        await RmnavUrls.remove(url);
         renderKeys();
       };
       tdOp.appendChild(btn);
@@ -62,15 +67,18 @@
     const url = document.getElementById("inp-url").value.trim().replace(/\/$/, "");
     const key = document.getElementById("inp-key").value.trim();
     const msgEl = document.getElementById("key-msg");
-    if (!url || !key) {
+    if (!/^https?:\/\/[^\s/]+/i.test(url)) {
       msgEl.className = "msg err";
-      msgEl.textContent = "Base URL と API Key を両方入力してください。";
+      msgEl.textContent = "Base URL (http:// または https://) を入力してください。";
       return;
     }
     const data = await chrome.storage.local.get(API_KEYS_STORAGE);
     const map = data[API_KEYS_STORAGE] || {};
-    map[url] = key;
-    await chrome.storage.local.set({ [API_KEYS_STORAGE]: map });
+    if (key) {
+      map[url] = key;
+      await chrome.storage.local.set({ [API_KEYS_STORAGE]: map });
+    }
+    await RmnavUrls.add(url);
     document.getElementById("inp-key").value = "";
     msgEl.className = "msg";
     msgEl.textContent = "保存しました: " + url;
@@ -107,6 +115,23 @@
     }
   };
 
+  // 🤖[AI追加] 失敗ログの表示
+  const LOG_KEY = "rmnav_error_log";
+  const logEl = document.getElementById("error-log");
+  async function renderLog() {
+    const list = (await chrome.storage.local.get(LOG_KEY))[LOG_KEY] || [];
+    logEl.textContent = list.length ? list.map((e) =>
+      e.time + "  HTTP " + e.status + "  " + (e.elapsedMs / 1000).toFixed(1) + "秒  APIキー" + (e.hasApiKey ? "あり" : "なし") +
+      "\n  " + e.url + (e.error ? "\n  " + e.error : "") + (e.body ? "\n  " + e.body : "")).join("\n\n") : "失敗はありません";
+  }
+  document.getElementById("btn-log-copy").onclick = async () => {
+    await navigator.clipboard.writeText(logEl.textContent);
+    document.getElementById("log-msg").textContent = "コピーしました";
+  };
+  document.getElementById("btn-log-clear").onclick = () => chrome.storage.local.remove(LOG_KEY);
+  chrome.storage.onChanged.addListener((changes) => { if (changes[LOG_KEY]) renderLog(); });
+
+  renderLog();
   loadSettings();
   renderKeys();
 })();

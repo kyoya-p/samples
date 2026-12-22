@@ -321,8 +321,9 @@
     });
   }
 
-  function attachBarDrag(barEl, issue, mode) {
-    barEl.addEventListener("mousedown", (e) => {
+  // 🤖[AI修正] ハンドル(triggerEl)操作でもバー(barEl)を伸縮する
+  function attachBarDrag(triggerEl, barEl, issue, mode) {
+    triggerEl.addEventListener("mousedown", (e) => {
       if (isParentIssue(issue)) return;
       e.stopPropagation();
       e.preventDefault();
@@ -502,12 +503,12 @@
         if (!isParent) {
           const hLeft = document.createElement("div");
           hLeft.className = "gantt-handle left";
-          attachBarDrag(hLeft, issue, "left");
+          attachBarDrag(hLeft, bar, issue, "left");
           const hRight = document.createElement("div");
           hRight.className = "gantt-handle right";
-          attachBarDrag(hRight, issue, "right");
+          attachBarDrag(hRight, bar, issue, "right");
           bar.append(hLeft, hRight);
-          attachBarDrag(bar, issue, "move");
+          attachBarDrag(bar, bar, issue, "move");
         }
         barsEl.appendChild(bar);
       }
@@ -628,6 +629,11 @@
     },
     render,
     scrollToToday,
+    hasEdits: () => Object.keys(pendingEdits).length > 0,
+    discardEdit(id) {
+      delete pendingEdits[String(id)];
+      updateDirtyUI();
+    },
     clearEdits() {
       Object.keys(pendingEdits).forEach((k) => delete pendingEdits[k]);
       updateDirtyUI();

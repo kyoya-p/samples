@@ -84,6 +84,7 @@
     servers.unshift({ baseUrl: bUrl, lastUsed: Date.now() });
     if (servers.length > 10) servers = servers.slice(0, 10);
     await chrome.storage.local.set({ [SERVERS_KEY]: servers });
+    await RmnavUrls.add(bUrl); // 🤖[AI追加]
   }
 
   async function loadHistoryForServer(bUrl) {
@@ -119,11 +120,11 @@
     return deduped.slice(0, HIST_MAX);
   }
 
-  async function saveToHistory(issue) {
-    if (!baseUrl || !issue || !issue.id) return;
-    await saveServer(baseUrl);
-    const key = histKeyOf(baseUrl);
-    let hist = await loadHistoryForServer(baseUrl);
+  async function saveToHistory(issue, url = baseUrl) {
+    if (!url || !issue || !issue.id) return;
+    await saveServer(url);
+    const key = histKeyOf(url);
+    let hist = await loadHistoryForServer(url);
     hist = hist.filter((h) => String(h.id) !== String(issue.id));
     hist.unshift({
       id: String(issue.id),
@@ -131,7 +132,7 @@
       tracker: issue.tracker ? issue.tracker.name : "",
       status: issue.status ? issue.status.name : "",
       project: issue.project ? issue.project.name : "",
-      baseUrl: baseUrl,
+      baseUrl: url,
       ts: Date.now()
     });
     if (hist.length > HIST_MAX) hist = hist.slice(0, HIST_MAX);
@@ -311,6 +312,18 @@
     return label;
   }
 
+  // 🤖[AI修正] vis-network 9 は文字列 title を平文表示するため改行区切りにする
+  function tooltipText(issue) {
+    return [
+      "#" + issue.id + ": " + (issue.subject || ""),
+      "トラッカー: " + (issue.tracker ? issue.tracker.name : "-"),
+      "ステータス: " + (issue.status ? issue.status.name : "-"),
+      "優先度: " + (issue.priority ? issue.priority.name : "-"),
+      "担当者: " + (issue.assigned_to ? issue.assigned_to.name : "-"),
+      "進捗: " + (issue.done_ratio != null ? issue.done_ratio + "%" : "-")
+    ].join("\n");
+  }
+
   function addOrUpdateIssueNode(issue, isInitial) {
     const id = String(issue.id);
     const isClosed = issue.status ? (issue.status.is_closed || /終了|完了|closed|resolved|却下/i.test(issue.status.name)) : false;
@@ -321,13 +334,7 @@
     const borderWidth = keepInitial ? 3.5 : 1.5;
     const borderColor = keepInitial ? "#f59e0b" : colors.border;
 
-    const tooltip =
-      "<b>#" + issue.id + ": " + escapeHtml(issue.subject || "") + "</b><br>" +
-      "トラッカー: " + escapeHtml(issue.tracker ? issue.tracker.name : "-") + "<br>" +
-      "ステータス: " + escapeHtml(issue.status ? issue.status.name : "-") + "<br>" +
-      "優先度: " + escapeHtml(issue.priority ? issue.priority.name : "-") + "<br>" +
-      "担当者: " + escapeHtml(issue.assigned_to ? issue.assigned_to.name : "-") + "<br>" +
-      "進捗: " + (issue.done_ratio != null ? issue.done_ratio + "%" : "-");
+    const tooltip = tooltipText(issue);
 
     const nodeData = {
       id,
@@ -430,6 +437,21 @@
   }
 
   // ===================== Redmine API Fetch (via background.js) =====================
+  // 🤖[AI追加] 取得できないノードを「読み込み中」のまま残さない
+  function markFetchFailed(id, reason) {
+    const node = nodes.get(id);
+    if (node && !issuesCache[id]) {
+      nodes.update({ id, label: "<b>#" + id + "</b>\n(取得失敗: " + reason + ")", fetchError: reason });
+    }
+  }
+
+  function loadedMessage(text) {
+    const failed = nodes.get().filter((n) => n.fetchError && !issuesCache[n.id]);
+    if (!failed.length) return text;
+    const hint = failed.some((n) => n.fetchError === "HTTP 401") ? " (⚙️設定でAPIキーを登録してください)" : "";
+    return text + " / 取得失敗 " + failed.length + " 件" + hint;
+  }
+
   async function fetchIssueData(id, fallbackDomIssue) {
     id = String(id);
     if (!baseUrl) return fallbackDomIssue || null;
@@ -447,9 +469,11 @@
       if (resp) {
         const hint = resp.status === 401 && !resp.hasApiKey ? " (⚙️設定でAPIキー登録可)" : "";
         updateStatus("API応答 #" + id + ": HTTP " + resp.status + hint);
+        markFetchFailed(id, resp.status ? "HTTP " + resp.status : "接続不可");
       }
     } catch (err) {
       updateStatus("API取得エラー #" + id + ": " + (err && err.message ? err.message : err));
+      markFetchFailed(id, "接続不可");
     }
     return fallbackDomIssue || null;
   }
@@ -558,7 +582,8 @@
     const pendingSet = new Set();
     connectIssueRelations(issue, pendingSet);
 
-    if (isInitial && issue && issue.subject) {
+    // 🤖[AI修正] 取得失敗時の仮件名で、記録済みの件名を上書きしない
+    if (isInitial && issue && issue.subject && issue.subject !== "チケット #" + issueId) {
       saveToHistory(issue);
     }
 
@@ -573,7 +598,7 @@
       });
     }
     stabilizeAndFreeze(180);
-    updateStatus("チケット #" + issueId + " を読み込みました");
+    updateStatus(loadedMessage("チケット #" + issueId + " を読み込みました"));
   }
 
   // 現在開いている一覧・ガント画面等から複数チケットを一括取得し、関連をグラフ化
@@ -613,10 +638,39 @@
     }
 
     stabilizeAndFreeze(220);
-    updateStatus("ページ内の " + uniqueIds.length + " 件と関連リンクを描画しました");
+    updateStatus(loadedMessage("ページ内の " + uniqueIds.length + " 件と関連リンクを描画しました"));
   }
 
   // ===================== 詳細サイドバー =====================
+  // 🤖[AI追加] 説明文の URL・Textile/Markdown リンク・#番号 をリンク化 (http/https のみ)
+  function linkifyText(text) {
+    const re = /"([^"\r\n]+)":(https?:\/\/[^\s<>"]+)|\[([^\]\r\n]+)\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)|(https?:\/\/[^\s<>"'（）「」、。]+)|(^|[\s(\[,.、。:：「『（])#(\d{3,7})(?:-(\d+))?(?!\w)/g;
+    const anchor = (url, label) => '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' + escapeHtml(label) + "</a>";
+    const trimUrl = (url) => {
+      let u = url.replace(/[.,;:!?\]]+$/, "");
+      while (u.endsWith(")") && u.split("(").length < u.split(")").length) u = u.slice(0, -1);
+      return u;
+    };
+    let out = "";
+    let last = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      out += escapeHtml(text.slice(last, m.index));
+      last = re.lastIndex;
+      if (m[2] || m[5]) {
+        const raw = m[2] || m[5];
+        const url = trimUrl(raw);
+        out += anchor(url, m[1] || url) + escapeHtml(raw.slice(url.length));
+      } else if (m[4]) {
+        out += anchor(m[4], m[3]);
+      } else {
+        const note = m[8] ? "#note-" + m[8] : "";
+        out += escapeHtml(m[6]) + anchor(baseUrl + "/issues/" + m[7] + note, "#" + m[7] + (m[8] ? "-" + m[8] : ""));
+      }
+    }
+    return out + escapeHtml(text.slice(last));
+  }
+
   function showSidebarDetails(issueId) {
     selectedIssueId = issueId;
     const issue = issuesCache[issueId] || { id: issueId, subject: "チケット #" + issueId };
@@ -640,8 +694,7 @@
       "</div>";
 
     if (issue.description) {
-      const desc = issue.description.length > 350 ? issue.description.substring(0, 350) + "..." : issue.description;
-      html += '<div class="detail-row" style="margin-top:12px;"><div class="detail-label">説明 (抜粋)</div><div class="detail-value" style="background:#f8fafc;padding:8px;border-radius:4px;font-size:12px;white-space:pre-wrap;border:1px solid #e2e8f0;max-height:160px;overflow-y:auto;">' + escapeHtml(desc) + "</div></div>";
+      html += '<div class="detail-row" style="margin-top:12px;"><div class="detail-label">説明</div><div class="detail-value" style="background:#f8fafc;padding:8px;border-radius:4px;font-size:12px;white-space:pre-wrap;border:1px solid #e2e8f0;max-height:320px;overflow-y:auto;overflow-wrap:anywhere;">' + linkifyText(issue.description) + "</div></div>";
     }
 
     body.innerHTML = html;
@@ -652,15 +705,30 @@
     }
   }
 
-  async function loadPageFromHistory(item) {
-    if (item.baseUrl && item.baseUrl !== baseUrl) {
-      baseUrl = item.baseUrl;
-    }
-    document.title = (item.subject || "一覧") + " - Redmine Graph Navigator";
+  // 🤖[AI修正] 別の起点へ切り替える前に、前の画面のデータと未保存編集を消去
+  function confirmDiscardEdits() {
+    if (!window.RmnavGantt || !window.RmnavGantt.hasEdits()) return true;
+    return confirm("未保存のガント編集があります。破棄して切り替えますか?");
+  }
+
+  function resetGraph() {
     nodes.clear();
     edges.clear();
     Object.keys(issuesCache).forEach((k) => delete issuesCache[k]);
     if (window.RmnavGantt) window.RmnavGantt.clearEdits();
+    pageIssueIds = null;
+    selectedIssueId = null;
+    document.getElementById("sidebar").classList.add("collapsed");
+  }
+
+  async function loadPageFromHistory(item) {
+    if (!confirmDiscardEdits()) return;
+    if (item.baseUrl && item.baseUrl !== baseUrl) {
+      baseUrl = item.baseUrl;
+    }
+    document.title = (item.subject || "一覧") + " - Redmine Graph Navigator";
+    resetGraph();
+    pageIssueIds = (item.issueIds || []).map(String);
     const link = document.getElementById("origin-issue-link");
     link.href = item.pageUrl || "#";
     link.textContent = item.subject || "一覧";
@@ -676,12 +744,12 @@
   }
 
   async function loadGraphFromHistory(id, itemBaseUrl) {
+    if (!confirmDiscardEdits()) return;
     if (itemBaseUrl && itemBaseUrl !== baseUrl) {
       baseUrl = itemBaseUrl;
     }
     document.title = "#" + id + " チケット関係図 - Redmine Graph Navigator";
-    nodes.clear();
-    edges.clear();
+    resetGraph();
     const link = document.getElementById("origin-issue-link");
     link.href = baseUrl + "/issues/" + id;
     link.textContent = "#" + id;
@@ -703,11 +771,10 @@
     if (params.nodes.length > 0) showSidebarDetails(params.nodes[0]);
   });
 
+  // 🤖[AI修正] ダブルクリックはブラウザで開く (関連展開はボタン)
   network.on("doubleClick", (params) => {
-    if (params.nodes.length > 0) {
-      const id = params.nodes[0];
-      updateStatus("チケット #" + id + " の関連を展開中...");
-      loadAndGraphIssue(id, false);
+    if (params.nodes.length > 0 && baseUrl) {
+      window.open(baseUrl + "/issues/" + params.nodes[0], "_blank");
     }
   });
 
@@ -729,6 +796,11 @@
       const id = selectedIssueId;
       edges.remove(network.getConnectedEdges(id));
       nodes.remove(id);
+      delete issuesCache[id]; // 🤖[AI修正] 再展開時に再取得させる
+      if (window.RmnavGantt) {
+        window.RmnavGantt.discardEdit(id);
+        window.RmnavGantt.render();
+      }
       document.getElementById("sidebar").classList.add("collapsed");
       selectedIssueId = null;
       updateStatus("チケット #" + id + " をグラフから除外しました");
@@ -852,14 +924,22 @@
     document.getElementById("history-sidebar").classList.add("collapsed");
   };
 
-  document.getElementById("btn-hist-clear").onclick = async () => {
-    const choice = confirm("全サーバーの履歴を削除しますか?\n\n[OK] 全サーバー削除\n[キャンセル] 現在のサーバーのみ削除");
-    if (choice) {
+  // 🤖[AI修正] 中止できるよう3択ダイアログにする
+  const histDialog = document.getElementById("hist-clear-dialog");
+  document.getElementById("btn-hist-clear").onclick = () => {
+    document.getElementById("btn-hist-clear-current").hidden = !baseUrl;
+    histDialog.returnValue = "";
+    histDialog.showModal();
+  };
+  histDialog.onclose = async () => {
+    if (histDialog.returnValue === "all") {
       const servers = await loadServers();
       const keys = servers.map((s) => histKeyOf(s.baseUrl)).concat([SERVERS_KEY]);
       await chrome.storage.local.remove(keys);
-    } else if (baseUrl) {
+    } else if (histDialog.returnValue === "current" && baseUrl) {
       await chrome.storage.local.remove(histKeyOf(baseUrl));
+    } else {
+      return;
     }
     renderHistoryMenu();
   };
@@ -968,6 +1048,10 @@
     physicsEnabled = st.physics !== false;
     document.getElementById("btn-physics").classList.toggle("active", physicsEnabled);
     network.setOptions({ physics: { enabled: false } });
+    // 🤖[AI修正] 旧版が保存した HTML の title を平文に置換
+    st.nodes.forEach((n) => {
+      if (n.title && issuesCache[n.id]) n.title = tooltipText(issuesCache[n.id]);
+    });
     nodes.add(st.nodes);
     edges.add(st.edges || []);
     if (st.layout && st.layout !== "free") {
@@ -1011,6 +1095,7 @@
     await renderHistoryMenu();
 
     if (!ctx || !ctx.issueIds || ctx.issueIds.length === 0) {
+      if (nodes.length > 0) return; // 🤖[AI修正] 表示中のグラフはそのまま
       hideLoading();
       if (!(await restoreState())) {
         document.getElementById("history-sidebar").classList.remove("collapsed");
@@ -1019,6 +1104,8 @@
       return;
     }
 
+    if (!confirmDiscardEdits()) return;
+    resetGraph();
     baseUrl = ctx.baseUrl || "";
     currentLaunchMode = ctx.mode || "issue";
     pageIssueIds = (currentLaunchMode === "gantt" || currentLaunchMode === "list") && Array.isArray(ctx.issueIds)
@@ -1029,12 +1116,6 @@
       chkPageOnly.checked = currentLaunchMode === "gantt";
     }
     setActiveView(currentLaunchMode === "gantt" ? "gantt" : "graph");
-    nodes.clear();
-    edges.clear();
-    Object.keys(issuesCache).forEach((k) => delete issuesCache[k]);
-    if (window.RmnavGantt) window.RmnavGantt.clearEdits();
-    selectedIssueId = null;
-    document.getElementById("sidebar").classList.add("collapsed");
 
     const link = document.getElementById("origin-issue-link");
     if (currentLaunchMode === "issue") {
@@ -1072,11 +1153,24 @@
     }
   }
 
+  // 🤖[AI追加] ブラウザ閲覧で増えた履歴を表示中の一覧へ反映
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && Object.keys(changes).some((k) => k.startsWith(HIST_PREFIX))) renderHistoryMenu();
+  });
+
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "RELOAD_LAUNCH_CONTEXT") {
       initFromLaunchContext();
     }
   });
+
+  // 🤖[AI追加] search.js 向けの公開 API
+  window.RmnavApp = {
+    loadServers,
+    serverLabel,
+    addHistory: (issue, url) => saveToHistory(issue, url), // 🤖[AI追加]
+    openIssue: (id, url) => loadGraphFromHistory(id, url)
+  };
 
   initFromLaunchContext();
 })();

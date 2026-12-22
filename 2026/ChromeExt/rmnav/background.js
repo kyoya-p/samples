@@ -1,11 +1,10 @@
 // Redmine Graph Navigator (rmnav) - Background Service Worker (MV3)
 
+importScripts("baseurls.js"); // 🤖[AI追加]
+
 const LAUNCH_CONTEXT_KEY = "rmnav_launch_context";
 const API_KEYS_STORAGE = "rmnav_api_keys";
 const SETTINGS_STORAGE = "rmnav_settings";
-
-let graphWindowId = null;
-let graphTabId = null;
 
 // アクティブタブの Redmine ページからコンテキストとチケットID一覧を抽出する（ページ内注入関数）
 function extractRedminePageContext() {
@@ -64,16 +63,12 @@ function extractRedminePageContext() {
       const relations = [];
       document.querySelectorAll("#relations table.list tr.issue").forEach((row) => {
         const a = row.querySelector("td.subject a");
-        const relEl = row.querySelector("td.relation-type");
-        const relText = relEl ? relEl.textContent.trim() : "";
         if (a) {
           const rm = (a.getAttribute("href") || "").match(/\/issues\/(\d+)/);
           if (rm) {
-            let relType = "relates";
-            if (/ブロック|block/i.test(relText)) relType = "blocks";
-            else if (/先行|preced/i.test(relText)) relType = "precedes";
-            else if (/後続|follow/i.test(relText)) relType = "follows";
-            else if (/重複|duplicat/i.test(relText)) relType = "duplicates";
+            // 🤖[AI修正] Redmine は行の class "rel-<種類>" に向きを含めて出力する
+            const rc = row.className.match(/(?:^|\s)rel-(\w+)/);
+            const relType = rc ? rc[1] : "relates";
             relations.push({ issue_id: targetId, issue_to_id: rm[1], relation_type: relType });
           }
         }
@@ -170,57 +165,28 @@ function extractRedminePageContext() {
   };
 }
 
+// 🤖[AI修正] SW 停止でIDを失わないよう、開いている graph.html を都度検索する
 async function openOrFocusGraphWindow() {
   const settingsData = await chrome.storage.local.get(SETTINGS_STORAGE);
   const settings = settingsData[SETTINGS_STORAGE] || {};
   const openMode = settings.openMode || "popup";
   const graphUrl = chrome.runtime.getURL("graph.html");
 
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
+  const opened = contexts.find((c) => c.documentUrl === graphUrl);
+  if (opened) {
+    await chrome.tabs.update(opened.tabId, { active: true });
+    await chrome.windows.update(opened.windowId, { focused: true });
+    await chrome.runtime.sendMessage({ type: "RELOAD_LAUNCH_CONTEXT" }).catch(() => {});
+    return;
+  }
+
   if (openMode === "tab") {
-    if (graphTabId !== null) {
-      try {
-        const tab = await chrome.tabs.get(graphTabId);
-        if (tab) {
-          await chrome.tabs.update(graphTabId, { active: true });
-          await chrome.windows.update(tab.windowId, { focused: true });
-          await chrome.tabs.sendMessage(graphTabId, { type: "RELOAD_LAUNCH_CONTEXT" }).catch(() => {});
-          return;
-        }
-      } catch (e) {
-        graphTabId = null;
-      }
-    }
-    const created = await chrome.tabs.create({ url: graphUrl });
-    graphTabId = created.id;
+    await chrome.tabs.create({ url: graphUrl });
   } else {
-    if (graphWindowId !== null) {
-      try {
-        const win = await chrome.windows.get(graphWindowId, { populate: true });
-        if (win && win.tabs && win.tabs.length > 0) {
-          await chrome.windows.update(graphWindowId, { focused: true });
-          await chrome.tabs.sendMessage(win.tabs[0].id, { type: "RELOAD_LAUNCH_CONTEXT" }).catch(() => {});
-          return;
-        }
-      } catch (e) {
-        graphWindowId = null;
-      }
-    }
-    const created = await chrome.windows.create({
-      url: graphUrl,
-      type: "popup",
-      width: 1320,
-      height: 880
-    });
-    graphWindowId = created.id;
+    await chrome.windows.create({ url: graphUrl, type: "popup", width: 1320, height: 880 });
   }
 }
-
-chrome.windows.onRemoved.addListener((winId) => {
-  if (winId === graphWindowId) graphWindowId = null;
-});
-chrome.tabs.onRemoved.addListener((tabId) => {
-  if (tabId === graphTabId) graphTabId = null;
-});
 
 chrome.action.onClicked.addListener(async (tab) => {
   let ctx = {
@@ -256,6 +222,51 @@ chrome.action.onClicked.addListener(async (tab) => {
   await openOrFocusGraphWindow();
 });
 
+// 🤖[AI追加] ブラウザで開いた Redmine のチケット詳細を履歴に記録
+// (キーと形式は graph.js の histKeyOf / saveToHistory / saveServer と一致させる)
+function readRedmineMarks() {
+  if (!document.querySelector('meta[name="description"][content="Redmine"]')) return null;
+  const h2 = document.querySelector("#content h2");
+  const project = document.querySelector("#header h1 .current-project");
+  return {
+    tracker: h2 ? h2.textContent.replace(/#\d+[\s\S]*$/, "").trim() : "",
+    project: project ? project.textContent.trim() : ""
+  };
+}
+
+async function recordVisit(tabId) {
+  const run = async (func) => (await chrome.scripting.executeScript({ target: { tabId }, func }))[0].result;
+  const marks = await run(readRedmineMarks);
+  if (!marks) return;
+  const ctx = await run(extractRedminePageContext);
+  const issue = ctx.domIssue;
+  if (!issue) return; // 権限なし・存在しない番号など
+
+  const u = new URL(ctx.baseUrl);
+  const key = "rmnav_history_" + u.origin + u.pathname.replace(/\/$/, "");
+  const data = await chrome.storage.local.get([key, "rmnav_servers"]);
+  const hist = (data[key] || []).filter((h) => String(h.id) !== issue.id);
+  hist.unshift({
+    id: issue.id,
+    subject: issue.subject,
+    tracker: marks.tracker,
+    status: issue.status ? issue.status.name : "",
+    project: marks.project,
+    baseUrl: ctx.baseUrl,
+    ts: Date.now()
+  });
+  const servers = (data.rmnav_servers || []).filter((s) => s.baseUrl !== ctx.baseUrl);
+  servers.unshift({ baseUrl: ctx.baseUrl, lastUsed: Date.now() });
+  await chrome.storage.local.set({ [key]: hist.slice(0, 200), rmnav_servers: servers.slice(0, 10) });
+  await RmnavUrls.add(ctx.baseUrl);
+}
+
+let recordQueue = Promise.resolve(); // 複数タブの同時読込で上書きし合わないよう直列化
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status !== "complete" || !/^https?:\/\/[^?#]*\/issues\/\d+\/?(?:[?#]|$)/i.test(tab.url || "")) return;
+  recordQueue = recordQueue.then(() => recordVisit(tabId)).catch((e) => console.warn("recordVisit failed:", e));
+});
+
 // 指定 baseUrl に一致する API キーを検索
 async function findApiKey(baseUrl) {
   if (!baseUrl) return null;
@@ -270,16 +281,28 @@ async function findApiKey(baseUrl) {
   return null;
 }
 
+// 🤖[AI追加] 取得・検索の失敗ログ (直近100件)。API キーは記録しない
+let logQueue = Promise.resolve();
+function logError(entry) {
+  console.warn("rmnav fetch failed:", entry);
+  logQueue = logQueue.then(async () => {
+    const list = (await chrome.storage.local.get("rmnav_error_log")).rmnav_error_log || [];
+    list.unshift({ time: new Date().toLocaleString("ja-JP"), ...entry });
+    await chrome.storage.local.set({ rmnav_error_log: list.slice(0, 100) });
+  }).catch(() => {});
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !msg.type) return false;
 
   if (msg.type === "FETCH_REDMINE_JSON") {
     (async () => {
-      const { url, baseUrl } = msg;
+      const { url, baseUrl, timeout } = msg;
       const apiKey = await findApiKey(baseUrl);
       const ctrl = new AbortController();
-      const tm = setTimeout(() => ctrl.abort(), 8000);
+      const tm = setTimeout(() => ctrl.abort(), timeout || 8000);
       const t0 = Date.now();
+      let httpStatus = 0;
       try {
         const headers = { Accept: "application/json" };
         if (apiKey) {
@@ -291,18 +314,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           signal: ctrl.signal
         });
         const elapsed = Date.now() - t0;
+        httpStatus = res.status;
         if (!res.ok) {
+          logError({ url, status: res.status, elapsedMs: elapsed, hasApiKey: !!apiKey, body: (await res.text().catch(() => "")).slice(0, 200) });
           sendResponse({ ok: false, status: res.status, elapsed, hasApiKey: !!apiKey });
           return;
         }
         const json = await res.json();
         sendResponse({ ok: true, status: res.status, elapsed, data: json, hasApiKey: !!apiKey });
       } catch (err) {
+        const error = ctrl.signal.aborted ? "timeout (abort)" : err && err.message ? err.message : String(err);
+        logError({ url, status: httpStatus, elapsedMs: Date.now() - t0, hasApiKey: !!apiKey, error });
         sendResponse({
           ok: false,
           status: 0,
           elapsed: Date.now() - t0,
-          error: err && err.message ? err.message : String(err),
+          error,
           hasApiKey: !!apiKey
         });
       } finally {
