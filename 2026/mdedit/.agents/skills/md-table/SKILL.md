@@ -2,7 +2,7 @@
 name: md-table
 description: Markdown (GFM) 表の単一HTMLエディタ (table/table.html) の構成・仕様リファレンス。表エディタの改修時に参照。
 generated: AI
-update: 2026-12-19 (2026-12-17: mdedit インライン埋め込み・data-theme・メニュー Esc 修正・埋め込み時の全幅描画、2026-12-18: Memo.md との差を追記、2026-12-19: Memo.md 更新・mdedit.md へ転記し Memo.md 削除) # 🤖 2026-12-18 code ck、2026-12-19
+update: 2026-12-23 (2026-12-17: mdedit インライン埋め込み・data-theme・メニュー Esc 修正・埋め込み時の全幅描画、2026-12-18: Memo.md との差を追記、2026-12-19: mdedit.md 転記・MDEDIT_QS/MDEDIT_HASH 削除・fileDrag 通知、2026-12-21: 表示モード文字列フィルタ・mdInline 選択セル caret 通知・#menu pointerdown の input/select 除外) # 🤖 2026-12-18〜2026-12-23
 ---
 
 <!-- 🤖 AI 生成: 2026-12-12 作成、2026-12-13 改訂。table/table.html の実装内容に基づく -->
@@ -17,7 +17,7 @@ update: 2026-12-19 (2026-12-17: mdedit インライン埋め込み・data-theme�
 
 ## 主要仕様
 
-1. **モード**: `?e` 無し = 表示モード（全表をインライン書式付きで描画）、`?e` 有り = 編集モード（seqedit と同じ規約）
+1. **モード**: `?e` 無し = 表示モード（全表をインライン書式付きで描画。🤖 2026-12-21: 列見出し `th.vf` クリックで `#menu` に文字列フィルタを表示。条件 5 種: 含む/含まない/一致/で始まる/で終わる、大小文字無視、入力即時反映、複数列 AND、`VF[表][列]` で保持、`tr.hidden` で非表示、絞込中見出しに `flt` と見出し横に `・n / N 行` 表示、列/全列クリア・Enter/Esc 閉じ対応）、`?e` 有り = 編集モード（seqedit と同じ規約）
 2. **表検出 `findTables`**: ヘッダー行 + 区切り行（両方 `|` を含み列数一致）。本文は空行・`|` 無し行・フェンス/見出し/引用で終了 (`isRowLine`)。フェンスコードブロック内は除外。直前の見出しを表名に使用
 3. **セル値**: 表示値で保持（`<br>` ⇄ 改行、`\|` ⇄ `|`）。列数不足の行は空セルで補完。列数超過の行があると表全体をその列数へ拡張 (超過セルを捨てない)
 4. **書き戻し `serialize`**: 整形 ON = `formatRows`。ソース欄と同じフォントで canvas 実測 (`mw`) し、列幅 = 最長セルの実測幅、縦線 c の理想 x を累積で決定。行ごとに縦線の実測 x が理想に最も近い空白数 (区切り行は `-` の数、既定配置は 3 以上) を選ぶ。整形 OFF = 内容が変わっていない行と区切り行は元の文字列を維持
@@ -45,7 +45,7 @@ update: 2026-12-19 (2026-12-17: mdedit インライン埋め込み・data-theme�
 
 - セルの textarea は `pointer-events:none` のため、座標からのセル特定は `elementsFromPoint` (`cellAt`)
 - セル内で処理したキーは `done()` (preventDefault + stopPropagation) で全体キー処理への伝播を止める。止めないと Esc 等が二重処理される
-- `#menu`・Undo/Redo ボタンは pointerdown を preventDefault してセルのフォーカスを保持
+- `#menu`・Undo/Redo ボタンは pointerdown を preventDefault してセルのフォーカスを保持 (🤖 2026-12-21: フィルタメニュー内の `input` / `select` は除外)
 - 行/列選択中 (フォーカスは `#view`) の Ctrl+C/X/V は copy/cut/paste イベントが来ない場合に備え 60ms のフォールバックタイマー
 - `--tw` / `--th` (挿入ガイド線の長さ) は表の実寸と見出しセル寸法から `syncTableVars` で算出。表の外に要素を足すと長さがずれる
 - 整形の実測前にソース欄フォントを `document.fonts.load` で読込 (800ms で打ち切り)。BIZ UDGothic を直接使うと `\` が ¥ 表示になるため Consolas + `SrcCJK` (@font-face、CJK のみ)
@@ -61,7 +61,7 @@ update: 2026-12-19 (2026-12-17: mdedit インライン埋め込み・data-theme�
 ## mdedit 再構成案からのインライン埋め込み (`?mdedit&inline`) <!-- 🤖 AI 追記: 2026-12-17 ユーザー指示「mdedit を再構成せよ。seqedit と table を組み込むように」(a,b,c すべて試せ) -->
 
 - mdedit_a.html (2026-12-18 にユーザーが mdedit.html へ改名) がプレビュー内に `?mdedit&inline` (編集状態は `?e` 付き) で埋め込む (mdedit_b.html は 2026-12-18 削除)。詳細・プロトコル・検証は `.agents/skills/mdedit/SKILL.md` <!-- 🤖 2026-12-18 更新 -->
-- table.html 側の変更 (追加・既存行の書換え。各箇所に 🤖 コメント): `mdInline()` (レール・ソース欄・キャプション `#view .cap`・表示モードの表名 `.vt h3` を隠す、文書バーはホバー時に表の下へ、`size` 通知に `#menu` / `#dlg form` の高さを含める、`set` → `setSrc(src,mdedit)`、`theme` → `data-theme`)、`QS` = `window.MDEDIT_QS || location.search` / 初期本文 `window.MDEDIT_HASH || location.hash` (mdedit_b の srcdoc 用)、CSS に `:root[data-theme="dark"]` を追加し OS ダーク時も `data-theme="light"` を優先
+- table.html 側の変更 (追加・既存行の書換え。各箇所に 🤖 コメント): `mdInline()` (レール・ソース欄・キャプション `#view .cap`・表示モードの表名 `.vt h3` を隠す、文書バーはホバー時に表の下へ、`size` 通知に `#menu` / `#dlg form` の高さを含める、`set` → `setSrc(src,mdedit)`、`theme` → `data-theme`)、旧 mdedit_b srcdoc 用の `window.MDEDIT_QS` / `window.MDEDIT_HASH` は 2026-12-19 に削除済 (`location.search` / `location.hash` のみ参照。🤖 2026-12-23 訂正)、`IN_MDEDIT` 時は `dragenter`/`dragover` でファイルドラッグを `{type:'fileDrag'}` 通知 (🤖 2026-12-19)、`mdInline()` の `!VIEW_MODE` 時は `pointerup`/`keyup`/`focusin` で選択セル (`sel.k==='cell'`) を `{type:'caret', r, c}` 通知 (🤖 2026-12-21)、CSS に `:root[data-theme="dark"]` を追加し OS ダーク時も `data-theme="light"` を優先
 - 不具合修正 (2026-12-17): セルにフォーカスがあると右クリックメニューが Esc で閉じなかった (セルの keydown が Esc で伝播を止めるため)。セルの keydown 冒頭でメニューを閉じる
 - 全幅描画 (2026-12-17、ユーザー指示「画面幅すべてで描画せよ。a,b,cすべてそれぞれについて」に伴う。`mdInline()` 内のみ・🤖 付き): `#view{min-width:0}`、`table.grid` / `table.md` に `width:100%`、セル `.ce` に `width:100%;max-width:none;min-width:max(5em,min-content);word-break:normal;overflow-wrap:break-word`。埋め込み幅が変わると `syncTableVars()` で挿入ガイド線の長さ (`--tw`/`--th`) を再計算。高さ通知は `requestAnimationFrame` → `setTimeout` に変更し、親からの `{type:'measure'}` でも再計測 (画面外の iframe では rAF・ResizeObserver が呼ばれないため。file:// で開く mdedit_a で確認。詳細は `.agents/skills/mdedit/SKILL.md`)。単体起動・モーダル用 (`?e&mdedit`) の表示は従来どおり (表は自然幅、セル最大 34em)
 - 表の幅についての知見 (2026-12-17 Chrome で確認): `#view{min-width:max-content}` があると表は折り返さず自然幅になる (表示状態の `table.md` も)。セルの textarea (`field-sizing:content`) を `width:100%` にすると列幅の計算に最長語の幅が入らず「15:10:00」が語の途中で折り返す。`word-break:break-word` のままでは `min-width:min-content` を足しても効かない (計測で列幅 38〜45px まで縮み、「15:10:00」が 3 行)。`word-break:normal;overflow-wrap:break-word` にすると min-content = 最長語となり、`min-width:max(5em,min-content)` が列幅の下限として効く
@@ -71,6 +71,5 @@ update: 2026-12-19 (2026-12-17: mdedit インライン埋め込み・data-theme�
 
 - Playwright（npx キャッシュの `playwright` + `channel:'chrome'`）。`TEMP`/`TMP` を別ディレクトリにして実行（memory: temp-null-dacl-playwright-hang）
 - 確認済み (2026-12-13): 選択・入力置換・F2 追記・セル内改行・Esc 取消、範囲コピー/貼り付け (表拡張)、外部 TSV、Delete、Ctrl+D、途中/末尾挿入、枠ドラッグ移動、実測整形 (縦線のずれ最大 0.04px)、JS エラー無し
-- 未確認: File System Access による開く/保存/再読込/外部変更追従、改稿後の表示モード
-
-- 🤖 2026-12-21 表示モード (?e 無し) の文字列フィルタ: 列見出し (th.vf) クリックで #menu にフィルタ UI (条件 select: 含む/含まない/一致/で始まる/で終わる + 文字列入力、大文字小文字無視、入力即時反映、この列/全列クリア)。状態は VF[表][列]、tr.hidden で非表示、見出しに絞込中マーク (flt) と '・n / N 行' 表示。ヘッドレス Chrome で 含む/含まない/で始まる/クリア の動作と JS エラー 0 を確認
+- 未確認: File System Access による開く/保存/再読込/外部変更追従、改稿後の表示モード、`mdedit.html` 内の View 埋め込みでの文字列フィルタ動作
+- 🤖 2026-12-21 確認済み (ヘッドレス Chrome、表示モード文字列フィルタ): 含む/含まない/で始まる/クリア の動作と JS エラー 0

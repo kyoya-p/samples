@@ -34,7 +34,7 @@
    - **Placement Soul Core Separation**: Always separate `配置コア 1個 [🔷] (通常コア)` and `配置コア 1個 [🔴] (ソウルコア)` into distinct sub-headers.
 
 - 🤖 (2026-12-22) **Payment Pattern Vanish Badge (`getUniquePaymentPatterns`)**: 支払パターン (支払元の組み合わせ) の ⚠️消滅バッジは、パターン内に消滅しない配置の選択肢が1つでもあれば付けない。付与は全選択肢が消滅する場合のみ (最初の選択肢だけで判定しない)。消滅対象は配置コアを取るスピリットであり、ボイド支払元の創界神ネクサス (`lvCosts=[0]`) は判定対象外。
-  - 未対応: `setPendingPaymentPattern` は配置コア数が同条件のとき消滅する選択肢を選び得る (ユーザー未決定)。
+  - 🤖 (2026-12-24 ユーザー選択 a) `setPendingPaymentPattern` は配置コア数の差が同じなら消滅しない選択肢を優先する (消滅する選択肢に +0.5 のペナルティ)。
   - 齟齬: `playmat2.html` の `getVanishingCardIds` は `vanishing_card_ids.length > 0` でガードしており、下記「空配列も信頼」原則と不一致。
 
 ## 4. Pending Summon & Core Allocation Invariants (仮召喚・コア要求枠の充足仕様)

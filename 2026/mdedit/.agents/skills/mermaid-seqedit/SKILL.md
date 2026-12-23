@@ -2,7 +2,7 @@
 name: mermaid-seqedit
 description: Mermaid sequenceDiagram / PlantUML シーケンス図の単一HTMLエディタ (seqedit.html) の設計・SVGレイアウト仕様と、主要9シーケンス図レンダラ比較表 (seq_renderers_comparison.html) のリファレンス。シーケンス図エディタの改修やレンダラ比較時に参照。
 generated: AI
-update: 2026-12-19 # 🤖 2026-12-19 Specification.md・Mermaid 公式との照合を追記 (前回 2026-12-17)
+update: 2026-12-23 # 🤖 2026-12-19 Specification.md・Mermaid 公式照合・MDEDIT_QS/MDEDIT_HASH 削除・fileDrag 通知、2026-12-23 スキル同期 (前回 2026-12-17)
 ---
 
 <!-- 🤖 AI 生成: 2026-11-20 作成、2026-12-16 更新（seqedit.html・launch-app.mjs 実コードおよび Chrome 実機確認に基づく） -->
@@ -246,7 +246,7 @@ update: 2026-12-19 # 🤖 2026-12-19 Specification.md・Mermaid 公式との照�
 ## mdedit 再構成案からのインライン埋め込み (`?mdedit&inline`) <!-- 🤖 AI 追記: 2026-12-17 ユーザー指示「mdedit を再構成せよ。seqedit と table を組み込むように」(a,b,c すべて試せ) -->
 
 - mdedit_a.html (2026-12-18 にユーザーが mdedit.html へ改名) がプレビュー内に `?mdedit&inline` (編集状態は `?e` 付き) で埋め込む (mdedit_b.html は 2026-12-18 削除)。詳細・プロトコル・検証は `.agents/skills/mdedit/SKILL.md` <!-- 🤖 2026-12-18 更新 -->
-- seqedit.html 側の変更 (追加・既存行の書換え。各箇所に 🤖 コメント): `mdInline()` (レール・ソース欄・分割バーを隠す、表示モードはヘッダー非表示、編集モードは文書バー (記法) とドックをホバー時に図の下へ、`size` 通知に `#menu` / `#colPop` / `#pumlPop .pm-card` の高さを含める、`set` → `loadText(src,,null,null,true)`、`theme` → `data-theme` を付けて `render()`)、`QS` = `window.MDEDIT_QS || location.search` (`VIEW_MODE` / `IN_MDEDIT` / `compactLbl`)、`readHashSrc` は `window.MDEDIT_HASH || location.hash` (mdedit_b の srcdoc 用)
+- seqedit.html 側の変更 (追加・既存行の書換え。各箇所に 🤖 コメント): `mdInline()` (レール・ソース欄・分割バーを隠す、表示モードはヘッダー非表示、編集モードは文書バー (記法) とドックをホバー時に図の下へ、`size` 通知に `#menu` / `#colPop` / `#pumlPop .pm-card` の高さを含める、`set` → `loadText(src,,null,null,true)`、`theme` → `data-theme` を付けて `render()`)、旧 mdedit_b srcdoc 用の `window.MDEDIT_QS` / `window.MDEDIT_HASH` は 2026-12-19 に削除済 (`location.search` / `location.hash` のみ参照。🤖 2026-12-23 訂正)、`IN_MDEDIT` 時は `dragenter`/`dragover` でファイルドラッグを `{type:'fileDrag'}` 通知 (🤖 2026-12-19)
 - 注意: 図の色は描画時に `cv()` (getComputedStyle の CSS 変数) で SVG に書き込む。`data-theme` を後から変えたら `render()` が要る (変えないと OS ライト + data-theme=dark で参加者の箱が白・ラベルが崩れる。2026-12-17 単体でも再現・確認)
 - 2026-12-17 追加 (mdedit 全幅表示に伴う): 高さ通知を `requestAnimationFrame` → `setTimeout` に変更、親からの `{type:'measure'}` で再計測 (画面外の iframe では rAF・ResizeObserver が呼ばれないため。file:// で開く mdedit_a で確認。詳細は `.agents/skills/mdedit/SKILL.md`)。図は原寸・中央寄せのまま (拡大縮小なし)
 

@@ -2,7 +2,7 @@
 name: mermaid-statediagram
 description: Mermaid stateDiagram / stateDiagram-v2 の単一HTML状態遷移図エディタ (statediagram/statediagram.html) の構成・対応構文・配置規則・mdedit 連携・検証手順のリファレンス。状態遷移図エディタの改修や mdedit への組み込み時に参照。
 generated: AI
-update: 2026-12-19 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html への組み込み)、2026-12-19 (Mermaid 構文との照合)
+update: 2026-12-23 # 🤖 2026-12-18 (mdedit_b/c 削除・mdedit.html 組み込み)、2026-12-19 (Mermaid 構文照合・MDEDIT_QS/MDEDIT_HASH 削除・fileDrag 通知)、2026-12-23 (スキル同期)
 ---
 
 <!-- 🤖 AI 生成: 2026-12-17 作成。statediagram.html の実装、Playwright + Chrome の操作結果、Mermaid 公式文書 (https://mermaid.js.org/syntax/stateDiagram.html、v13.0.0 表示) に基づく -->
@@ -19,7 +19,7 @@ update: 2026-12-19 # 🤖 2026-12-18 (mdedit_b/c 削除の反映、mdedit.html �
 
 - `?e` で編集、無しは表示 (図だけ。右上に鉛筆ボタン)。`?mdedit` = mdedit のモーダル、`?mdedit&inline` = インライン (seqedit と同じ)
 - 元データ: `#src=` (encodeURIComponent) → 無ければ localStorage `statediagram.src` / `name` → 無ければデモ。分割幅は `statediagram.w`
-- `window.MDEDIT_QS` / `window.MDEDIT_HASH` を先に読む (srcdoc で開いていた mdedit_b 用。mdedit_b は 2026-12-18 削除、seqedit/table と同じ形で残置) <!-- 🤖 2026-12-18 更新 -->
+- `window.MDEDIT_QS` / `window.MDEDIT_HASH` (旧 mdedit_b srcdoc 用) は 2026-12-19 に削除済 (`location.search` / `location.hash` のみ参照)。`IN_MDEDIT` 時は `dragenter`/`dragover` でファイルドラッグを `{type:'fileDrag'}` 通知 <!-- 🤖 2026-12-23 更新 -->
 - Markdown を開くと ```` ```mermaid ```` のうち stateDiagram で始まるブロックだけを対象にし、複数あれば `#sBlk` で切り替え
 
 ## 対応構文 (公式文書で確認した範囲)

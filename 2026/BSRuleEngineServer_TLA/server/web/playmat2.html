@@ -3997,7 +3997,9 @@ function setPendingPaymentPattern(patternIndex) {
   let bestOpt = targetPattern.options[0];
   let bestDiff = Infinity;
   for (const opt of targetPattern.options) {
-    const diff = Math.abs(opt.placement.total - curPl.total) + Math.abs(opt.placement.soul - curPl.soul) * 2;
+    // 🤖 同差なら消滅しない選択肢を優先 (バッジなしのパターンで消滅する配置が選ばれないようにする)
+    const diff = Math.abs(opt.placement.total - curPl.total) + Math.abs(opt.placement.soul - curPl.soul) * 2
+      + ((opt.vanishingIds && opt.vanishingIds.length > 0) ? 0.5 : 0);
     if (diff < bestDiff) {
       bestDiff = diff;
       bestOpt = opt;
