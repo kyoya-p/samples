@@ -38,7 +38,8 @@ chrome.action.onClicked.addListener((tab) => openRecorder(tab));
 
 // 🤖 AI: 右クリックメニュー「Record」(左に拡張アイコン=平面の赤丸が出る)
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: "record", title: "Record", contexts: ["all"] });
+  // 🤖 AI: 2026-12-23 先に removeAll。onInstalled が再読み込み・更新で再度走ると同じ id の作成で「Cannot create item with duplicate id record」が拡張機能のエラーに残るため
+  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: "record", title: "Record", contexts: ["all"] }, () => void chrome.runtime.lastError));
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "record") recordTab(tab);

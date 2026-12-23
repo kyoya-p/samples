@@ -112,6 +112,22 @@
     <pre id="error-log" style="max-height:320px;overflow:auto;background:#f1f5f9;padding:10px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;"></pre>
   </div>
 
+  <!-- 🤖[AI追加] 利用回数 -->
+  <div class="card">
+    <h2>4. 機能の利用回数</h2>
+    <div class="row">
+      <button id="btn-usage-copy" class="btn">コピー</button>
+      <button id="btn-usage-reset" class="btn btn-sec">リセット</button>
+      <span id="usage-msg" class="msg"></span>
+    </div>
+    <div id="usage-since" style="font-size:12px;color:#64748b;"></div>
+    <table>
+      <thead><tr><th>機能</th><th>回数</th><th>最終利用</th></tr></thead>
+      <tbody id="usage-tbody"></tbody>
+    </table>
+  </div>
+
+  <script src="usage.js"></script>
   <script src="baseurls.js"></script>
   <script src="options.js"></script>
 </body>

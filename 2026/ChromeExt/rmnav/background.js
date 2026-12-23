@@ -1,6 +1,6 @@
 // Redmine Graph Navigator (rmnav) - Background Service Worker (MV3)
 
-importScripts("baseurls.js"); // 🤖[AI追加]
+importScripts("baseurls.js", "usage.js"); // 🤖[AI追加]
 
 const LAUNCH_CONTEXT_KEY = "rmnav_launch_context";
 const API_KEYS_STORAGE = "rmnav_api_keys";
@@ -11,6 +11,11 @@ function extractRedminePageContext() {
   const origin = window.location.origin;
   const path = window.location.pathname;
   const href = window.location.href;
+
+  // 🤖[AI修正] Redmine 以外 (Teams 等にチケットのリンクがあるページ) は対象外
+  if (!document.querySelector('meta[name="description"][content="Redmine"]')) {
+    return { mode: "empty", baseUrl: "", pageUrl: href, pageTitle: document.title, issueIds: [], domIssue: null };
+  }
 
   // Redmine のベースURL推定（#top-menu a.home や /issues, /projects 等の前から判定）
   let basePath = "";
@@ -127,6 +132,9 @@ function extractRedminePageContext() {
     }
   };
 
+  // 🤖[AI追加] 別サーバのチケットへのリンクは番号を取り違えるため除外
+  const sameServer = (a) => String(a.href).indexOf(baseUrl + "/issues/") === 0;
+
   const contentRoot = document.querySelector("#content") || document.body;
   if (contentRoot) {
     // 優先セレクタ: 一覧テーブル / ガント科目 / ロードマップ / カレンダー等
@@ -141,7 +149,7 @@ function extractRedminePageContext() {
     for (const sel of selectors) {
       contentRoot.querySelectorAll(sel).forEach((a) => {
         const m = (a.getAttribute("href") || "").match(/\/issues\/(\d+)(?:$|[?#])/);
-        if (m) addId(m[1]);
+        if (m && sameServer(a)) addId(m[1]);
       });
     }
     // 上記で見つからなければ #content 内の全 /issues/123 リンクを走査（メニュー類は #content 外なので安全）
@@ -149,7 +157,7 @@ function extractRedminePageContext() {
       contentRoot.querySelectorAll("a[href*='/issues/']").forEach((a) => {
         const h = a.getAttribute("href") || "";
         const m = h.match(/\/issues\/(\d+)(?:$|[?#])/);
-        if (m) addId(m[1]);
+        if (m && sameServer(a)) addId(m[1]);
       });
     }
   }
@@ -189,6 +197,7 @@ async function openOrFocusGraphWindow() {
 }
 
 chrome.action.onClicked.addListener(async (tab) => {
+  RmnavUsage.count("launch"); // 🤖[AI追加]
   let ctx = {
     mode: "empty",
     baseUrl: "",

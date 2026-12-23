@@ -49,6 +49,16 @@
       btn.className = "btn btn-del";
       btn.textContent = "削除";
       btn.onclick = async () => {
+        // 🤖[AI修正] 履歴側の登録も削除 (誤登録の後始末)
+        if (!confirm(url + "\nこのサーバの登録・API キー・履歴を削除しますか?")) return;
+        const data = await chrome.storage.local.get("rmnav_servers");
+        const servers = data.rmnav_servers || [];
+        const gone = servers.filter((s) => RmnavUrls.same(s.baseUrl, url)).map((s) => s.baseUrl).concat(url);
+        await chrome.storage.local.remove(gone.map((u) => {
+          const p = new URL(u);
+          return "rmnav_history_" + p.origin + p.pathname.replace(/\/$/, "");
+        }));
+        await chrome.storage.local.set({ rmnav_servers: servers.filter((s) => !RmnavUrls.same(s.baseUrl, url)) });
         const cur = (await chrome.storage.local.get(API_KEYS_STORAGE))[API_KEYS_STORAGE] || {};
         Object.keys(cur).filter((k) => RmnavUrls.same(k, url)).forEach((k) => delete cur[k]);
         await chrome.storage.local.set({ [API_KEYS_STORAGE]: cur });
@@ -130,6 +140,34 @@
   };
   document.getElementById("btn-log-clear").onclick = () => chrome.storage.local.remove(LOG_KEY);
   chrome.storage.onChanged.addListener((changes) => { if (changes[LOG_KEY]) renderLog(); });
+
+  // 🤖[AI追加] 利用回数の表示 (未使用の機能も 0 回で表示)
+  const usageBody = document.getElementById("usage-tbody");
+  async function renderUsage() {
+    const data = (await chrome.storage.local.get(RmnavUsage.KEY))[RmnavUsage.KEY] || { items: {} };
+    const rows = RmnavUsage.FEATURES.map(([id, name]) => ({ name, count: 0, ...data.items[id] })).sort((a, b) => b.count - a.count);
+    document.getElementById("usage-since").textContent = data.since ? "集計開始: " + new Date(data.since).toLocaleString("ja-JP") : "記録はまだありません";
+    usageBody.textContent = "";
+    rows.forEach((r) => {
+      const tr = document.createElement("tr");
+      [r.name, r.count, r.last ? new Date(r.last).toLocaleString("ja-JP") : "-"].forEach((v) => {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      usageBody.appendChild(tr);
+    });
+  }
+  document.getElementById("btn-usage-copy").onclick = async () => {
+    const lines = Array.from(usageBody.rows).map((r) => Array.from(r.cells).map((c) => c.textContent).join("\t"));
+    await navigator.clipboard.writeText([document.getElementById("usage-since").textContent, "機能\t回数\t最終利用"].concat(lines).join("\n"));
+    document.getElementById("usage-msg").textContent = "コピーしました";
+  };
+  document.getElementById("btn-usage-reset").onclick = () => {
+    if (confirm("利用回数の記録を消去しますか?")) chrome.storage.local.remove(RmnavUsage.KEY);
+  };
+  chrome.storage.onChanged.addListener((changes) => { if (changes[RmnavUsage.KEY]) renderUsage(); });
+  renderUsage();
 
   renderLog();
   loadSettings();

@@ -218,6 +218,7 @@
     const mySeq = ++seq;
     lastQuery = query;
     lastSearchAt = Date.now();
+    RmnavUsage.count("search");
     const servers = await RmnavUrls.load(); // 対象: Base URL 一覧の全サーバ
     if (mySeq !== seq) return;
 

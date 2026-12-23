@@ -359,6 +359,7 @@
         document.removeEventListener("mousemove", onMove);
         document.removeEventListener("mouseup", onUp);
         if (barEl.dataset.dragStart && barEl.dataset.dragDue) {
+          RmnavUsage.count("gantt-drag"); // 🤖[AI追加]
           setEdit(issue, { start_date: barEl.dataset.dragStart, due_date: barEl.dataset.dragDue });
           render();
         }

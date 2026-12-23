@@ -767,6 +767,11 @@
   }
 
   // ===================== UI イベント =====================
+  // 🤖[AI追加] キャンバス上の操作の利用回数
+  network.on("click", (params) => { if (params.nodes.length > 0) RmnavUsage.count("node-click"); });
+  network.on("doubleClick", (params) => { if (params.nodes.length > 0) RmnavUsage.count("node-dblclick"); });
+  network.on("dragEnd", (params) => { if (params.nodes.length > 0) RmnavUsage.count("node-drag"); });
+
   network.on("click", (params) => {
     if (params.nodes.length > 0) showSidebarDetails(params.nodes[0]);
   });

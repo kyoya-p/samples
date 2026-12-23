@@ -34,7 +34,3 @@ run = "node usage-install.mjs agy --t3-only"
 description = "ClaudeCodeTools を ~/.claude/usage へ配置し、~/.claude/settings.json に UserPromptSubmit/Stop フックを登録（再実行で重複せず置換。コード更新後も再実行）"
 dir = "AgUtils"
 run = "node usage-install.mjs claude"
-
-["on-hooks"]
-description = "Antigravity (T3 Code & CLI) および Claude Code の Usage 採取フックを一括登録 (agy-hook + claude-hook + t3code-hook。再実行しても重複しない)"
-depends = ["agy-hook", "claude-hook", "t3code-hook"]
