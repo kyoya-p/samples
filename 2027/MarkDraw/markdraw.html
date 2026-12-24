@@ -1240,6 +1240,10 @@ function mdxMount(box,ed,mode,src,make,onMsg){
     msgFns.slice().forEach(f=>{try{f(ev);}catch(e){console.error(e);}});
   },0);};
   inst.focus=()=>{inst.bypass++;try{xbody.focus({preventScroll:true});}catch(e){}finally{inst.bypass--;}};
+  inst.hostView=()=>{   // 本文のスクロール・大きさ変更: 図の固定ヘッダなど、本文の表示位置に依存する表示を更新 (各エディタが env.hostView を登録)
+    if(!inst.alive||typeof env.hostView!=='function')return;
+    try{env.hostView();}catch(e){console.error(e);}
+  };
   inst.hostScroll=()=>{   // 本文がスクロールした: 画面基準 (position:fixed) で出している右クリックメニューを閉じる (各エディタが env.hostScroll を登録)
     if(!inst.alive||Date.now()-inst.inDown<300||typeof env.hostScroll!=='function')return;
     try{env.hostScroll();}catch(e){console.error(e);}
@@ -1251,7 +1255,7 @@ function mdxMount(box,ed,mode,src,make,onMsg){
     timers.forEach(id=>W.clearInterval(id));
     host.remove();
   };
-  const env={document:doc,window:win,location:loc,history:hist,parent:par,
+  const env={document:doc,window:win,location:loc,history:hist,parent:par,hostStage:D.getElementById('stage'),
     setInterval:(f,ms,...a)=>{const id=W.setInterval(f,ms,...a);timers.push(id);return id;},
     matchMedia:s=>tracked(W.matchMedia(s))};
   try{make(env);}
@@ -2215,7 +2219,17 @@ function render(){
 }
 function syncSticky(){
   if(!geo||!geo.stickySvg){stickyHdr.classList.remove('on');return;}
-  stickyHdr.classList.toggle('on',stage.scrollTop>12+geo.hdrY0*zoom-4);
+  const HS=__env.hostStage;
+  if(!HS){stickyHdr.classList.toggle('on',stage.scrollTop>12+geo.hdrY0*zoom-4);return;}
+  const wrap=$('#stickyWrap'),sr=HS.getBoundingClientRect(),vr=view.getBoundingClientRect();
+  const sv=stickyBody.firstElementChild,hp=(sv?parseFloat(sv.getAttribute('height')):0)||0;   // 固定ヘッダの高さ (px)
+  const past=sr.top-vr.top;   // 図の上端が本文の上端より上へ出た量
+  const show=past>geo.hdrY0*zoom-4&&vr.bottom-sr.top>hp+8;
+  stickyHdr.classList.toggle('on',show);
+  wrap.style.transform='';
+  if(!show)return;
+  const nat=wrap.getBoundingClientRect().top;   // 固定前の自然な位置
+  wrap.style.transform='translateY('+Math.max(0,Math.min(sr.top-nat,vr.bottom-hp-nat))+'px)';   // 本文の上端へ。図の下端を越えない
 }
 function blkStart(){return curBlk?curBlk.start:0;}
 function selEndLine(){
@@ -5448,6 +5462,7 @@ function mdInline(){
     'html.mdx-inline .src{position:absolute!important;left:-10000px;top:0;width:10px!important;height:10px;overflow:hidden}',
     'html.mdx-inline main{display:block;height:auto!important;background:transparent}',
     'html.mdx-inline #stage{overflow-x:auto;overflow-y:hidden;padding:10px;background:transparent}',
+    'html.mdx-inline #stickyWrap{position:relative;top:0}',
     'html.mdx-inline body:not(.view-only) #stage{padding-bottom:46px}',
     'html.mdx-inline div.bar,html.mdx-inline .dock{position:absolute;bottom:6px;z-index:20;margin:0;min-height:0;opacity:0;transition:opacity .15s}',
     'html.mdx-inline div.bar{right:8px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:var(--shadow)}',
@@ -5504,6 +5519,7 @@ init();
 
 
 __env.hostScroll=()=>{if(menuOpen()&&Date.now()>menuHold)hideMenu();};   // 本文のスクロール時 (図の欄 #stage のスクロール時と同じ扱い)
+__env.hostView=syncSticky;   // 本文のスクロール・大きさ変更で固定ヘッダを更新
 
 })();
 }
@@ -10643,6 +10659,17 @@ mdEl.addEventListener('paste',e=>{
   syncFromPreview();
 });
 
+function embCopyFix(e){
+  const s=getSelection();if(!s.rangeCount||s.isCollapsed||!e.clipboardData)return;
+  const r=s.getRangeAt(0);
+  if(!Array.from(mdEl.children).some(c=>c.classList&&c.classList.contains('emb')&&r.intersectsNode(c)))return;
+  const div=document.createElement('div');div.style.cssText='position:fixed;left:-99999px;top:0;white-space:pre-wrap';
+  div.appendChild(r.cloneContents());div.querySelectorAll('.emb').forEach(x=>x.remove());
+  document.body.appendChild(div);const t=div.innerText,h=div.innerHTML;div.remove();
+  e.clipboardData.setData('text/plain',t);e.clipboardData.setData('text/html',h);e.preventDefault();
+  if(e.type==='cut'&&previewEdit)document.execCommand('delete');
+}
+mdEl.addEventListener('copy',embCopyFix);mdEl.addEventListener('cut',embCopyFix);
 const blockAtCaret=()=>{
   let n=getSelection().anchorNode;
   while(n&&n!==mdEl){
@@ -10868,7 +10895,7 @@ function embMarkActive(){
 addEventListener('blur',()=>setTimeout(embMarkActive,0));
 addEventListener('focus',()=>setTimeout(embMarkActive,0));
 document.addEventListener('focusin',embMarkActive);
-stage.addEventListener('scroll',()=>embAll().forEach(b=>{const i=b._emb.inst;if(i)i.hostScroll();}),{passive:true});   // 本文のスクロールを埋め込みエディタへ通知 (画面基準で出している右クリックメニューを閉じる)
+stage.addEventListener('scroll',()=>embAll().forEach(b=>{const i=b._emb.inst;if(i){i.hostView();i.hostScroll();}}),{passive:true});   // 本文のスクロールを埋め込みエディタへ通知 (画面基準で出している右クリックメニューを閉じる)
 
 function caretBlockIndex(){
   if(!(previewEdit&&lastFocus==='md'))return null;
