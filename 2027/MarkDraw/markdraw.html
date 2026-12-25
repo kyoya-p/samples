@@ -155,6 +155,7 @@ main{grid-area:main;display:flex;min-width:0;min-height:0;background:var(--panel
 /* 埋め込みエディタ (table / seqedit / statediagram) */
 .md .emb{position:relative;margin:0 0 1.2em;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);transition:box-shadow .12s ease,border-color .12s ease}
 .md .emb .emb-host{all:initial;display:block;border-radius:var(--r);user-select:none;-webkit-user-select:none}
+.md .emb[data-mode=view] .emb-host{user-select:auto;-webkit-user-select:auto}
 .md .emb[data-mode="edit"]{border-color:var(--line-2)}
 .md .emb:hover{box-shadow:0 0 0 2px var(--accent-soft)}
 .md .emb.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
@@ -1058,6 +1059,7 @@ function mdxMount(box,ed,mode,src,make,onMsg){
   const outEv=e=>new Proxy(e,{get(t,k){
     if(k==='target'||k==='srcElement'||k==='currentTarget')return xhtml;
     if(k==='composedPath')return()=>[xhtml];
+    if(k==='mdxOutside')return true;   // 枠外で起きたイベント (子が枠内の操作と区別したい時に使う)
     const v=t[k];return typeof v==='function'?v.bind(t):v;
   }});
   /* document 用と window 用の登録を 1 本の受け口 (root) にまとめ、実際の伝播順に呼ぶ:
@@ -1255,10 +1257,10 @@ function mdxMount(box,ed,mode,src,make,onMsg){
     timers.forEach(id=>W.clearInterval(id));
     host.remove();
   };
-  const env={document:doc,window:win,location:loc,history:hist,parent:par,hostStage:D.getElementById('stage'),
+  const env={document:doc,window:win,location:loc,history:hist,parent:par,hostStage:D.getElementById('stage'),hostBlurred:()=>D.activeElement!==host,
     setInterval:(f,ms,...a)=>{const id=W.setInterval(f,ms,...a);timers.push(id);return id;},
     matchMedia:s=>tracked(W.matchMedia(s))};
-  try{make(env);}
+  try{make(env);const st=root.getElementById('src');if(st)st.tabIndex=-1;}   // 子のソース欄は画面外に置いた補助 (Tab で入らない。focus() での操作は可)
   catch(e){
     console.error(e);
     const p=D.createElement('pre');p.className='code';p.textContent='埋め込みエディタを起動できません: '+(e&&e.message||e);
@@ -2224,7 +2226,7 @@ function syncSticky(){
   const wrap=$('#stickyWrap'),sr=HS.getBoundingClientRect(),vr=view.getBoundingClientRect();
   const sv=stickyBody.firstElementChild,hp=(sv?parseFloat(sv.getAttribute('height')):0)||0;   // 固定ヘッダの高さ (px)
   const past=sr.top-vr.top;   // 図の上端が本文の上端より上へ出た量
-  const show=past>geo.hdrY0*zoom-4&&vr.bottom-sr.top>hp+8;
+  const show=past>geo.hdrY0*zoom-4&&vr.bottom-sr.top>4;
   stickyHdr.classList.toggle('on',show);
   wrap.style.transform='';
   if(!show)return;
@@ -8832,7 +8834,7 @@ view.addEventListener('click',e=>{ if(e.target.closest('#bIns2')) openDlg(); });
 document.addEventListener('pointerdown',e=>{
   if(menu.contains(e.target)) return;
   hideMenu();
-  if(!view.contains(e.target)&&!e.target.closest('#dlg,#bUndo,#bRedo')&&(sel.k||mode!=='none')) setSel(null);
+  if(!view.contains(e.target)&&!e.mdxOutside&&!e.target.closest('#dlg,#bUndo,#bRedo')&&(sel.k||mode!=='none')) setSel(null);
 },true);
 for(const el of [menu,$('#bUndo'),$('#bRedo')]) el.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('input,select'))return;e.preventDefault();});   // 押してもセルのフォーカスを保つ (🤖 2026-12-21: フィルタメニューの入力欄は除外)
 window.addEventListener('resize',()=>{syncBox();syncTableVars();});
@@ -8895,7 +8897,7 @@ view.addEventListener('focusin',e=>{
   if(!(sel.k==='cell'&&sel.a&&sel.a[0]===r&&sel.a[1]===c)) selCell(r,c);
 });
 view.addEventListener('focusout',()=>setTimeout(()=>{
-  if(!view.contains(document.activeElement)&&mode!=='none'){mode='none';clearStates();}
+  if(!view.contains(document.activeElement)&&!(__env.hostBlurred&&__env.hostBlurred())&&mode!=='none'){mode='none';clearStates();}
   syncLn();status();
 }));
 
@@ -10427,7 +10429,8 @@ document.querySelectorAll('.tools button').forEach(b=>{
   b.addEventListener('click',async()=>{
     const act=b.dataset.act;
     const ae0=document.activeElement;
-    if(previewEdit&&lastFocus==='md'&&PACTS[act]&&ae0&&ae0.classList&&ae0.classList.contains('emb-host'))restoreSel(lastMdRange);   // 埋め込み内にフォーカスがあっても、本文の編集位置に作用させる
+    const sa=getSelection().anchorNode,se=sa&&(sa.nodeType===1?sa:sa.parentNode),inEmb=!!(se&&se.closest&&se.closest('.emb'));
+    if(previewEdit&&lastFocus==='md'&&PACTS[act]&&(inEmb||(ae0&&ae0.classList&&ae0.classList.contains('emb-host'))))restoreSel(lastMdRange);   // 埋め込み内にフォーカスがあっても、本文の編集位置に作用させる
     if(previewEdit&&lastFocus==='md'&&PACTS[act]){await PACTS[act]();if(act!=='table')syncFromPreview();return;}
     await ACTS[act]();
   });
@@ -10886,7 +10889,7 @@ new ResizeObserver(()=>{
   const w=mdEl.clientWidth;
   if(w===embLastW)return;
   embLastW=w;
-  embAll().forEach(box=>embPost(box,{type:'measure'}));
+  embAll().forEach(box=>{embPost(box,{type:'measure'});const i=box._emb.inst;if(i)setTimeout(()=>i.hostView(),60);});
 }).observe(mdEl);
 function embMarkActive(){
   const a=document.activeElement;
