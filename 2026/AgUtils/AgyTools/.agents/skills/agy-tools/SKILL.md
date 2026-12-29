@@ -51,6 +51,7 @@ Google Antigravity (`agy`) および T3 Code (`antigravity-acp`) の使用状況
 3. **使用量（トークン）**
    - 積み上げ棒グラフ（「モデル別」「Effort別」「モデル×Effort別」の軸切替 + 「/時」「/日」「/ログ」モード + 時間範囲選択）
    - 凡例は表示期間内の合計トークンを表示（ツールチップに平均レート併記）、各項目クリックで表示／非表示をトグル可能
+   - 🤖 全系列を個別分類（「その他」集約なし、色トークン `--s1`〜`--s20` を循環）
 - **自動更新**: 画面アクティブ時（`visibilityState === 'visible'`、ドラッグ中でないとき）に 30 秒間隔で `usage_data.js?t=...` を `<script>` 読み込みし、`render()` で再描画（`file://` でもページリロード不要・スクロールや選択状態を維持、非アクティブ復帰時にも経過していれば即時更新）。起動時にも 1 回読み込む。
 - **データの持ち方**: HTML にデータを埋め込まない。`let D = {};` のまま `usage_data.js`（`window.__USAGE = ...`）から読む。`usage_data.js` が無い場合は値が `-` になる。
 - **HTML の書き出し禁止**: `usage_panel.js` は HTML を書き出さない（`renderHtml` / `forceHtml` は廃止）。データは `usage_data.js` のみ。
@@ -136,3 +137,8 @@ mise run on-hooks
 - **環境非依存**: ユーザーディレクトリ（`os.homedir()`）を動的に解決し、ハードコードしない。`node:sqlite` は Node 組み込みモジュールを使用する。
 - **PATH 補完**: フック経由等で `agy` や `node` に PATH が通っていない場合に備え、`~/AppData/Local/mise/shims` 等を `PATH` 先頭へ補完する実装を維持する。
 - **Stop フック契約**: 標準出力に `{"decision":""}` を出力し、`process.exit(0)` で確実に終了する。`usage_sample.js` を直接フックに登録してはならない（`agy -p` による無限再帰防止：`AGY_USAGE_SAMPLING=1`）。
+
+## 🤖 クォータ・ログ確認メモ（2026-12-26）
+- **同一 `reset` 日時での残量増加（実測）**: `~/.gemini/usage/usage_samples.jsonl` にて、`gemini_week` の `reset` が `2026-12-28T11:27:28Z` のまま `pct` が `91`（`2026-12-23T20:35:57Z`）→ `99`（`2026-12-25T20:43:22Z`）へ増加した記録あり。ローカルログ自体に理由の記録はなし（外部 Web 記事で 2026-12-24 頃の Google Antigravity 臨時クォータ補充報道あり）。
+- **週次 0% 時の 5h 枠出力**: `latest_usage.txt`（2026-12-26 確認）では、`Claude and GPT models / Weekly Limit Remaining` が `0%` のとき `Five Hour Limit Remaining` は数値やリセット時刻ではなく `disabled` として出力される。
+- **`usage_hook.log` の実態**: 残存ログは旧パス `C:\Users\kyoya\projs\samples\2026\AgyTools\usage_sample.js` 時代のエラー 3 件（2026-11-25〜26）のみで、現行配置（`~/.gemini/usage/bin/`）移行後のエラー記録なし。

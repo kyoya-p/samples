@@ -48,6 +48,7 @@ Claude Code の使用状況（5時間枠・週次・モデル別トークン）�
 3. **使用量（トークン）**
    - 「モデル別」「Effort別」「モデル×Effort別」および「/時」「/日」「/ログ」の切り替え
    - 下部凡例ボタン（`.cl-toggle`）に表示期間内の合計トークンを表示（ツールチップに平均レート併記）、クリックでモデル／系列ごとの表示／非表示をトグル可能（`localStorage` に保存）
+   - 🤖 全系列を個別分類（「その他」集約なし、色トークン `--s1`〜`--s20` を循環）
 - **自動更新**: 画面アクティブ時（表示中）に 30 秒間隔で `usage_data.js?t=...` を読み直して再描画（非アクティブ時は停止、復帰時に自動更新）。起動時にも 1 回読み込む。
 - **データの持ち方**: HTML にデータを埋め込まない。`let D = {};` のまま `usage_data.js`（`window.__USAGE = ...`）から読む。`usage_data.js` が無い場合は値が `-` になる（古い値は出ない）。
 
@@ -125,3 +126,8 @@ node AgUtils/ClaudeCodeTools/usage_hook.js
 - 表示切替: 7d グラフ下の凡例のチップをクリック（使用量グラフの凡例と同じ `cl-toggle`。`localStorage` の `usageShowAlt`、既定は表示）。リセットボタンで既定に戻る。
 - 採取できず前の値を引き継いだ記録（`weekAltResets` が記録時刻より前）は描かない。例: 12/08〜12/10 の記録は `76|Fable|Nov 23, 7am` のまま引き継がれていた。
 - 公式ヘルプの記述: Max は "a weekly usage limit that applies across all models, and a separate weekly limit for Fable"（support.claude.com/en/articles/11049741）。Fable は "draw from your plan's regular weekly usage limits"（同 15424964）。引用は WebFetch 経由で原文との完全一致は未検証。
+
+## 🤖 5時間セッション枠の仕様・開始時期調整・`/usage` 出力追記（2026-12-26）
+- **5時間枠の開始タイミング**: リセット後の初回メッセージ送信時刻を起点とするローリング 5 時間方式（固定時刻リセット・手動リセット設定なし。`/clear` や端末再起動ではリセットされず、Claude Code / claude.ai / Desktop / モバイルで共通枠。外部ドキュメント確認）。
+- **開始時期をずらす手順**: リセット時刻経過後、希望の開始時刻まで全クライアントで送信を控え、希望時刻に初回 1 通を送信する（定時固定したい場合は希望時刻に軽量プロンプトを 1 回自動送信するタスク化）。
+- **`latest_usage.txt` の追加出力（2026-12-26 確認）**: `Current session` / `Current week (all models)` / `Current week (Fable)` に加え、`What's contributing to your usage?`（`Last 24h` / `Last 7d` のリクエスト数・セッション数・内訳）が含まれる。

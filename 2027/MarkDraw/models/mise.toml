@@ -1,0 +1,41 @@
+# 🤖 AI 生成: MarkDraw のアプリモデル (Quint) の実行環境。verify が使う Apalache のため Java も入れる
+[tools]
+node = "lts"
+java = "temurin-21"
+"npm:@informalsystems/quint" = "0.35.1"
+
+# markdraw.qnt = 画面・ファイル・許可・競合・取り消し / outline.qnt = プレビューでのリスト編集
+[tasks.typecheck]
+description = "型検査"
+run = ["quint typecheck markdraw.qnt", "quint typecheck outline.qnt"]
+
+[tasks.test]
+description = "動作例のテスト"
+run = ["quint test --main app_now markdraw.qnt", "quint test --main outline_now outline.qnt"]
+
+[tasks.check]
+description = "乱数で多数の操作順を試し、性質 inv を確かめる (違反なしが正しい)"
+run = [
+  "quint run --main app_now --invariant inv --max-steps 30 --max-samples 100000 --verbosity 1 markdraw.qnt",
+  "quint run --main outline_now --invariant inv --max-steps 12 --max-samples 20000 --verbosity 1 outline.qnt",
+]
+
+[tasks.verify]
+description = "Apalache で、決めた手数までの全操作順を確かめる (2 つで約 6 分)"
+run = [
+  "quint verify --main outline_now --invariant inv --max-steps 2 outline.qnt",
+  "quint verify --main app_now --invariant inv --max-steps 7 markdraw.qnt",
+]
+
+# 以下は不具合の再現用。違反 (violation) が出るのが正しい
+[tasks.bug-tab]
+description = "以前の Tab: 行がソースから消える"
+run = "quint run --main outline_legacy --invariant sourceKept --max-steps 5 --max-samples 2000 outline.qnt"
+
+[tasks.bug-overwrite]
+description = "書き込む直前の確認がない場合: 外部の変更を上書きして消す"
+run = "quint run --main app_norecheck --invariant extKept --max-steps 30 --max-samples 100000 markdraw.qnt"
+
+[tasks.bug-choose]
+description = "競合の選び直しがない場合: 見ていない変更を捨てる"
+run = "quint run --main app_norechoose --invariant extKept --max-steps 30 --max-samples 200000 --seed 0xc08ab97037a98785 markdraw.qnt"

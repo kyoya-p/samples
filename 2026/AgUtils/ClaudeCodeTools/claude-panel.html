@@ -2,7 +2,7 @@
 <meta name="theme-color" content="#fafaf7">
 <title>Claude Usage Panel</title>
 <style>
-:root{--bg:#fafaf7;--card:#ffffff;--fg:#1d1d1b;--mut:#6b6b65;--bar:#d97706;--line:#e3e2dc;--s1:#2a78d6;--s2:#1baf7a;--s3:#eb6834;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#17a2b8;--s9:#8c564b;--s10:#6c757d;--s0:#8a8a84;--wk:#854d0e;--weekend:#f6f6f3}
+:root{--bg:#fafaf7;--card:#ffffff;--fg:#1d1d1b;--mut:#6b6b65;--bar:#d97706;--line:#e3e2dc;--s1:#2a78d6;--s2:#1baf7a;--s3:#eb6834;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#17a2b8;--s9:#8c564b;--s10:#6c757d;--s11:#c2185b;--s12:#00897b;--s13:#5c6bc0;--s14:#9e9d24;--s15:#d84315;--s16:#0277bd;--s17:#7b1fa2;--s18:#558b2f;--s19:#ad1457;--s20:#455a64;--s0:#8a8a84;--wk:#854d0e;--weekend:#f6f6f3}
 :root{color-scheme:light}
 button,select{touch-action:manipulation}
 button:focus-visible,select:focus-visible{outline:2px solid var(--bar);outline-offset:2px}
@@ -536,10 +536,10 @@ function cumChart() {
         if (tok > 0) totals[key] = (totals[key] || 0) + tok;
       }
     }
-    const order = Object.keys(totals).sort((a, b) => totals[b] - totals[a]).slice(0, 10);
-    const colOf = kk => { const i = order.indexOf(kk); return i < 0 ? 'var(--s0)' : 'var(--s' + (i + 1) + ')'; };
-    const keys = [...order, 'その他'];
-    const keyOf = m => order.includes(m) ? m : 'その他';
+    // 🤖 AI変更: 全期間上位10件の「その他」集約を廃止し、全系列を個別分類（色は --s1〜--s20 を循環）
+    const keys = Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
+    const colOf = kk => { const i = keys.indexOf(kk); return i < 0 ? 'var(--s0)' : 'var(--s' + ((i % 20) + 1) + ')'; };
+    const keyOf = m => m;
 
     const isDay = mode === 'day';
     const isLog = mode === 'log';
