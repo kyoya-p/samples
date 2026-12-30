@@ -49,6 +49,9 @@
   /* 図・表 (シーケンス図 / 状態遷移図 / 表) 用 */
   --note:#3b3622;--note-line:#a38d3c;--box:#1e3837;--bar:#1f4f4b;--warn-soft:rgba(240,164,75,.14);--accent-mid:rgba(45,212,191,.28);--head:#1e252f;
 }
+/* 🤖 2026-12-29: 配色ボタンで選んだ側に、スクロールバーなどブラウザが描く部品の色も合わせる (OS の設定と逆の配色を選ぶと、白黒が食い違っていた) */
+:root[data-theme="light"]{color-scheme:light}   /* 🤖 2026-12-29 */
+:root[data-theme="dark"]{color-scheme:dark}   /* 🤖 2026-12-29 */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -163,6 +166,16 @@ main{grid-area:main;display:flex;min-width:0;min-height:0;background:var(--panel
 .md pre.code{margin:0 0 1.2em;padding:13px 15px;overflow-x:auto;position:relative;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r)}
 .md pre.code code{background:none;border:0;padding:0;font-size:12.5px;line-height:1.65;display:block}
 .md pre.code[data-lang]{padding-top:28px}   /* 🤖 2026-12-29: 言語ラベルとコード本文の重なり防止 */
+/* 🤖 2026-12-30: 横スクロールは pre の中の code で行う (pre ごと流すと、右上の言語名も一緒に流れていた)。code のない pre は、従来どおり pre で流す */
+.md pre.code:has(>code),.md pre.code[data-lang]:has(>code){padding:0;overflow-x:visible}   /* 🤖 2026-12-30 */
+.md pre.code>code{padding:13px 15px;overflow-x:auto;border-radius:inherit}   /* 🤖 2026-12-30 */
+.md pre.code[data-lang]>code{padding-top:28px}   /* 🤖 2026-12-30 */
+.md pre.code.mkon>code{padding-top:0;padding-bottom:0}   /* 🤖 2026-12-30: 囲みの行を出している間は、その行が上下の余白を持つ */
+.md pre.code>.raw.fence{margin:0 15px}   /* 🤖 2026-12-30 */
+.md pre.code>.raw.fence:first-child{margin-top:13px}   /* 🤖 2026-12-30 */
+.md pre.code[data-lang]>.raw.fence:first-child{margin-top:28px}   /* 🤖 2026-12-30 */
+.md pre.code>.raw.fence:last-child{margin-bottom:13px}   /* 🤖 2026-12-30 */
+.md pre.code{tab-size:4}   /* 🤖 2026-12-30: コードの中のタブは 4 桁 */
 .md pre.code[data-lang]::before{
   content:attr(data-lang);position:absolute;top:0;right:0;
   font-family:var(--mono);font-size:11px;line-height:1.4;   /* 🤖 2026-12-29: 本文と同じ等幅フォント(少し小さめ)・ソース表記のまま表示 */
@@ -205,7 +218,7 @@ main{grid-area:main;display:flex;min-width:0;min-height:0;background:var(--panel
 .md h1:hover .anchor,.md h2:hover .anchor,.md h3:hover .anchor,.md h4:hover .anchor,.md h5:hover .anchor,.md h6:hover .anchor,.md .anchor:focus-visible{opacity:1}
 /* 埋め込みエディタ (table / seqedit / statediagram) */
 .md .emb{position:relative;margin:0 0 1.2em;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);transition:box-shadow .12s ease,border-color .12s ease}
-.md .emb .emb-host{all:initial;display:block;border-radius:var(--r);user-select:none;-webkit-user-select:none}
+.md .emb .emb-host{all:initial;color-scheme:inherit;display:block;border-radius:var(--r);user-select:none;-webkit-user-select:none}   /* 🤖 2026-12-29: color-scheme:inherit = 表・図の中のスクロールバーなども、選んだ配色に合わせる */
 .md .emb[data-mode=view] .emb-host{user-select:auto;-webkit-user-select:auto}
 .md .emb[data-mode="edit"]{border-color:var(--line-2)}
 .md .emb:hover{box-shadow:0 0 0 2px var(--accent-soft)}
@@ -295,6 +308,7 @@ body.view-only .md li.task input{pointer-events:none}
 .ask-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 /* 印刷 */
 @media print{
+  :root[data-theme]{color-scheme:normal}   /* 🤖 2026-12-29: 印刷は今まで通り (配色ボタンで選んだ側を、印刷には持ち込まない) */
   body{overflow:visible;display:block;background:#fff;color:#000}
   .rail,div.bar,.src,#split,footer,.ask,#menu,#toast{display:none!important}
   main{display:block}
@@ -4849,6 +4863,9 @@ document.addEventListener('keydown',e=>{
     return;
   }
   const a=document.activeElement,tag=a?a.tagName:'';
+  if(mod&&!e.altKey&&!e.shiftKey&&key==='a'&&!/^(TEXTAREA|INPUT|SELECT)$/.test(tag)){   // 🤖 2026-12-30: 図の中の Ctrl+A は、図全体を選ぶ (ブラウザに任せると、ツールバーやソース欄も含めたページ全体が選ばれていた)
+    e.preventDefault();if(!e.repeat&&!colSt&&!$('#pumlPop')){if(sel!=null){sel=null;applySel();}setWhole(true);}return;
+  }   // 🤖 2026-12-30: ここまで
   if(colSt||$('#pumlPop')||tag==='TEXTAREA'||tag==='INPUT'||tag==='SELECT')return;
   if(mod&&(key==='z'||key==='y')){
     e.preventDefault();
@@ -7662,6 +7679,7 @@ document.addEventListener('keydown', e => {
   if (editing) return;
   const inText = e.target === ta || (e.target.matches && e.target.matches('input,textarea,select'));
   if (inText || VIEW_MODE) return;
+  if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'a') { e.preventDefault(); if (!e.repeat) { if (sel) setSel(null, false); setWhole(true); } return; }   // 🤖 2026-12-30: 図の中の Ctrl+A は、図全体を選ぶ (ブラウザに任せると、ページ全体が選ばれていた)
   if (k === 'Escape') {
     if (drag && drag.started) endDrag(null, true);
     else if (connMode) endConnect();
@@ -9337,6 +9355,7 @@ document.addEventListener('keydown',e=>{
   if(drag&&e.key==='Escape'){e.preventDefault();cancelDrag();return;}
   if(mod&&!e.altKey&&(k==='z'||k==='y')){e.preventDefault();(k==='y'||e.shiftKey)?redo():undo();return;}
   if(!sel.k&&!isTyping()&&!mod&&!e.altKey&&!e.shiftKey&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();if(!e.repeat)mdPost({type:wholeSel?'remove':'pick'});return;}   // 🤖 2026-12-26: 何も選んでいない時は、表全体を選ぶ
+  if(mod&&!e.altKey&&!e.shiftKey&&k==='a'&&!sel.k&&!isTyping()){e.preventDefault();if(!e.repeat)selectAllCells();return;}   // 🤖 2026-12-30: 何も選んでいない時の Ctrl+A は、表の全セルを選ぶ (ブラウザに任せると、ページ全体が選ばれていた)
   if(document.activeElement!==view||!(sel.k==='row'||sel.k==='col')||!T) return;
   /* 行 / 列選択中 (フォーカスは表全体) */
   const idx=sorted(sel.s);
@@ -9919,6 +9938,9 @@ const RE_FENCE=/^ {0,3}(`{3,}|~{3,})\s*([^\s`~]*)/;
 const RE_HEAD=/^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;   // 🤖 2026-12-26: 末尾の # は、前に空白がある時だけ閉じ記号 (「C#」を保つ)
 const RE_HR=/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const RE_QUOTE=/^ {0,3}>[ \t]?/;
+const RE_ICODE=/^(?: {4}| {0,3}\t)/;   // 🤖 2026-12-30: 字下げのコードの行 (空白 4 つ以上、またはタブ)
+const icLead=x=>{const m=RE_ICODE.exec(x||'');return m?m[0].length:/^ */.exec(x||'')[0].length;};   // 🤖 2026-12-30: その行で、字下げに当たる文字数
+const qLead=(pre,x)=>pre.parentNode.nodeName==='BLOCKQUOTE'?/^(?: {0,3}>[ \t]?)*/.exec(x||'')[0].length:0;   // 🤖 2026-12-30: 引用の中のコードの行で、引用の記号に当たる文字数
 const isBlockStart=l=>RE_FENCE.test(l)||RE_HEAD.test(l)||RE_HR.test(l)||RE_QUOTE.test(l)||RE_ITEM.test(l);
 
 function isTable(lines,i){
@@ -9962,7 +9984,7 @@ function table(lines,i){
   }
   return{html:h+'</table></div>',i};
 }
-function list(lines,i){
+function list(lines,i,sh){   // 🤖 2026-12-30: sh = 影の行 (文書にタブがある時だけ。mdToHtml を参照)
   const m0=lines[i].match(RE_ITEM),ordered=/\d/.test(m0[2]),start=ordered?parseInt(m0[2],10):1;
   const items=[];let cur=null,loose=false,blanks=0,same=false;
   while(i<lines.length){
@@ -9973,15 +9995,15 @@ function list(lines,i){
       if(cur&&/\d/.test(im[2])!==ordered)break;
       const gap=!!(cur&&blanks);if(gap)loose=true;   // 🤖 2026-12-26: 空行は、あった項目の前だけに残す
       if(items.length===1)same=parseInt(im[2],10)===start;
-      cur={body:[line.slice(im[0].length)],ind:im[1].length,ci:im[0].length,gap};   // 🤖 2026-12-26: ind = 項目の字下げ
+      cur={body:[line.slice(im[0].length)],sh:sh?[sh[i].slice(im[0].length)]:null,ind:im[1].length,ci:im[0].length,gap};   /* 🤖 2026-12-30: sh を追加 */   // 🤖 2026-12-26: ind = 項目の字下げ
       items.push(cur);blanks=0;i++;continue;
     }
     if(cur&&im&&indent<cur.ci&&!RE_HR.test(line))cur.ci=indent;   // 🤖 2026-12-26: 空白 2 つ以上深い項目は、番号の幅に足りなくても子にする (リストを分裂させない)
     if(cur&&indent>=cur.ci){
-      if(blanks){for(let q=i-blanks;q<i;q++)cur.body.push(lines[q].slice(cur.ci));loose=true;}   // 🤖 2026-12-26: 項目の中のコードの連続した空行を保つ
-      cur.body.push(line.slice(cur.ci));blanks=0;i++;continue;
+      if(blanks){for(let q=i-blanks;q<i;q++){cur.body.push(lines[q].slice(cur.ci));if(sh)cur.sh.push(sh[q].slice(cur.ci));}loose=true;}   /* 🤖 2026-12-30: sh を追加 */   // 🤖 2026-12-26: 項目の中のコードの連続した空行を保つ
+      cur.body.push(line.slice(cur.ci));if(sh)cur.sh.push(sh[i].slice(cur.ci));blanks=0;i++;continue;   // 🤖 2026-12-30: sh を追加
     }
-    if(cur&&!blanks&&!isBlockStart(line)){cur.body.push(line.trim());i++;continue;}
+    if(cur&&!blanks&&!isBlockStart(line)){cur.body.push(line.trim());if(sh){const k=line.length-line.trimStart().length;cur.sh.push(sh[i].slice(k,k+line.trim().length));}i++;continue;}   // 🤖 2026-12-30: sh を追加
     break;
   }
   let html='',anyTask=false;
@@ -9993,7 +10015,7 @@ function list(lines,i){
       task='<input type="checkbox" contenteditable="false"'+(tm[1]!==' '?' checked':'')+'> ';
       body=body.slice(tm[0].length);
     }
-    let inner=blocks(body.split('\n'));
+    let inner=blocks(body.split('\n'),undefined,undefined,it.sh?it.sh.join('\n').slice(tm?tm[0].length:0).split('\n'):undefined);   // 🤖 2026-12-30: 影の行も同じ位置で切って渡す
     if(!loose)inner=inner.replace(/^<p>([\s\S]*?)<\/p>/,'$1');
     html+='<li'+(tm?' class="task"':'')+(it.gap?' data-gap="1"':'')+'>'+task+inner+'</li>';
   });
@@ -10009,7 +10031,7 @@ function isStateDiagram(buf){
   while(k<buf.length&&(!buf[k].trim()||buf[k].trim().startsWith('%%')))k++;
   return k<buf.length&&/^stateDiagram(?:-v2)?\s*(?:%%.*)?$/.test(buf[k].trim());
 }
-function blocks(lines,map,ln){   // ln: 本文の 1 行・空行ごとに 1 要素にする (編集モードのプレビュー)
+function blocks(lines,map,ln,sh){   // ln: 本文の 1 行・空行ごとに 1 要素にする (編集モードのプレビュー)。🤖 2026-12-30: sh = 影の行 (文書にタブがある時だけ。mdToHtml を参照)
   if(map&&!VIEW_MODE)ln=1;   // 🤖 2026-12-26
   const out=[];let i=0,i0=0,m;
   const add=(html,ed)=>{
@@ -10026,14 +10048,15 @@ function blocks(lines,map,ln){   // ln: 本文の 1 行・空行ごとに 1 要�
     if(m=line.match(RE_FENCE)){
       const ch=m[1][0],len=m[1].length,lang=m[2]||'';
       const close=new RegExp('^ {0,3}\\'+ch+'{'+len+',}[ \t]*$');
-      const buf=[];i++;
-      while(i<lines.length&&!close.test(lines[i]))buf.push(lines[i++]);
+      const buf=[],sb=[];i++;   // 🤖 2026-12-30: sb = 中身の影の行
+      while(i<lines.length&&!close.test(lines[i])){if(sh)sb.push(sh[i]);buf.push(lines[i++]);}   // 🤖 2026-12-30: sb を追加
       const ind=line.match(/^ */)[0];
       const same=i<lines.length&&lines[i].replace(/[ \t]+$/,'')===ind+m[1];
       const state=same&&lang==='mermaid'&&isStateDiagram(buf);
       const seq=same&&!state&&(lang==='plantuml'||lang==='puml'||(lang==='mermaid'&&/^[ \t]*sequenceDiagram\b/m.test(buf.join('\n'))));
       if(i<lines.length)i++;
-      add('<pre class="code"'+(lang?' data-lang="'+esc(lang)+'"':'')+'><code>'+esc(buf.join('\n'))+'</code></pre>',state?'state':seq?'seq':'');
+      const cutInd=l=>ind?l.replace(new RegExp('^ {1,'+ind.length+'}'),''):l,body=sh?buf.map((l,k)=>tabBack(sb[k].slice(l.length-cutInd(l).length))):ind?buf.map(cutInd):buf;   // 🤖 2026-12-30: 字下げした囲みは、その字下げ分までを中身の各行から取り除く (CommonMark 4.5)。文書にタブがある時は、影の行から取り出す (タブのまま表示)
+      add('<pre class="code"'+(lang?' data-lang="'+esc(lang)+'"':'')+'><code>'+esc(body.join('\n'))+'</code></pre>',state?'state':seq?'seq':'');   // 🤖 2026-12-30: buf → body
       continue;
     }
     if(m=line.match(RE_HEAD)){
@@ -10043,14 +10066,21 @@ function blocks(lines,map,ln){   // ln: 本文の 1 行・空行ごとに 1 要�
     }
     if(RE_HR.test(line)){i++;add('<hr>');continue;}
     if(RE_QUOTE.test(line)){
-      const buf=[];
-      while(i<lines.length&&(RE_QUOTE.test(lines[i])||(buf.length&&lines[i].trim()&&!isBlockStart(lines[i]))))
-        buf.push(lines[i++].replace(RE_QUOTE,''));
-      add('<blockquote>'+blocks(buf,null,ln)+'</blockquote>');
+      const buf=[],sb=[];   // 🤖 2026-12-30: sb = 影の行
+      while(i<lines.length&&(RE_QUOTE.test(lines[i])||(buf.length&&lines[i].trim()&&!isBlockStart(lines[i])))){
+        const c=lines[i].replace(RE_QUOTE,'');if(sh)sb.push(sh[i].slice(lines[i].length-c.length));buf.push(c);i++;   // 🤖 2026-12-30: 影の行も同じ位置で切る
+      }
+      add('<blockquote>'+blocks(buf,null,ln,sh?sb:undefined)+'</blockquote>');   // 🤖 2026-12-30: sb を渡す
       continue;
     }
-    if(RE_ITEM.test(line)){const r=list(lines,i);i=r.i;add(r.html);continue;}
+    if(RE_ITEM.test(line)){const r=list(lines,i,sh);i=r.i;add(r.html);continue;}   // 🤖 2026-12-30: sh を渡す
     if(isTable(lines,i)){const r=table(lines,i);i=r.i;add(r.html,'table');continue;}
+    if(/^ {4}/.test(line)){   // 🤖 2026-12-30: 空白 4 つ以上の字下げで始まる行はコード (CommonMark 4.4)。字下げの行が続く間と、その間の空行までを 1 つのコードにする。本文の途中の行はここへ来ない (本文の続き)。リストの記号・表で始まる行は、このアプリではリスト・表のまま
+      const at=k=>sh?tabBack(sh[k].slice(4)):lines[k].slice(4),code=[at(i)];i++;   // at: 文書にタブがある時は、影の行から取り出す (タブのまま表示)
+      for(let j;;){j=i;while(j<lines.length&&!lines[j].trim())j++;if(j>=lines.length||!/^ {4}/.test(lines[j]))break;while(i<=j)code.push(at(i++));}
+      add('<pre class="code" data-ind="1"><code>'+esc(code.join('\n'))+'</code></pre>');
+      continue;
+    }   // 🤖 2026-12-30: ここまで
     const buf=[line];i++;
     while(i<lines.length&&lines[i].trim()&&!isBlockStart(lines[i])&&!isTable(lines,i))buf.push(lines[i++]);
     if(ln){   // 🤖 2026-12-26
@@ -10063,7 +10093,18 @@ function blocks(lines,map,ln){   // ln: 本文の 1 行・空行ごとに 1 要�
   }
   return out.join('\n');
 }
-const mdToHtml=(text,map,ln)=>blocks(String(text).replace(/\r\n?/g,'\n').replace(/\u200B/g,'').split(NUL).join('').replace(/\t/g,'    ').split('\n'),map,ln);
+/* 🤖 2026-12-30: タブは、4 桁ごとのタブ位置までの空白として読む (CommonMark 2.2)。コードの中身ではタブのまま表示するため、広げる前の位置を「影の行」に覚える
+   tabLine: 1 行 → [広げた行, 影の行]。影の行は広げた行と同じ長さで、タブを広げた所だけ \t (1 桁目) と TAB_F (2 桁目以降)
+   tabBack: 影の行 (切り出した後) → 表示する文字。欠けていないタブは \t、字下げとして一部が使われたタブは残りの桁数の空白 */
+const TAB_F='\uE00F';
+const tabLine=l=>{let a='',b='',p=0;for(let k;(k=l.indexOf('\t',p))>=0;p=k+1){const t=l.slice(p,k),n=4-(a.length+t.length)%4;a+=t+' '.repeat(n);b+=t+'\t'+TAB_F.repeat(n-1);}const t=l.slice(p);return[a+t,b+t];};
+const tabBack=s=>s.replace(/\t\uE00F*/g,'\t').replace(/\uE00F/g,' ');
+const mdToHtml=(text,map,ln)=>{
+  const t=String(text).replace(/\r\n?/g,'\n').replace(/\u200B/g,'').split(NUL).join('');
+  if(!t.includes('\t'))return blocks(t.split('\n'),map,ln);   // タブのない文書は、これまでと同じ
+  const a=[],b=[];for(const l of t.split('\n')){const r=l.includes('\t')?tabLine(l):[l,l];a.push(r[0]);b.push(r[1]);}
+  return blocks(a,map,ln,t.includes(TAB_F)?undefined:b);   // 文書が目印と同じ文字を含む時は、影の行を使わない (コードの中のタブも空白で表示)
+};   // 🤖 2026-12-30: ここまで
 
 /* ===================================================================
  * 第3部 HTML -> Markdown（プレビュー直接編集の書き戻し）
@@ -10229,6 +10270,10 @@ function blockNode(n,opt){
   }
   if(tag==='PRE'){
     const code=codeText(n),codeEl=n.querySelector('code');
+    if(n.dataset.ind&&!opt.fence&&(n.parentNode===mdEl||opt.top)){   // 🤖 2026-12-30: 字下げで書かれたコードは、字下げのまま書き戻す。その書き方では同じコードにならない時 (空・空行で始まる・先頭がリストや表に読める) と、リストや引用の中では、下の囲みで書く
+      const t=code.split('\n').map(l=>l?'    '+l:'').join('\n'),h=htmlOf(mdToHtml(t,null,1)),e=h.children.length===1?h.firstElementChild:null;
+      if(e&&e.nodeName==='PRE'&&e.dataset.ind&&codeText(e)===code)return t;
+    }   // 🤖 2026-12-30: ここまで
     const lang=n.getAttribute('data-lang')||(codeEl&&(String(codeEl.className).match(/language-([\w+#.-]+)/)||[])[1])||'';
     let f='```';for(const r of code.match(/^ {0,3}`{3,}/gm)||[])if(r.trim().length>=f.length)f='`'.repeat(r.trim().length+1);
     return f+lang+'\n'+code+'\n'+f;
@@ -10315,11 +10360,12 @@ function editedMd1(el){
   const now=blockNode(el),b=el._b;
   if(!b||!now)return now;
   const raw=rawOf(b);
-  if(b.canon===undefined){const h=htmlOf(mdToHtml(raw,null,1));b.canon=h.children.length===1?blockNode(h.children[0]):'';}
+  if(b.canon===undefined){const h=htmlOf(mdToHtml(raw,null,1)),c=h.children[0];b.canon=h.children.length===1?blockNode(c,c.nodeName==='PRE'?{soft:1,ln:1,top:1}:undefined):'';}   // 🤖 2026-12-30: 字下げのコードは、字下げの書き方を基準にする (top)
   if(!b.canon||b.canon===raw)return now;
   if(now===b.canon)return raw;
   if(el.nodeName==='P'&&!raw.includes('\n'))return now;   // 🤖 2026-12-26
-  const m=merge3(b.canon,now,raw,'mine').text;
+  const fi=el.nodeName==='PRE'?(/^ {1,3}(?=\x60{3,}|~{3,})/.exec(raw)||[''])[0]:'',ti=el.nodeName==='PRE'&&/^\t/.test(raw),put=t=>fi?t.split('\n').map(l=>l?fi+l:l).join('\n'):ti&&/^ {4}/.test(t)?t.replace(/^ {4}/gm,'\t'):t;   // 🤖 2026-12-30: 字下げした囲みのコードは、書き直した行も同じ字下げで書く。タブで字下げしたコード (ti) は、タブの字下げで書く
+  const m=merge3(put(b.canon),put(now),raw,'mine').text;   // 🤖 2026-12-30: put を追加
   return m!==now&&lookOf(m)===lookOf(now)?m:now;
 }
 
@@ -11624,7 +11670,7 @@ function preTab(pre,back){
     if(!back&&a===b)return[t.slice(0,a)+'  '+t.slice(b),a+2,a+2];
     const l0=t.lastIndexOf('\n',a-1)+1,l1=Math.max(b>a&&t[b-1]==='\n'?b-1:b,l0),e=t.indexOf('\n',l1),end=e<0?t.length:e;
     let da=0,sum=0;
-    const nu=t.slice(l0,end).split('\n').map((l,i)=>{const d=back?-l.match(/^ {0,2}/)[0].length:l?2:0;if(!i)da=d;sum+=d;return d<0?l.slice(-d):' '.repeat(d)+l;}).join('\n');
+    const nu=t.slice(l0,end).split('\n').map((l,i)=>{const d=back?-l.match(/^(?:\t| {0,2})/)[0].length:l?2:0;if(!i)da=d;sum+=d;return d<0?l.slice(-d):' '.repeat(d)+l;}).join('\n');   // 🤖 2026-12-30: Shift+Tab は、行頭のタブも 1 つ外す
     return[t.slice(0,l0)+nu+t.slice(end),Math.max(l0,a+da),Math.max(l0,b+sum)];
   });
 }
@@ -11717,7 +11763,7 @@ mdEl.addEventListener('keydown',e=>{
   if(e.key==='Tab'){
     if(name==='PRE'){e.preventDefault();preTab(b,e.shiftKey);return syncFromPreview();}
     const all=selUnits().map(liOf).filter(Boolean),set=new Set(all),lis=[...set].filter(li=>{for(let p=liOf(li.parentNode);p;p=liOf(p.parentNode))if(set.has(p))return false;return true;});
-    if(!lis.length||/^(TD|TH)$/.test(name))return;
+    if(!lis.length||/^(TD|TH)$/.test(name)){e.preventDefault();return;}   // 🤖 2026-12-30: 見出し・本文・引用での Tab は何もしない (ブラウザに任せると、フォーカスがチェックボックスなどへ移り、続けて打てなくなっていた)
     e.preventDefault();
     keepSel(()=>{if(e.shiftKey)lis.forEach(outdentLi);else if(!indentLis(lis))flash('先頭の項目は、字下げしても同じ階層のままです');tidyLists();});
     return syncFromPreview();
@@ -12052,7 +12098,7 @@ mdEl.addEventListener('focusout',e=>{if(e.target._emb&&e.target.classList.contai
 mdEl.addEventListener('keydown',e=>{
   const box=e.target;
   if(!box._emb||!box.classList.contains('pick')||e.altKey)return;
-  if(e.ctrlKey||e.metaKey){const c=e.key.toLowerCase();if(!e.shiftKey&&(c==='x'||c==='c')){e.preventDefault();if(!e.repeat)c==='x'?embRemove(box,true):embCopy(box);}return;}
+  if(e.ctrlKey||e.metaKey){const c=e.key.toLowerCase();if(!e.shiftKey&&(c==='x'||c==='c')){e.preventDefault();if(!e.repeat)c==='x'?embRemove(box,true):embCopy(box);}else if(!e.shiftKey&&c==='a')e.preventDefault();return;}   // 🤖 2026-12-30: 図を選んでいる間の Ctrl+A は何もしない (ページ全体を選ばない)
   const k=e.key,go=d=>{const n=d>0?box.nextElementSibling:box.previousElementSibling;if(n&&n._emb)embPick(n);else if(!n||isSolid(n)&&n.nodeName!=='PRE')newLine(box,d>0);else caretBeside(d<0?n:null,d>0?n:null);};
   if(k==='Delete'||k==='Backspace'){e.preventDefault();if(!e.repeat)embRemove(box);}
   else if(k==='Enter'){e.preventDefault();newLine(box,!e.shiftKey)._tmp=0;syncFromPreview();}
@@ -12112,6 +12158,30 @@ function joinLn(ps){
   }
   return out.join('\n');
 }
+/* 🤖 2026-12-29: 字下げで始まるブロック (例「  - 項目」) が、リストのすぐ後ろに来た時の書き戻し。
+   前のブロックをリストに変えた・間のブロックを消した等で起きる。元の書き方のままだと、前のリストの中の項目として読まれ、画面と食い違うので、
+   その時だけ先頭の字下げを外す (そのブロック自身の見え方が変わらない外し方のみ。行数は変えない。空白 4 つ以上の字下げも同じ扱い = このアプリは本文として表示する) */
+let outdentMemo=['',''];   // 🤖 2026-12-29
+const edOf=md=>{const m=[];mdToHtml(md,m);return m.map(x=>x.ed).join();};   // 🤖 2026-12-29: 表・図として描くブロックの並び
+function outdentAfterList(t,ps,n){   // 🤖 2026-12-29
+  const ic=n.nodeName==='PRE'&&RE_ICODE.test(t);   // 🤖 2026-12-30: 字下げのコード
+  if(!/^ +\S/.test(t)&&!ic)return t;   // 🤖 2026-12-30: ic を追加 (タブで字下げしたコード)
+  let i=ps.length-1;while(i>=0&&!ps[i].t)i--;
+  if(i<0||!(/^(UL|OL)$/.test(ps[i].el.nodeName)||(ps[i].el.nodeName==='PRE'&&RE_ICODE.test(ps[i].t))))return t;   // 🤖 2026-12-30: 前が字下げのコードの時も同じ (続く字下げの行は、そのコードの続きとして読まれる)
+  if(ic)return blockNode(n,{soft:1,ln:1,fence:1});   // 🤖 2026-12-30: 字下げのコードは字下げを外せないので、囲みで書く
+  const head=ps[i].t+(i<ps.length-1||!near(ps[i],{el:n})?'\n\n':'\n'),key=head+'\u0000'+t;
+  if(outdentMemo[0]===key)return outdentMemo[1];
+  const ls=t.split('\n'),ind=x=>/^ */.exec(x)[0].length,cut=x=>x.replace(/^ +/,''),min=Math.min(...ls.filter(x=>x.trim()).map(ind));
+  const own=lookOf(t),ed=edOf(t),last=ls.length-1;
+  let r=t;
+  const fn=(/^ {1,3}(?=\x60{3,}|~{3,})/.exec(ls[0])||[''])[0].length,fc=fn?[ls.map((x,k)=>k===0||(k===last&&isFence(t))?cut(x):x.slice(Math.min(fn,ind(x)))).join('\n')]:[];   // 🤖 2026-12-30: 字下げした囲み = 囲みの行の字下げを外し、中身からは同じ数までを外す (描画で取り除かれる分なので、見え方は変わらない)
+  for(const c of fc.concat([ls.map(x=>x.slice(Math.min(min,ind(x)))).join('\n'),ls.map((x,k)=>k===0||k===last?cut(x):x).join('\n'),ls.map((x,k)=>k?x:cut(x)).join('\n')])){   // 全行から共通の字下げを外す / 最初と最後の行だけ (コードの囲み) / 最初の行だけ。🤖 2026-12-30: 先頭に fc を追加
+    if(c===t||/^\s/.test(c)||lookOf(c)!==own||edOf(c)!==ed)continue;
+    if(lookOf(head+c)!==lookOf(head+t))r=c;
+    break;
+  }
+  outdentMemo=[key,r];return r;
+}   // 🤖 2026-12-29: outdentAfterList ここまで
 function lineParts(){
   const ps=[];let bare=[];
   const flush=()=>{const t=bare.length?paraMd(bare,{soft:1}):'';if(t)ps.push({t,p:1,el:bare[0]});bare=[];};
@@ -12120,6 +12190,8 @@ function lineParts(){
     if(!n._emb&&!(n.nodeType===1&&(RE_BLOCKTAG.test(n.nodeName)||hasBlock(n)))){bare.push(n);continue;}   // 段落に入っていない文字
     flush();
     let t=blockMd(n);if(n===dashP&&t==='\\-')t='-';if(t===''&&n._tmp)continue;   // 書くまではソースに入れない行 (図の下など)
+    t=outdentAfterList(t,ps,n);   // 🤖 2026-12-29: リストのすぐ後ろに来た、字下げで始まるブロック
+    if(n.nodeName==='P'&&RE_ICODE.test(t)){const q=ps[ps.length-1];if(!(q&&q.p&&q.t))t=t.replace(/^[ \t]+/,'');}   // 🤖 2026-12-30: 空白 4 つ以上 (またはタブ) で始まる本文の行は、前の行の続きの時だけそのまま。それ以外は字下げを外す (コードとして読まれるため)
     ps.push({t,p:n.nodeName==='P'?1:0,el:n});
   }
   flush();return ps;
@@ -12173,7 +12245,7 @@ function overRule(d){
   const box=e=>{const r=document.createRange();r.selectNodeContents(e);const q=[...r.getClientRects()].filter(x=>x.height);return q.length?{t:Math.min(...q.map(x=>x.top)),b:Math.max(...q.map(x=>x.bottom))}:{t:e.getBoundingClientRect().top,b:e.getBoundingClientRect().bottom};};
   const c=s.getRangeAt(0).getClientRects()[0]||t.getBoundingClientRect(),a=box(t);
   if(d<0?c.top>a.t+8:c.bottom<a.b-8)return false;   // 折り返した行の途中
-  if(hr.nodeName==='PRE'){fenceIn(hr);return!!live;}
+  if(hr.nodeName==='PRE'){if(!hasFence(hr))return false;fenceIn(hr);return!!live;}   // 🤖 2026-12-30: 字下げのコードへは、そのまま入る
   if(liveRule(hr,true))return true;
   while(n&&n.nodeName==='HR')n=step(n);
   if(!n||n._emb)return false;
@@ -12268,8 +12340,9 @@ function cutLines(each){
     const lines=[[]];for(const c of [...p.childNodes]){if(c.nodeName==='BR')lines.push([c]);else lines[lines.length-1].push(c);}   // 行 = 先頭の BR と、続く文字
     const hit=lines.map((l,i)=>{
       const a=document.createRange(),x=l[i?1:0],y=l[l.length-1];
-      if(x)a.setStartBefore(x);else a.setStartAfter(l[0]);
-      if(x)a.setEndAfter(y);else a.setEndAfter(l[0]);
+      if(!l.length){a.setStart(p,0);a.setEnd(p,0);}   // 🤖 2026-12-29: 改行で始まる段落は、最初の行が空 (項目の先頭で Shift+Enter → リスト解除 でできる)。ここで例外になり、見出し・リスト・引用のボタンが効かなかった
+      else if(x)a.setStartBefore(x);else a.setStartAfter(l[0]);   // 🤖 2026-12-29: 先頭に else を追加
+      if(x)a.setEndAfter(y);else if(l.length)a.setEndAfter(l[0]);   // 🤖 2026-12-29: if(l.length) を追加
       return r.collapsed?a.comparePoint(r.startContainer,r.startOffset)===0:r.compareBoundaryPoints(Range.END_TO_START,a)<0&&r.compareBoundaryPoints(Range.START_TO_END,a)>0;
     });
     let i0=hit.indexOf(true),i1=hit.lastIndexOf(true);if(i0<0)continue;
@@ -12291,11 +12364,11 @@ function cutLines(each){
 }
 /* 新しく書いたブロックとの間に、空行がないと別の意味になるか (CommonMark の規則と、このアプリの描画の両方で確かめる) */
 function needBlank(a,b){
-  const kind=t=>{const l=t.split('\n');return isFence(t)?'fence':RE_FENCE.test(l[0])?'open':RE_HEAD.test(l[0])?'head':RE_HR.test(l[0])?'hr':RE_QUOTE.test(l[0])?'quote':RE_ITEM.test(l[0])?'list':isTable(l,0)?'table':'p';};
+  const kind=t=>{const l=t.split('\n');return isFence(t)?'fence':RE_FENCE.test(l[0])?'open':RE_HEAD.test(l[0])?'head':RE_HR.test(l[0])?'hr':RE_QUOTE.test(l[0])?'quote':RE_ITEM.test(l[0])?'list':isTable(l,0)?'table':RE_ICODE.test(l[0])?'icode':'p';};   // 🤖 2026-12-30: icode = 字下げのコード
   const x=kind(a),y=kind(b);
   if(x==='p'&&y==='p')return false;   // 本文どうしは、行を並べるだけ
   if(x==='table'||y==='table'||x==='open')return true;
-  const ok=/^(fence|head|hr)$/.test(x)||/^(fence|open|head)$/.test(y)||(y==='quote'&&x!=='quote')||(y==='list'&&/^(p|quote)$/.test(x)&&/^ {0,3}(?:[-*+]|1[.)])(?:\s|$)/.test(b));
+  const ok=/^(fence|head|hr|icode)$/.test(x)||/^(fence|open|head)$/.test(y)||(y==='quote'&&x!=='quote')||(y==='list'&&/^(p|quote)$/.test(x)&&/^ {0,3}(?:[-*+]|1[.)])(?:\s|$)/.test(b));
   return!ok||mdToHtml(a+'\n'+b)!==mdToHtml(a+'\n\n'+b);
 }
 /* リストの各項目が始まる行 */
@@ -12345,7 +12418,10 @@ function caretSrc(){
   go(box);if(!seen)str=M+str;
   str=str.replace(/\u200B/g,'').replace(/\u0003\n/g,'\n');
   const solid=t=>t.replace(/[\s\u0003\u0004\uE001]/g,'');
-  if(box.nodeName==='PRE'){const l=str.slice(0,str.indexOf(M)).split('\n');const ln=Math.min(from+l.length,Math.max(from,to-1));return{li:ln,col:Math.min(l[l.length-1].length,lines[ln].length)};}
+  if(box.nodeName==='PRE'){   // 🤖 2026-12-30: 字下げのコード (囲みの行がない) と、字下げした囲み (その分の字下げを取り除いて表示) の行・列
+    const l=str.slice(0,str.indexOf(M)).split('\n'),top=lines[from].slice(qLead(box,lines[from])),ic=RE_FENCE.test(top)?0:1,ln=Math.min(from+l.length-ic,Math.max(from,to-1)),sp=x=>/^ */.exec(x)[0].length,q=qLead(box,lines[ln]),rest=lines[ln].slice(q);
+    return{li:ln,col:Math.min(q+(ic?icLead(rest):Math.min(sp(rest),sp(top)))+l[l.length-1].length,lines[ln].length)};
+  }   // 🤖 2026-12-30: ここまで
   const rows=str.replace(/\u0004+$/,'').split(/[\n\u0003\u0004]/),row=rows.findIndex(x=>x.includes(M)),full=rows.filter(solid),src=[];
   for(let i=from;i<to;i++)if(lines[i].replace(/^[\s>]+/,'').trim())src.push(i);
   const empty=!solid(rows[row]),nth=rows.slice(0,row).filter(solid).length;
@@ -12374,7 +12450,7 @@ function putCaret(li,col){
   let from=at(t),line=lines[li]||'';
   while(t.nodeName==='BLOCKQUOTE'){const ps=blockParts(t,{soft:1,ln:1});joinLn(ps);let p=null;for(const x of ps)if(x.el&&from+x.at<=li)p=x;if(!p)return caretEnd(t);from+=p.at;t=p.el;if(t.nodeName!=='BLOCKQUOTE')break;}
   if(isList(t)){const a=itemLines(lines,from,t._b?t._b.e:lines.length),i=a.filter(x=>x<=li).length-1,l=t.querySelectorAll('li')[Math.max(0,i)];if(!l)return;const r=ownRange(l);r.collapse(false);const s=getSelection();if(blank(l))return caretStart(l);s.removeAllRanges();s.addRange(r);return;}
-  if(t.nodeName==='PRE'){const c=t.querySelector('code')||t,x=c.firstChild,L=c.textContent.split('\n'),r=Math.max(0,Math.min(li-from-1,L.length-1));if(!x||x.nodeType!==3)return setCaret(c);return setCaret(x,Math.min(x.length,L.slice(0,r).join('\n').length+(r?1:0)+Math.min(col,L[r].length)));}
+  if(t.nodeName==='PRE'){const c=t.querySelector('code')||t,x=c.firstChild,L=c.textContent.split('\n'),top=(lines[from]||'').slice(qLead(t,lines[from])),ic=RE_FENCE.test(top)?0:1,r=Math.max(0,Math.min(li-from-1+ic,L.length-1)),sp=y=>/^ */.exec(y||'')[0].length,q=qLead(t,line),cut=q+(ic?icLead(line.slice(q)):Math.min(sp(line.slice(q)),sp(top)));if(!x||x.nodeType!==3)return setCaret(c);return setCaret(x,Math.min(x.length,L.slice(0,r).join('\n').length+(r?1:0)+Math.min(Math.max(0,col-cut),L[r].length)));}   // 🤖 2026-12-30: ic・cut を追加 (字下げのコードと、字下げした囲み)
   if(blank(t))return setCaret(t);
   const cut=(/^(?: {0,3}> ?)*(?: {0,3}#{1,6}\s+)?/.exec(line)||[''])[0].length;
   let n=htmlOf(inline(line.slice(cut,Math.max(cut,col)))).textContent.length;
@@ -12581,7 +12657,7 @@ function putAt(li,col){
   const t=kids[k];if(!t)return;
   if(t._emb||t.nodeName==='HR')return putCaret(li,col);
   const from=at(t),to=k+1<kids.length?at(kids[k+1]):lines.length,part=lines.slice(from,Math.max(to,li+1));
-  const lead=RE_LEAD.exec(lines[li]||'')[0].length,cc=Math.max(col,t.nodeName==='PRE'?0:lead);
+  const lead=RE_LEAD.exec(lines[li]||'')[0].length,cc=Math.max(col,t.nodeName==='PRE'?(RE_FENCE.test(lines[from]||'')?0:icLead(lines[li])):lead);   // 🤖 2026-12-30: 字下げのコードでは、印を字下げの後ろに入れる (字下げの中に入れると、コードとして読まれなくなる)
   part[li-from]=(part[li-from]||'').slice(0,cc)+M+(part[li-from]||'').slice(cc);
   const f=htmlOf(mdToHtml(part.join('\n'),[])),w=document.createTreeWalker(f,4);let x;
   while((x=w.nextNode())&&!x.nodeValue.includes(M));
@@ -12664,6 +12740,19 @@ function liveRule(hr,end){
 }
 const liveStay=(L,p)=>L.k!=='li'||p.b<L.r.length||!/\s$/.test(L.r);
 /* カーソルが動いた後に呼ぶ: 離れた記号を戻し、触れた所の記号を出す */
+/* 🤖 2026-12-30: チェックリストの項目で、カーソルがチェックボックスより前に来た時 (文書の先頭の項目で ↑ や Ctrl+Home) は、チェックボックスのすぐ後ろへ移す。そのまま打つと、画面ではチェックボックスの前、ソースでは後ろに文字が入っていた */
+function cbCaretFix(){
+  const s=getSelection();if(!s.rangeCount||!s.isCollapsed||live)return false;
+  const n=s.focusNode,el=n&&(n.nodeType===1?n:n.parentNode),li=el&&el.closest?el.closest('li.task'):null;
+  if(!li||!mdEl.contains(li)||el.closest('.raw'))return false;
+  const cb=cbOf(li);if(!cb)return false;
+  const c=document.createRange(),b=document.createRange();
+  try{c.setStart(n,s.focusOffset);c.collapse(true);b.setStartBefore(cb);b.collapse(true);}catch(e){return false;}
+  if(c.compareBoundaryPoints(Range.START_TO_START,b)>0)return false;   // カーソルは、チェックボックスより後ろ
+  const t=cb.nextSibling;
+  if(t&&t.nodeType===3)s.collapse(t,/^[ \u00A0]/.test(t.nodeValue)?1:0);else{b.setStartAfter(cb);b.collapse(true);s.removeAllRanges();s.addRange(b);}
+  return true;
+}   // 🤖 2026-12-30: ここまで
 function liveCheck(){
   if(urlBusy()||liveBusy||VIEW_MODE||!previewEdit||mdComposing||histApplying||ptrDown||pRaf)return;
   const s=getSelection(),on=document.activeElement===mdEl&&s.rangeCount&&mdEl.contains(s.focusNode);
@@ -12676,6 +12765,7 @@ function liveCheck(){
     if(deco&&!live&&deco.k==='fc'&&deco.host===blockEl())return;
     liveOff();
     if(!s.isCollapsed||liveHold)return;
+    if(cbCaretFix())return;   // 🤖 2026-12-30: 移した後の選択の変化で、もう一度ここへ来る
     const c=caretSrc();if(!c)return;
     liveLead(c);if(!live)liveInline(c);
   }finally{liveBusy=false;urlSync();}
@@ -12782,7 +12872,7 @@ mdEl.addEventListener('keydown',e=>{
       if(p){if(p.f===0&&live.k==='li')liveOff();return;}
       const b=blockEl(),li=b&&liOf(b),t=topOf(caretIn());
       if(li&&edgeEmpty(li)){if(liveMark(li,-1))done();return;}
-      if(b&&b.nodeName==='PRE'&&b.parentNode===mdEl&&!codeHead(b)){done();return fenceIn(b);}
+      if(b&&b.nodeName==='PRE'&&b.parentNode===mdEl&&hasFence(b)&&!codeHead(b)){done();return fenceIn(b);}   // 🤖 2026-12-30: hasFence を追加 (字下げのコードには、囲みの行がない)
       if(t&&edgeEmpty(t)&&t.previousElementSibling&&t.previousElementSibling.nodeName==='HR'){if(liveRule(t.previousElementSibling,true))done();}
     }else if(k==='Home'){
       if(p)return;const b=blockEl(),li=b&&liOf(b);if(li&&edgeEmpty(li)&&liveMark(li,0))done();
@@ -12792,7 +12882,7 @@ mdEl.addEventListener('keydown',e=>{
     }else if(k==='ArrowDown'){
       if(live&&live.k==='hr'&&!live.box.nextElementSibling){done();const hr=live.el;liveOff();if(hr.isConnected)newLine(hr,true);}   // 末尾の区切り線の下に、新しい行
     }else if(k==='ArrowUp'){
-      const b=blockEl();if(b&&!p&&b.nodeName==='PRE'&&b.parentNode===mdEl&&!codeHead(b).includes('\n')){done();return fenceIn(b);}
+      const b=blockEl();if(b&&!p&&b.nodeName==='PRE'&&b.parentNode===mdEl&&hasFence(b)&&!codeHead(b).includes('\n')){done();return fenceIn(b);}   // 🤖 2026-12-30: hasFence を追加
     }
     return;
   }
@@ -12816,11 +12906,13 @@ mdEl.addEventListener('keydown',e=>{
   if(k.length===1&&(live?!p:!s.isCollapsed))liveOff();
 },true);
 const codeHead=b=>{const s=getSelection(),r=document.createRange(),c=b.querySelector('code')||b;r.selectNodeContents(c);if(!c.contains(s.focusNode))return'';r.setEnd(s.focusNode,s.focusOffset);return r.toString();};
+const hasFence=b=>b._at!==undefined&&RE_FENCE.test(ta.value.split('\n')[b._at]||'');   // 🤖 2026-12-30: ソースで囲みの行から始まるコードか
 function fenceIn(b){
   if(!deco||deco.host!==b){liveOff();if(blockEl()!==b)setCaret(b.querySelector('code')||b);const c=caretSrc();if(c)liveLead(c);}
   if(deco&&deco.k==='fc'){decoLive();setCaret(live.span.firstChild,live.r.length);}
 }
 mdEl.addEventListener('beforeinput',e=>{
+  if(previewEdit&&!live&&/^insert/.test(e.inputType||''))cbCaretFix();   // 🤖 2026-12-30: 選択の変化の処理より先に入力が来た時も、チェックボックスの前には入れない
   cutText='';if(/^delete/.test(e.inputType||'')&&!live)try{const r=e.getTargetRanges()[0];if(r){const x=document.createRange();x.setStart(r.startContainer,r.startOffset);x.setEnd(r.endContainer,r.endOffset);cutText=x.toString();}}catch(_){}
   if(!live||!previewEdit||mdComposing||e.isComposing)return;
   const p=liveSel();if(!p)return;
@@ -13107,6 +13199,10 @@ function loadText(text,name,handle,meta,silent){
   ta.value=body.replace(/\r\n?/g,'\n').replace(/\u200B/g,'');
   savedSrc=ta.value;dirty=false;
   render();caretInfo();
+  stage.scrollTop=0;ta.scrollTop=0;ta.scrollLeft=0;lnScroll();syncHlPos();   // 🤖 2026-12-29: 別の文書を読み込んだら、プレビューもソース欄も先頭を表示する (前の文書のスクロール位置が残り、先頭が隠れていた)
+  try{ta.setSelectionRange(0,0);}catch(e){}   // 🤖 2026-12-29: カーソルも先頭へ (前の文書でのカーソルが、新しい文書のブロックとブロックの間に残り、画面のカーソルの行とソースのハイライトの行がずれていた)
+  {const s=getSelection();if(s.rangeCount&&mdEl.contains(s.focusNode)){const b=mdEl.firstElementChild;if(document.activeElement===mdEl&&previewEdit&&b&&!isSolid(b))caretStart(b);else s.removeAllRanges();}}   // 🤖 2026-12-29: プレビューで編集していた時は最初の行へ。それ以外は、残ったカーソルを消す
+  caretInfo();   // 🤖 2026-12-29: 行・列の表示とハイライトを合わせ直す
   histReset();   // 🤖 2026-12-20: 新規読込時は Undo 履歴を初期化
   storeLocal();keepHandle();
   opLog.note('開く',name||'',true);
@@ -13732,7 +13828,7 @@ window.addEventListener('hashchange',async()=>{
   if(seq!==hashSeq||!p)return;
   const cleaned=p.text.replace(/\u200B/g,'').replace(/\r\n?/g,'\n');
   if(cleaned!==ta.value){
-    if(VIEW_MODE){ta.value=cleaned;render();}
+    if(VIEW_MODE){ta.value=cleaned;render();stage.scrollTop=0;}   // 🤖 2026-12-29: stage.scrollTop=0 = 表示モードでも、別の文書は先頭から表示
     else loadText(cleaned,'',null,{bom:false,crlf:false,mtime:0,size:-1},true);
     flash('URL (#z=) から読み込みました');
   }

@@ -1,0 +1,108 @@
+// 🤖 AI 生成: 画面の動作確認 (1 対戦を最後まで操作し、表示内容・評価値の表示・エラーの有無を出力)
+// 使い方: node ui-check.cjs <playwright-core の場所> <スクリーンショットの出力先> [<URL。省略時 http://127.0.0.1:8120>]
+//   (server.exe serve --rules … で、人と PC の対戦サーバーを起動した状態で。手順は ../SKILL.md)
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const out = process.argv[3];
+  const base = (process.argv[4] || 'http://127.0.0.1:8120').replace(/\/+$/, '');
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto(base + '/');
+  await page.waitForSelector('#board .side');
+  await page.click('#new');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: out + '/ui-start.png', fullPage: true });
+  const info = () => page.evaluate(() => ({
+    title: document.querySelector('#title').textContent,
+    message: document.querySelector('#message').textContent,
+    turn: document.querySelector('#turn').textContent,
+    conn: document.querySelector('#conn').textContent,
+    sides: [...document.querySelectorAll('#board .side')].map(s => ({
+      name: s.querySelector('.side-name').textContent,
+      counters: [...s.querySelectorAll('.counter')].map(c => c.textContent),
+      zones: [...s.querySelectorAll('.zone')].map(z => ({
+        name: z.querySelector('.zone-name').textContent,
+        cards: z.querySelectorAll('.card').length,
+        backs: z.querySelectorAll('.card.back').length,
+        clickable: z.querySelectorAll('button.card').length,
+        texts: [...z.querySelectorAll('.card:not(.back)')].slice(0, 3).map(c => c.textContent),
+      })),
+    })),
+    choices: [...document.querySelectorAll('#choices button')].map(b => b.querySelector('.choice-label').textContent + ' = ' + (b.querySelector('.value') ? b.querySelector('.value').textContent : '(値なし)')),
+    best: document.querySelectorAll('#choices .value.best').length,
+    cardValues: [...document.querySelectorAll('button.card .value')].map(v => v.textContent),
+    hint: (document.querySelector('.hint') || {}).textContent,
+    log: document.querySelectorAll('#log li').length,
+    error: document.querySelector('#error').hidden ? '' : document.querySelector('#error').textContent,
+  }));
+  // 画面の評価値が、サーバーが配信した値 (小数 2 桁に丸めたもの) と同じかを調べる
+  const dataCheck = async label => {
+    const r = await page.evaluate(() => new Promise((res, rej) => {
+      const es = new EventSource('/api/events');
+      es.onmessage = e => {
+        es.close();
+        const snap = JSON.parse(e.data);
+        const f = v => { const h = Math.round(v * 100); return Math.floor(h / 100) + '.' + String(h % 100).padStart(2, '0'); };
+        const want = snap.choices.map(c => f(c.value));
+        const shown = [...document.querySelectorAll('#choices button')].map(b => b.querySelector('.value') ? b.querySelector('.value').textContent : null);
+        const top = want.slice().sort().pop();
+        res({
+          choices: want.length, same: want.filter((w, i) => w === shown[i]).length,
+          bestShown: [...document.querySelectorAll('#choices button')].map(b => !!b.querySelector('.value.best')).join(','),
+          bestWant: want.map(w => w === top).join(','),
+          raw: snap.choices.map(c => c.value).slice(0, 3),
+        });
+      };
+      setTimeout(() => rej('timeout'), 5000);
+    }));
+    data.checks++; data.choices += r.choices; data.same += r.same; if (r.bestShown !== r.bestWant) data.bestDiffer++;
+    if (label) console.log('DATA ' + label + ' ' + JSON.stringify(r));
+  };
+  const data = { checks: 0, choices: 0, same: 0, bestDiffer: 0 };
+  console.log('START ' + JSON.stringify(await info()));
+  let moves = 0, cardClicks = 0, midShot = false;
+  const stat = { buttons: 0, values: 0, bad: 0 };
+  const deadline = Date.now() + 240000;
+  const done = t => /勝ち|引き分け/.test(t);
+  while (Date.now() < deadline) {
+    const turn = await page.textContent('#turn');
+    if (done(turn)) break;
+    if (turn === 'あなたの番') {
+      const before = await page.evaluate(() => document.querySelectorAll('#log li').length);
+      const vs = await page.evaluate(() => ({ n: document.querySelectorAll('#choices button').length, v: [...document.querySelectorAll('#choices button .value')].map(x => x.textContent) }));
+      stat.buttons += vs.n; stat.values += vs.v.length; stat.bad += vs.v.filter(x => !/^[01]\.\d\d$/.test(x)).length;
+      if (moves === 0 || moves === 9) {
+        const i = await info();
+        console.log('MYTURN moves=' + moves + ' choices=' + JSON.stringify(i.choices) + ' best=' + i.best + ' cardValues=' + JSON.stringify(i.cardValues));
+      }
+      await dataCheck(moves === 0 ? 'first' : '');
+      const card = await page.$('button.card');
+      if (card && moves % 3 === 0) { await card.click(); cardClicks++; } else { await page.click('#choices button'); }
+      moves++;
+      await page.waitForFunction(
+        n => document.querySelectorAll('#log li').length > n || /勝ち|引き分け/.test(document.querySelector('#turn').textContent),
+        before, { timeout: 15000 });
+      if (!midShot && moves >= 8) {
+        await page.screenshot({ path: out + '/ui-mid.png', fullPage: true });
+        midShot = true;
+        console.log('MID ' + JSON.stringify(await info()));
+
+      }
+    } else {
+      await page.waitForTimeout(100);
+    }
+  }
+  await page.screenshot({ path: out + '/ui-end.png', fullPage: true });
+  console.log('VALUES ' + JSON.stringify(stat) + ' DATASUM ' + JSON.stringify(data));
+  console.log('END moves=' + moves + ' cardClicks=' + cardClicks + ' ' + JSON.stringify(await info()));
+  await page.click('#new');
+  await page.waitForFunction(() => !/勝ち|引き分け/.test(document.querySelector('#turn').textContent), null, { timeout: 5000 });
+  const again = await info();
+  console.log('NEWGAME turn=' + again.turn + ' log=' + again.log);
+  console.log('ERRORS ' + JSON.stringify(errors));
+  await browser.close();
+  console.log('CLOSED');
+})().catch(e => { console.log('FAIL ' + e); process.exit(1); });

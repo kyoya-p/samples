@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BSCardScouter — 利用者確認UI &amp; 診断</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="conn-dot"></span>
+      <div>
+        <h1>BSCardScouter</h1>
+        <div class="subtitle">バトルスピリッツ カード認識 / オーバーレイ / モデル切替 / LLM診断</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="badge" id="mode-badge">mode: -</span> <!-- 🤖 撮影モード表示 (live / still) -->
+      <span class="badge" id="active-model-badge">model: -</span>
+      <span class="badge" id="power-badge">power: -</span>
+      <a class="btn" href="/camera" target="_blank" rel="noopener">スマホカメラ送信 (/camera)</a>
+      <button class="btn" id="btn-poll-toggle">ライブ監視: OFF</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">ライブFPS (目標 10.0)</div>
+        <div class="kpi-value" id="kpi-fps">-</div>
+        <div class="kpi-sub" id="kpi-fps-sub">処理フレーム基準</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">検出時間</div>
+        <div class="kpi-value" id="kpi-detect">-</div>
+        <div class="kpi-sub">ms / frame</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">推論時間 (目標 ≤100ms)</div>
+        <div class="kpi-value" id="kpi-infer">-</div>
+        <div class="kpi-sub">ms / card</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">検出枚数</div>
+        <div class="kpi-value" id="kpi-count">0</div>
+        <div class="kpi-sub" id="kpi-enrolled">登録特徴量: 0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">メモリ RSS</div>
+        <div class="kpi-value" id="kpi-mem">-</div>
+        <div class="kpi-sub" id="kpi-mem-sub">budget</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">スキップ率 (省電力)</div>
+        <div class="kpi-value" id="kpi-skip">0%</div>
+        <div class="kpi-sub" id="kpi-cam">カメラ: 未接続</div>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <!-- Left: Viewer & Overlay -->
+      <div>
+        <section class="panel">
+          <div class="panel-header">
+            <h2>オーバーレイ表示 / 静止画・動画テスト</h2>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:0.78rem;">
+              <label><input type="checkbox" id="chk-box" checked> 枠線</label>
+              <label><input type="checkbox" id="chk-label" checked> 番号/名称</label>
+              <label><input type="checkbox" id="chk-meta" checked> 信頼度/方式</label>
+              <label><input type="checkbox" id="chk-server-ov"> サーバ描画JPEG</label>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <!-- 🤖 ライブ/スチル撮影モード切替 & スチルボタン追加 -->
+            <button class="btn btn-success" id="btn-capture-still" title="現在の動画フレームまたは接続スマホで高解像度スチル撮影・認識">スチル撮影</button>
+            <button class="btn" id="btn-resume-live" style="display:none;">ライブ再開</button>
+            <label class="btn btn-primary">
+              静止画アップロード
+              <input type="file" id="input-still" accept="image/*" hidden>
+            </label>
+            <label class="btn">
+              動画テスト (.mp4/.webm)
+              <input type="file" id="input-video" accept="video/*" hidden>
+            </label>
+            <button class="btn" id="btn-video-play" disabled>動画再生/認識</button>
+            <button class="btn" id="btn-video-stop" disabled>停止</button>
+            <label style="font-size:0.78rem; color:var(--muted);">
+              送信FPS:
+              <select id="video-fps">
+                <option value="5">5 fps</option>
+                <option value="10" selected>10 fps</option>
+                <option value="15">15 fps</option>
+              </select>
+            </label>
+            <button class="btn" id="btn-force-ocr" title="特徴量キャッシュを使わず強制OCR実行">強制OCR再認識</button>
+          </div>
+
+          <div class="viewer-stage" id="viewer-stage">
+            <div class="viewer-placeholder" id="viewer-placeholder">
+              静止画または動画を選択するか、スマホの <b>/camera</b> から映像を送信してください。
+            </div>
+            <img id="viewer-img" alt="overlay" style="display:none;">
+            <video id="viewer-video" playsinline muted style="display:none;"></video>
+            <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+          </div>
+          <div style="margin-top:8px; display:flex; justify-content:space-between; font-size:0.76rem; color:var(--muted);">
+            <span id="frame-status">待機中</span>
+            <span class="mono" id="frame-timing">-</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>検出カード一覧 (#1..#N) — クリックで修正・特徴量登録</h2>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="cards-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Crop</th>
+                  <th>BSカードNo</th>
+                  <th>カード名</th>
+                  <th>信頼度</th>
+                  <th>方式</th>
+                  <th>ms</th>
+                  <th>修正</th>
+                </tr>
+              </thead>
+              <tbody id="cards-tbody">
+                <tr><td colspan="8" style="color:var(--muted); text-align:center;">未検出</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right: Model switcher, Human verdict, LLM diagnostics -->
+      <div>
+        <section class="panel">
+          <div class="panel-header">
+            <h2>モデル仕様・省電力モード切替</h2>
+            <button class="btn btn-sm" id="btn-clear-cache">キャッシュ消去</button>
+          </div>
+          <div class="form-row">
+            <label for="sel-model">認識モデル</label>
+            <select id="sel-model"></select>
+          </div>
+          <div class="form-row">
+            <label for="sel-power">省電力モード</label>
+            <select id="sel-power">
+              <option value="performance">performance (高精度・高FPS)</option>
+              <option value="balanced" selected>balanced (標準)</option>
+              <option value="eco">eco (低発熱・低バッテリー)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="inp-vlm-url">Local VLM URL</label>
+            <input id="inp-vlm-url" placeholder="http://127.0.0.1:8180/v1/chat/completions">
+          </div>
+          <div class="form-row">
+            <label for="inp-vlm-model">VLM モデル名</label>
+            <input id="inp-vlm-model" placeholder="qwen2.5-vl-3b-instruct">
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px;">
+            <label style="font-size:0.78rem; color:var(--muted);">
+              <input type="checkbox" id="chk-auto-enroll" checked> 認識結果を特徴量に自動登録
+            </label>
+            <label style="font-size:0.78rem; color:var(--muted);">
+              <input type="checkbox" id="chk-vlm-enable"> HybridでVLM併用
+            </label>
+          </div>
+          <div style="margin-top:10px; display:flex; gap:8px;">
+            <button class="btn btn-primary" id="btn-apply-config">設定を適用</button>
+            <button class="btn" id="btn-run-bench">簡易ベンチマーク</button>
+          </div>
+          <div id="model-status-note" style="margin-top:8px; font-size:0.76rem; color:var(--muted);"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>合否判定入力欄 (人間確認)</h2>
+          </div>
+          <div class="verdict-row">
+            <label class="verdict-choice">
+              <input type="radio" name="verdict" value="pass"> <span class="pass">合格</span>
+            </label>
+            <label class="verdict-choice">
+              <input type="radio" name="verdict" value="fail"> <span class="fail">不合格</span>
+            </label>
+          </div>
+          <div style="margin-bottom:8px;">
+            <textarea id="verdict-comment" rows="2" style="width:100%;" placeholder="コメント（誤認識カード、遅延、発熱など）"></textarea>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input id="verdict-expected" style="flex:1;" placeholder="期待カードNo（カンマ区切り・任意）">
+            <button class="btn btn-success" id="btn-submit-verdict">判定を保存</button>
+          </div>
+          <div id="feedback-list" style="margin-top:10px; font-size:0.76rem; color:var(--muted);"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>開発補助診断 (LLM向け)</h2>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm" id="btn-refresh-diag">更新</button>
+              <button class="btn btn-sm" id="btn-copy-report">Report コピー</button>
+              <a class="btn btn-sm" href="/api/diagnostics/summary" target="_blank">JSON</a>
+            </div>
+          </div>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="tab-report">レポート</button>
+            <button class="tab-btn" data-tab="tab-captures">採取バンドル</button> <!-- 🤖 不合格/未認識スチル採取タブ -->
+            <button class="tab-btn" data-tab="tab-events">イベント</button>
+            <button class="tab-btn" data-tab="tab-snaps">スナップショット</button>
+            <button class="tab-btn" data-tab="tab-pair">スマホ接続</button>
+          </div>
+          <div class="tab-pane active" id="tab-report">
+            <pre class="report-box" id="diag-report">読み込み中...</pre>
+          </div>
+          <div class="tab-pane" id="tab-captures">
+            <div id="diag-captures" style="font-size:0.76rem; color:var(--muted);">読み込み中...</div>
+          </div>
+          <div class="tab-pane" id="tab-events">
+            <pre class="report-box" id="diag-events">読み込み中...</pre>
+          </div>
+          <div class="tab-pane" id="tab-snaps">
+            <div class="snap-grid" id="diag-snaps"></div>
+          </div>
+          <div class="tab-pane" id="tab-pair">
+            <div id="pair-info" style="font-size:0.78rem;">読み込み中...</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="status-toast" id="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

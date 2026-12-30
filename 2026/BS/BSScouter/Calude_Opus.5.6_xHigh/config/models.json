@@ -1,0 +1,28 @@
+{
+  "_comment": "🤖 AI生成 (Claude Opus 5.6): 認識モデルの構成。stages の順に試し、No が確定した時点で終了。UI / POST /api/model で実行中に切替",
+  "default": "hybrid",
+  "ocr": {"det_side": 320, "threads": 2, "min_card_px": 450, "rec_model": null, "det_model": null},
+  "llm": {
+    "qwen3.5-0.8b": {
+      "model": "models/Qwen3.5-0.8B-Q8_0.gguf",
+      "mmproj": "models/mmproj-Qwen3.5-0.8B-Q8_0.gguf",
+      "prompt": "Transcribe all text in this image exactly as printed. Output only the text.",
+      "grammar": false, "max_tokens": 64, "ctx": 2048, "threads": 3, "timeout_s": 60,
+      "request": {"chat_template_kwargs": {"enable_thinking": false}}
+    },
+    "paddleocr-vl-1.8": {
+      "model": "models/PaddleOCR-VL-1.8-BF16.gguf",
+      "mmproj": "models/mmproj-PaddleOCR-VL-1.8.gguf",
+      "prompt": "OCR:",
+      "grammar": false, "max_tokens": 96, "ctx": 2048, "threads": 3, "timeout_s": 60
+    }
+  },
+  "profiles": [
+    {"id": "hybrid", "label": "ハイブリッド (特徴照合 + OCR照合)", "stages": ["visual", "ocr"]},
+    {"id": "hybrid_llm", "label": "ハイブリッド + Local LLM (未解決カードのみ LLM)", "stages": ["visual", "ocr", "llm"], "llm": "qwen3.5-0.8b"},
+    {"id": "visual", "label": "特徴照合のみ (最速)", "stages": ["visual"]},
+    {"id": "ocr", "label": "No印字 OCR のみ (カタログ不要)", "stages": ["ocr"]},
+    {"id": "llm_qwen", "label": "Local LLM のみ (Qwen3.5-0.8B)", "stages": ["llm"], "llm": "qwen3.5-0.8b"},
+    {"id": "llm_paddle", "label": "Local LLM のみ (PaddleOCR-VL 1.8)", "stages": ["llm"], "llm": "paddleocr-vl-1.8"}
+  ]
+}

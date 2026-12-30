@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BSCardScouter — 利用者確認UI &amp; 診断コンソール</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>BSCardScouter</span>
+      <span id="hdrModeBadge" class="badge ok">MODE: LIVE</span> <!-- 🤖 AI 追記 (2026-12-28): 撮影モード表示 -->
+      <span id="hdrModelBadge" class="badge">loading...</span>
+      <span id="hdrWsBadge" class="badge warn">WS: connecting</span>
+      <span id="hdrMemBadge" class="badge">RAM: --</span>
+    </div>
+    <div class="nav-links">
+      <input id="tokenInput" type="password" placeholder="API Token (Bearer / X-API-Key)" style="width:210px" />
+      <button id="btnSaveToken" class="btn">認証設定</button>
+      <a class="btn primary" href="/camera" target="_blank">スマホ定点カメラApp</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: Live Overlay Stage + Detected Cards -->
+    <section>
+      <div class="card">
+        <h2>
+          <span>オーバーレイ出力ビューア</span>
+          <span id="frameIdLabel" class="bs-card-meta">frame: --</span>
+        </h2>
+
+        <div class="metrics-grid">
+          <div class="metric"><div class="k">検出カード数</div><div id="mDetected" class="v">0</div></div>
+          <div class="metric"><div class="k">識別完了数</div><div id="mRecognized" class="v">0</div></div>
+          <div class="metric"><div class="k">ライブ FPS</div><div id="mFps" class="v">0.0</div></div>
+          <div class="metric"><div class="k">検出 (ms)</div><div id="mDetMs" class="v">0.0</div></div>
+          <div class="metric"><div class="k">推論/枚 (ms)</div><div id="mInfMs" class="v">0.0</div></div>
+          <div class="metric"><div class="k">視覚インデックス</div><div id="mVisCount" class="v">0</div></div>
+        </div>
+
+        <!-- 🤖 AI 修正 (2026-12-28): ライブ/スチル撮影モード切替ボタン（PC側からのスチルシャッター指示 & ライブ復帰）を追加 -->
+        <div class="toolbar">
+          <button id="btnCaptureStill" class="btn success">スチル撮影 (カメラ指示)</button>
+          <button id="btnResumeLive" class="btn" disabled>ライブ復帰</button>
+          <label class="btn primary" style="cursor:pointer">
+            静止画を認識
+            <input id="stillFileInput" type="file" accept="image/*" style="display:none" />
+          </label>
+          <label class="btn" style="cursor:pointer">
+            動画を解析 (FPS実測)
+            <input id="videoFileInput" type="file" accept="video/*" style="display:none" />
+          </label>
+          <button id="btnToggleMjpeg" class="btn">ライブMJPEG開始</button>
+          <button id="btnRefreshLatest" class="btn">最新フレーム取得</button>
+          <span id="uploadStatus" class="bs-card-meta"></span>
+        </div>
+
+        <div class="stage-wrap">
+          <img id="overlayImg" alt="BS Card Overlay" style="display:none" />
+          <div id="stagePlaceholder" class="stage-placeholder">
+            静止画/動画をアップロードするか、<a href="/camera" style="color:var(--accent)">カメラApp</a>から動画共有を開始すると<br/>
+            BSカードNoをオーバーレイ表示します。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>認識カード詳細 (#1〜#6+)</span>
+          <span id="keyframeAlert" class="badge warn" style="display:none">低解像度: 高画質キーフレーム要求中</span>
+        </h2>
+        <div id="cardsGrid" class="cards-grid">
+          <div class="bs-card-meta">まだ検出結果がありません。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Model Switcher + Human Pass/Fail + LLM Diagnostics + Pairing -->
+    <aside>
+      <div class="card">
+        <h2><span>モデル仕様切替 &amp; パラメータ</span></h2>
+        <div class="form-row">
+          <label for="modelSelect">認識エンジン仕様</label>
+          <select id="modelSelect"></select>
+        </div>
+        <div id="modelDesc" class="bs-card-meta" style="margin-bottom:8px"></div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="cfgTargetFps">目標 FPS</label>
+            <input id="cfgTargetFps" type="number" min="1" max="30" step="1" value="10" />
+          </div>
+          <div class="form-row">
+            <label for="cfgConfThr">信頼度閾値</label>
+            <input id="cfgConfThr" type="number" min="0.1" max="0.95" step="0.05" value="0.45" />
+          </div>
+          <div class="form-row">
+            <label for="cfgVlmUrl">Local VLM Base URL</label>
+            <input id="cfgVlmUrl" type="text" placeholder="http://127.0.0.1:8080/v1" />
+          </div>
+          <div class="form-row">
+            <label for="cfgVlmModel">Local VLM モデル名</label>
+            <input id="cfgVlmModel" type="text" placeholder="qwen2.5-vl-3b" />
+          </div>
+        </div>
+        <div class="toolbar">
+          <label class="inline"><input id="cfgTracker" type="checkbox" checked /> ライブトラッカー</label>
+          <label class="inline"><input id="cfgAutoLearn" type="checkbox" checked /> 視覚インデックス自動学習</label>
+          <label class="inline"><input id="cfgVlmFallback" type="checkbox" /> VLMフォールバック</label>
+        </div>
+        <div class="toolbar">
+          <button id="btnApplyModel" class="btn primary">モデル切替・設定適用</button>
+          <button id="btnClearIndex" class="btn danger">視覚インデックス初期化</button>
+        </div>
+        <div id="modelStatus" class="bs-card-meta"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>合否判定（人間確認）</span>
+          <a id="btnExportEval" class="btn" href="#" target="_blank">Markdown出力</a>
+        </h2>
+        <div class="eval-box">
+          <div class="verdict-radios">
+            <label class="pass"><input type="radio" name="verdict" value="pass" checked /> 合格 (PASS)</label>
+            <label class="fail"><input type="radio" name="verdict" value="fail" /> 不合格 (FAIL)</label>
+          </div>
+          <div class="form-row">
+            <label for="evalComment">コメント（誤認識・遅延・照明等の所見）</label>
+            <textarea id="evalComment" placeholder="例: 6枚中6枚すべて正確なBSカードNoが重畳表示された。"></textarea>
+          </div>
+          <div class="toolbar">
+            <button id="btnSubmitEval" class="btn success">合否判定を記録</button>
+            <span id="evalStatus" class="bs-card-meta"></span>
+          </div>
+        </div>
+        <div id="evalHistory" class="history-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>LLM 開発補助診断API</span>
+          <span class="toolbar" style="margin:0">
+            <button id="btnSaveSnapshot" class="btn">スナップショット保存</button> <!-- 🤖 AI 追記 (2026-12-28) -->
+            <button id="btnLoadDiag" class="btn">診断更新</button>
+            <button id="btnCopyReport" class="btn primary">Markdownコピー</button>
+          </span>
+        </h2>
+        <div id="diagHints" class="bs-card-meta" style="margin-bottom:8px"></div>
+        <pre id="diagReportPre" class="log-pre">「診断更新」を押すと実機・サーバ診断レポートを表示します。</pre>
+        <!-- 🤖 AI 追記 (2026-12-28): 自動採取スナップショット一覧 (data/snapshots/) -->
+        <div style="margin-top:8px;font-size:12px;color:var(--muted)">自動採取スナップショット (不合格 / スチル未認識 / 手動)</div>
+        <div id="snapshotsList" class="history-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Androidカメラ接続情報 (LAN)</span>
+          <!-- 🤖 AI 追記 (2026-12-29): スマホ接続QRコード表示 -->
+          <button id="btnRefreshQr" class="btn">QR更新</button>
+        </h2>
+        <div class="form-row">
+          <label>スマホブラウザ定点カメラURL (HTTPS 8504 / HTTP 8104)</label>
+          <input id="pairingUrlInput" type="text" readonly />
+        </div>
+        <!-- 🤖 AI 追記 (2026-12-29): オフライン生成QRコード画像表示枠 -->
+        <div style="margin:8px 0">
+          <img id="pairingQrImg" alt="スマホカメラ接続QRコード" style="display:none;width:210px;height:210px;image-rendering:pixelated;background:#fff;padding:6px;border-radius:6px" />
+          <div id="pairingQrStatus" class="bs-card-meta"></div>
+        </div>
+        <div class="bs-card-meta">
+          AndroidスマホからはLAN IP + HTTPS (ポート8504) で開くと背面カメラ `getUserMedia` が動作します。
+          ネイティブAndroid版は `android-camera/` をビルドして同じURL/トークンを設定してください。
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/assets/viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BSCardScouter — スマホカメラ送信</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; height:100%; background:#000; color:#e2e8f0; font-family: system-ui, sans-serif; overflow:hidden; }
+  .wrap { position:relative; width:100vw; height:100dvh; display:flex; flex-direction:column; }
+  .view { position:relative; flex:1; background:#000; overflow:hidden; }
+  video { width:100%; height:100%; object-fit:cover; }
+  canvas#overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .hud-top { position:absolute; top:10px; left:10px; right:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; z-index:10; }
+  .badge { background:rgba(11,16,26,.82); border:1px solid #334155; border-radius:999px; padding:5px 10px; font-size:12px; font-weight:700; }
+  .badge.ok { color:#34d399; border-color:#34d399; }
+  .badge.err { color:#fb7185; border-color:#fb7185; }
+  .controls { background:#0b101a; border-top:1px solid #1e293b; padding:10px 12px; display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  button, select, label.btn { background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; padding:9px 12px; font-size:13px; font-weight:700; }
+  button.primary { background:#38bdf8; color:#0b101a; border:none; flex:1; }
+  button.stop { background:#fb7185; color:#0b101a; border:none; flex:1; }
+  #msg { position:absolute; bottom:74px; left:12px; right:12px; background:rgba(11,16,26,.88); border-radius:8px; padding:8px 10px; font-size:12px; display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="view">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="hud-top">
+      <span id="statusBadge" class="badge">待機中</span>
+      <span id="kpiBadge" class="badge">0枚 / - fps</span>
+    </div>
+    <div id="msg"></div>
+  </div>
+  <div class="controls">
+    <button id="toggleBtn" class="primary" onclick="toggleStream()">カメラ送信開始</button>
+    <select id="fpsSel">
+      <option value="6">6 fps</option>
+      <option value="10" selected>10 fps</option>
+      <option value="15">15 fps</option>
+    </select>
+    <label class="btn">写真送信<input type="file" accept="image/*" capture="environment" style="display:none" onchange="sendPhoto(this)"></label>
+  </div>
+</div>
+
+<script>
+const PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const octx = overlay.getContext('2d');
+const captureCanvas = document.createElement('canvas');
+const cctx = captureCanvas.getContext('2d');
+
+let stream = null;
+let ws = null;
+let timer = null;
+let sending = false;
+let latestMeta = null;
+
+function showMsg(text) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.style.display = text ? 'block' : 'none';
+}
+
+function setStatus(text, cls = '') {
+  const el = document.getElementById('statusBadge');
+  el.textContent = text;
+  el.className = 'badge ' + cls;
+}
+
+function drawOverlay() {
+  const w = overlay.clientWidth;
+  const h = overlay.clientHeight;
+  if (overlay.width !== w || overlay.height !== h) {
+    overlay.width = w;
+    overlay.height = h;
+  }
+  octx.clearRect(0, 0, w, h);
+  const cards = (latestMeta && latestMeta.cards) || [];
+  octx.font = 'bold 14px system-ui, sans-serif';
+  cards.forEach(c => {
+    const color = PALETTE[(c.index - 1) % PALETTE.length];
+    const pts = c.points || [];
+    if (pts.length !== 4) return;
+    octx.strokeStyle = color;
+    octx.lineWidth = 3;
+    octx.beginPath();
+    octx.moveTo(pts[0][0] * w, pts[0][1] * h);
+    for (let i = 1; i < 4; i++) octx.lineTo(pts[i][0] * w, pts[i][1] * h);
+    octx.closePath();
+    octx.stroke();
+
+    const bx = Math.max(4, Math.min(...pts.map(p => p[0])) * w);
+    const by = Math.max(24, Math.min(...pts.map(p => p[1])) * h);
+    const label = c.cardNo ? `#${c.index} ${c.cardNo}` : `#${c.index} ...`;
+    const tw = octx.measureText(label).width;
+    octx.fillStyle = 'rgba(11,16,26,0.86)';
+    octx.fillRect(bx, by - 20, tw + 12, 22);
+    octx.fillStyle = '#fff';
+    octx.fillText(label, bx + 6, by - 4);
+  });
+}
+
+async function startStream() {
+  showMsg('');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus('HTTPSが必要', 'err');
+    showMsg('ブラウザのカメラAPIを使うには HTTPS 接続（または USB adb reverse の localhost）が必要です。右の「写真送信」は HTTP でも利用できます。');
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+  } catch (e) {
+    setStatus('カメラ起動失敗', 'err');
+    showMsg('カメラ権限を許可してください: ' + e.message);
+    return;
+  }
+
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws/camera`);
+  ws.onopen = () => {
+    setStatus('PCへ送信中', 'ok');
+    const fps = Number(document.getElementById('fpsSel').value) || 10;
+    timer = setInterval(pushFrame, Math.round(1000 / fps));
+  };
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'meta') {
+      latestMeta = msg.meta;
+      const cards = msg.meta.cards || [];
+      const hits = cards.filter(c => c.cardNo).length;
+      document.getElementById('kpiBadge').textContent = `${cards.length}枚(識別${hits}) / ${msg.meta.fps || 0} fps`;
+      drawOverlay();
+    }
+  };
+  ws.onclose = () => {
+    setStatus('切断', 'err');
+    stopStream();
+  };
+
+  const btn = document.getElementById('toggleBtn');
+  btn.textContent = '送信停止';
+  btn.className = 'stop';
+}
+
+function pushFrame() {
+  if (!ws || ws.readyState !== WebSocket.OPEN || sending || !video.videoWidth) return;
+  if (ws.bufferedAmount > 400000) return; // Backpressure guard
+  sending = true;
+  const maxW = 1280;
+  const scale = Math.min(1, maxW / video.videoWidth);
+  captureCanvas.width = Math.round(video.videoWidth * scale);
+  captureCanvas.height = Math.round(video.videoHeight * scale);
+  cctx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+  captureCanvas.toBlob(blob => {
+    if (blob && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(blob);
+    }
+    sending = false;
+  }, 'image/jpeg', 0.78);
+}
+
+function stopStream() {
+  if (timer) { clearInterval(timer); timer = null; }
+  if (ws) { ws.close(); ws = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  const btn = document.getElementById('toggleBtn');
+  btn.textContent = 'カメラ送信開始';
+  btn.className = 'primary';
+  setStatus('停止');
+}
+
+function toggleStream() {
+  if (ws) stopStream(); else startStream();
+}
+
+async function sendPhoto(input) {
+  if (!input.files || !input.files[0]) return;
+  setStatus('写真解析中...');
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  const res = await fetch('/api/analyze-image', { method: 'POST', body: fd });
+  const data = await res.json();
+  if (data.ok) {
+    const cards = data.meta.cards || [];
+    setStatus(`解析完了 ${cards.length}枚`, 'ok');
+    showMsg(cards.map(c => `#${c.index}:${c.cardNo || 'UNKNOWN'}`).join(' / '));
+  } else {
+    setStatus('解析失敗', 'err');
+  }
+  input.value = '';
+}
+</script>
+</body>
+</html>

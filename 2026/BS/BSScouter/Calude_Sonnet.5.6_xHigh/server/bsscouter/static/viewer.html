@@ -1,0 +1,55 @@
+<!-- 🤖[AI 生成 (Claude)] -->
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSCardScouter 利用者確認</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>利用者確認</h1>
+  <label>カメラ <select id="camera"></select></label>
+  <span id="status" class="dim"></span>
+  <a href="/api/v1/diag/report.md" target="_blank">診断レポート</a>
+</header>
+<main>
+  <section>
+    <h2>オーバーレイ</h2>
+    <img id="stream" class="stream" alt="カメラ未接続">
+  </section>
+  <section>
+    <h2>検出カード</h2>
+    <table>
+      <thead><tr><th>#</th><th>画像</th><th>状態</th><th>BS カード No</th><th></th></tr></thead>
+      <tbody id="cards"></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>合否判定</h2>
+    <p>
+      <label><input type="checkbox" id="pass"> 合格</label> /
+      <label><input type="checkbox" id="fail"> 不合格</label>
+    </p>
+    <textarea id="comment" placeholder="コメント"></textarea>
+    <p><button id="send" class="primary">判定を記録</button> <span id="verdict" class="dim"></span></p>
+    <h2>認識エンジン</h2>
+    <p>
+      <label>方式 <select id="engine"></select></label>
+      <label>OCR <select id="ocr"></select></label>
+    </p>
+    <p><label>LLM <select id="llm"></select></label>
+      <label><input type="checkbox" id="fallback"> 不確かな時に LLM を使う</label></p>
+    <p><button id="apply">適用</button> <span id="engineInfo" class="dim"></span></p>
+    <h2>静止画を解析</h2>
+    <p><input type="file" id="file" accept="image/jpeg,image/png"></p>
+    <img id="still" class="stream" alt="" hidden>
+    <h2>登録カード</h2>
+    <table><tbody id="gallery"></tbody></table>
+  </section>
+</main>
+<script src="/static/draw.js"></script>
+<script src="/static/viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# 🤖 AI 生成: 盤面表示の Web UI (Kotlin/JS)
+product: js/app
+
+dependencies:
+  - org.jetbrains.kotlin:kotlin-dom-api-compat:2.4.10

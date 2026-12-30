@@ -1,0 +1,455 @@
+{
+ "measured_at": "2026-12-27 19:13",
+ "ocr_model": "small",
+ "video": {
+  "size": [
+   540,
+   960
+  ],
+  "fps": 15.0,
+  "frames": 171
+ },
+ "still_ocr": {
+  "detected": 6,
+  "detect_ms": 169.2,
+  "total_s": 9.3,
+  "per_card_ms": {
+   "p50": 1143.3,
+   "p95": 2928.1,
+   "mean": 1470.9,
+   "max": 3214.2
+  },
+  "correct": 5,
+  "correct_and_sure": 5,
+  "wrong_but_sure": 0,
+  "cards": [
+   {
+    "truth": "26RBS01-116",
+    "read": "26RBS01-116",
+    "status": "recognized",
+    "confidence": 0.951,
+    "ms": 3214.2
+   },
+   {
+    "truth": "BS72-063",
+    "read": "BS72-053",
+    "status": "tentative",
+    "confidence": 0.374,
+    "ms": 2070.0
+   },
+   {
+    "truth": "26RBS01-039",
+    "read": "26RBS01-039",
+    "status": "recognized",
+    "confidence": 0.747,
+    "ms": 1277.8
+   },
+   {
+    "truth": "BS72-CX03",
+    "read": "BS72-CX03",
+    "status": "recognized",
+    "confidence": 0.842,
+    "ms": 794.9
+   },
+   {
+    "truth": "26RSD03-002",
+    "read": "26RSD03-002",
+    "status": "recognized",
+    "confidence": 0.647,
+    "ms": 459.8
+   },
+   {
+    "truth": "BS72-084",
+    "read": "BS72-084",
+    "status": "recognized",
+    "confidence": 0.844,
+    "ms": 1008.8
+   }
+  ]
+ },
+ "video_unregistered": {
+  "frames": 114,
+  "achieved_fps": 10.0,
+  "detected_counts": {
+   "6": 114
+  },
+  "card_results": {
+   "correct": 0,
+   "wrong": 0,
+   "tentative": 0,
+   "unknown": 684
+  },
+  "detect_ms": {
+   "p50": 19.6,
+   "p95": 47.7,
+   "mean": 22.7,
+   "max": 79.1
+  },
+  "detect_ms_when_run": {
+   "p50": 19.7,
+   "p95": 48.1,
+   "mean": 23.1,
+   "max": 79.1
+  },
+  "detect_runs": 112,
+  "identify_ms": {
+   "p50": 20.4,
+   "p95": 53.8,
+   "mean": 25.8,
+   "max": 92.9
+  },
+  "server_total_ms": {
+   "p50": 42.5,
+   "p95": 100.9,
+   "mean": 52.2,
+   "max": 160.3
+  },
+  "round_trip_ms": {
+   "p50": 47.8,
+   "p95": 106.6,
+   "mean": 57.1,
+   "max": 166.8
+  },
+  "need_hires": 2,
+  "final": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ "hires_registration": {
+  "camera": "warm",
+  "detected": 6,
+  "matched": 0,
+  "queued": 6,
+  "low_res": 0,
+  "dropped": 0,
+  "ms": 306.0,
+  "request_ms": 559,
+  "reading_s": 4.7,
+  "gallery": [
+   {
+    "card_no": "26RBS01-039",
+    "refs": 1,
+    "confirmed": false,
+    "sources": [
+     "ocr"
+    ]
+   },
+   {
+    "card_no": "26RBS01-116",
+    "refs": 1,
+    "confirmed": false,
+    "sources": [
+     "ocr"
+    ]
+   },
+   {
+    "card_no": "26RSD03-002",
+    "refs": 1,
+    "confirmed": false,
+    "sources": [
+     "ocr"
+    ]
+   },
+   {
+    "card_no": "BS72-084",
+    "refs": 1,
+    "confirmed": false,
+    "sources": [
+     "ocr"
+    ]
+   },
+   {
+    "card_no": "BS72-CX03",
+    "refs": 1,
+    "confirmed": false,
+    "sources": [
+     "ocr"
+    ]
+   }
+  ]
+ },
+ "video_after_still": {
+  "frames": 114,
+  "achieved_fps": 10.0,
+  "detected_counts": {
+   "6": 114
+  },
+  "card_results": {
+   "correct": 570,
+   "wrong": 0,
+   "tentative": 114,
+   "unknown": 0
+  },
+  "detect_ms": {
+   "p50": 14.8,
+   "p95": 34.2,
+   "mean": 17.7,
+   "max": 52.1
+  },
+  "detect_ms_when_run": {
+   "p50": 14.9,
+   "p95": 34.3,
+   "mean": 18.0,
+   "max": 52.1
+  },
+  "detect_runs": 112,
+  "identify_ms": {
+   "p50": 19.2,
+   "p95": 38.4,
+   "mean": 21.0,
+   "max": 84.9
+  },
+  "server_total_ms": {
+   "p50": 36.2,
+   "p95": 69.1,
+   "mean": 41.5,
+   "max": 100.4
+  },
+  "round_trip_ms": {
+   "p50": 41.5,
+   "p95": 76.1,
+   "mean": 46.6,
+   "max": 104.9
+  },
+  "need_hires": 2,
+  "final": [
+   "26RBS01-116",
+   "BS72-053",
+   "26RBS01-039",
+   "BS72-CX03",
+   "26RSD03-002",
+   "BS72-084"
+  ]
+ },
+ "user_confirmed": [
+  {
+   "index": 2,
+   "was": "BS72-053",
+   "now": "BS72-063"
+  }
+ ],
+ "video_after_confirm": {
+  "frames": 114,
+  "achieved_fps": 10.1,
+  "detected_counts": {
+   "6": 114
+  },
+  "card_results": {
+   "correct": 684,
+   "wrong": 0,
+   "tentative": 0,
+   "unknown": 0
+  },
+  "detect_ms": {
+   "p50": 13.3,
+   "p95": 22.0,
+   "mean": 15.1,
+   "max": 65.5
+  },
+  "detect_ms_when_run": {
+   "p50": 13.4,
+   "p95": 22.1,
+   "mean": 15.2,
+   "max": 65.5
+  },
+  "detect_runs": 113,
+  "identify_ms": {
+   "p50": 7.6,
+   "p95": 19.6,
+   "mean": 9.7,
+   "max": 39.9
+  },
+  "server_total_ms": {
+   "p50": 24.6,
+   "p95": 47.7,
+   "mean": 28.0,
+   "max": 88.8
+  },
+  "round_trip_ms": {
+   "p50": 29.0,
+   "p95": 53.2,
+   "mean": 32.4,
+   "max": 92.7
+  },
+  "need_hires": 0,
+  "final": [
+   "26RBS01-116",
+   "BS72-063",
+   "26RBS01-039",
+   "BS72-CX03",
+   "26RSD03-002",
+   "BS72-084"
+  ]
+ },
+ "video_max_rate": {
+  "frames": 171,
+  "achieved_fps": 30.7,
+  "detected_counts": {
+   "6": 171
+  },
+  "card_results": {
+   "correct": 1026,
+   "wrong": 0,
+   "tentative": 0,
+   "unknown": 0
+  },
+  "detect_ms": {
+   "p50": 13.9,
+   "p95": 20.8,
+   "mean": 14.3,
+   "max": 59.5
+  },
+  "detect_ms_when_run": {
+   "p50": 14.0,
+   "p95": 20.8,
+   "mean": 14.4,
+   "max": 59.5
+  },
+  "detect_runs": 169,
+  "identify_ms": {
+   "p50": 8.4,
+   "p95": 24.9,
+   "mean": 11.5,
+   "max": 54.9
+  },
+  "server_total_ms": {
+   "p50": 25.5,
+   "p95": 46.2,
+   "mean": 28.4,
+   "max": 124.5
+  },
+  "round_trip_ms": {
+   "p50": 29.3,
+   "p95": 50.5,
+   "mean": 32.5,
+   "max": 128.9
+  },
+  "need_hires": 0,
+  "final": [
+   "26RBS01-116",
+   "BS72-063",
+   "26RBS01-039",
+   "BS72-CX03",
+   "26RSD03-002",
+   "BS72-084"
+  ]
+ },
+ "live_1280": {
+  "frames": 30,
+  "achieved_fps": 10.2,
+  "detected_counts": {
+   "6": 30
+  },
+  "card_results": {
+   "correct": 180,
+   "wrong": 0,
+   "tentative": 0,
+   "unknown": 0
+  },
+  "detect_ms": {
+   "p50": 3.7,
+   "p95": 25.4,
+   "mean": 9.0,
+   "max": 32.8
+  },
+  "detect_ms_when_run": {
+   "p50": 20.6,
+   "p95": 29.6,
+   "mean": 22.2,
+   "max": 32.8
+  },
+  "detect_runs": 7,
+  "identify_ms": {
+   "p50": 8.2,
+   "p95": 57.0,
+   "mean": 18.7,
+   "max": 122.3
+  },
+  "server_total_ms": {
+   "p50": 25.9,
+   "p95": 91.1,
+   "mean": 34.7,
+   "max": 161.4
+  },
+  "round_trip_ms": {
+   "p50": 31.2,
+   "p95": 96.9,
+   "mean": 39.9,
+   "max": 166.4
+  },
+  "need_hires": 0,
+  "final": [
+   "26RBS01-116",
+   "BS72-063",
+   "26RBS01-039",
+   "BS72-CX03",
+   "26RSD03-002",
+   "BS72-084"
+  ]
+ },
+ "llm_model": "qwen3.5-0.8b",
+ "still_llm": {
+  "detected": 6,
+  "detect_ms": 78.5,
+  "total_s": 75.0,
+  "per_card_ms": {
+   "p50": 10089.0,
+   "p95": 24907.2,
+   "mean": 12459.6,
+   "max": 29630.7
+  },
+  "correct": 2,
+  "correct_and_sure": 0,
+  "wrong_but_sure": 0,
+  "cards": [
+   {
+    "truth": "26RBS01-116",
+    "read": "26RBS01-116",
+    "status": "tentative",
+    "confidence": 0.37,
+    "ms": 10736.9
+   },
+   {
+    "truth": "BS72-063",
+    "read": "BS79-063",
+    "status": "tentative",
+    "confidence": 0.29,
+    "ms": 6993.3
+   },
+   {
+    "truth": "26RBS01-039",
+    "read": "25RBS01-009",
+    "status": "tentative",
+    "confidence": 0.29,
+    "ms": 7219.0
+   },
+   {
+    "truth": "BS72-CX03",
+    "read": null,
+    "status": "unknown",
+    "confidence": 0.0,
+    "ms": 29630.7
+   },
+   {
+    "truth": "26RSD03-002",
+    "read": "28RSD03-002",
+    "status": "tentative",
+    "confidence": 0.45,
+    "ms": 10037.8
+   },
+   {
+    "truth": "BS72-084",
+    "read": "BS72-084",
+    "status": "tentative",
+    "confidence": 0.45,
+    "ms": 10140.2
+   }
+  ]
+ },
+ "cpu_percent_during_run": 76.3
+}

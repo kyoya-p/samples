@@ -1,0 +1,14 @@
+# 🤖[AI 生成 (Claude)]
+.venv/
+__pycache__/
+*.pyc
+_work/
+data/
+models/
+certs/
+.pytest_cache/
+android/.gradle/
+android/build/
+android/app/build/
+android/client-core/build/
+android/local.properties

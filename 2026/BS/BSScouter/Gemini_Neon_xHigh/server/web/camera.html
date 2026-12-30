@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>BSCardScouter — 定点カメラApp</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>BS定カメラApp</span>
+      <span id="camModeBadge" class="badge ok">MODE: LIVE</span> <!-- 🤖 AI 追記 (2026-12-28): 撮影モード表示 -->
+      <span id="camStatusBadge" class="badge warn">待機中</span>
+      <span id="batBadge" class="badge">BAT: --</span>
+    </div>
+    <div class="nav-links">
+      <button id="btnOledDim" class="btn">OLED省電力暗転</button>
+      <a class="btn" href="/">確認UIへ</a>
+    </div>
+  </header>
+
+  <main style="padding:14px 18px;max-width:960px;margin:0 auto">
+    <div class="card">
+      <h2><span>接続・定点カメラ制御</span></h2>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="camToken">Camera APIトークン</label>
+          <input id="camToken" type="password" placeholder="bsc_..." />
+        </div>
+        <div class="form-row">
+          <label for="camFps">送信目標 FPS (自動適応)</label>
+          <input id="camFps" type="number" min="1" max="15" value="10" />
+        </div>
+        <div class="form-row">
+          <label for="camRes">ストリーム解像度</label>
+          <!-- 🤖 AI 修正 (2026-12-29): ライブ10fps維持のため既定を720p(軽量送信)に変更。高精度認識はスチル撮影ボタンで高解像度送信 -->
+          <select id="camRes">
+            <option value="720" selected>720p (推奨・10fps低発熱)</option>
+            <option value="1080">1080p (高画質ストリーム)</option>
+            <option value="540">540p (超省電力)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="camMotionSkip">静止時フレーム間引き (発熱対策)</label>
+          <select id="camMotionSkip">
+            <option value="on" selected>有効 (変化なし時は低FPS化)</option>
+            <option value="off">無効 (常に固定FPS送信)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 🤖 AI 修正 (2026-12-28): スチル撮影ボタン & ライブ復帰ボタンを追加 -->
+      <div class="toolbar">
+        <button id="btnStartCam" class="btn primary">定点カメラ起動 &amp; 動画共有開始</button>
+        <button id="btnStopCam" class="btn danger" disabled>停止</button>
+        <button id="btnStillShot" class="btn success" disabled>スチル撮影</button>
+        <button id="btnResumeLiveCam" class="btn" disabled>ライブ復帰</button>
+        <button id="btnSendKeyframe" class="btn" disabled>キーフレーム送信</button>
+        <label class="btn" style="cursor:pointer">
+          ローカル動画シミュレーション
+          <input id="simVideoInput" type="file" accept="video/*,image/*" style="display:none" />
+        </label>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric"><div class="k">実測送信FPS</div><div id="cmFps" class="v">0.0</div></div>
+        <div class="metric"><div class="k">RTT (ms)</div><div id="cmRtt" class="v">--</div></div>
+        <div class="metric"><div class="k">検出/識別</div><div id="cmCards" class="v">0/0</div></div>
+        <div class="metric"><div class="k">省電力スキップ</div><div id="cmSkipped" class="v">0</div></div>
+      </div>
+
+      <div class="stage-wrap">
+        <video id="camVideo" autoplay playsinline muted style="display:none"></video>
+        <!-- 🤖 AI 追記 (2026-12-28): スチル撮影時のオーバーレイ確認プレビュー -->
+        <img id="stillOverlayImg" alt="Still Overlay Result" style="display:none" />
+        <div id="camPlaceholder" class="stage-placeholder">
+          「定点カメラ起動」を押して背面カメラでカードを俯瞰撮影してください。<br/>
+          ※ AndroidスマホのLAN接続時は HTTPS (ポート8504) で開いてください。
+        </div>
+      </div>
+      <canvas id="workCanvas" style="display:none"></canvas>
+      <canvas id="diffCanvas" width="64" height="36" style="display:none"></canvas>
+    </div>
+
+    <div class="card">
+      <h2><span>認識結果プレビュー (cardNo / カード名) &amp; 診断ログ</span></h2>
+      <!-- 🤖 AI 追記 (2026-12-28): スマホ側認識結果カード一覧 (UNK / 日本語カード名表示) -->
+      <div id="camCardsList" class="history-list" style="margin-top:0;margin-bottom:8px"></div>
+      <div id="camLog" class="log-pre">待機中...</div>
+    </div>
+  </main>
+
+  <div id="oledOverlay" class="oled-dim">
+    <div style="font-size:18px;font-weight:700;margin-bottom:8px">省電力モード (定点撮影継続中)</div>
+    <div id="oledStats" style="font-size:13px;margin-bottom:18px">FPS: -- | Cards: --</div>
+    <button id="btnWakeOled" class="btn">画面復帰</button>
+  </div>
+
+  <script src="/assets/camera.js"></script>
+</body>
+</html>

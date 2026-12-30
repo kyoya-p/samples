@@ -1,0 +1,50 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "http_port": 8103,
+    "https_port": 8503,
+    "max_upload_bytes": 12582912,
+    "max_image_pixels": 32000000,
+    "cors_origins": [
+      "http://localhost:8103",
+      "http://127.0.0.1:8103",
+      "https://localhost:8503",
+      "https://127.0.0.1:8503"
+    ],
+    "rate_limit_rpm": 900
+  },
+  "security": {
+    "enforce_auth": true,
+    "allow_localhost_viewer": true,
+    "allow_localhost_admin": true
+  },
+  "recognition": {
+    "active_model": "hybrid",
+    "target_fps": 10.0,
+    "target_infer_ms": 100.0,
+    "power_mode": "balanced",
+    "frame_diff_threshold": 4.5,
+    "working_max_dim": 720,
+    "max_crop_long": 1200,
+    "max_cards": 12,
+    "auto_enroll": true,
+    "feature_match_threshold": 0.66,
+    "ocr_reenroll_after_frames": 30,
+    "local_vlm": {
+      "enabled": false,
+      "endpoint": "http://127.0.0.1:8180/v1/chat/completions",
+      "model": "qwen2.5-vl-3b-instruct",
+      "timeout_sec": 12.0,
+      "max_tokens": 128
+    }
+  },
+  "memory": {
+    "rss_budget_mb": 768.0,
+    "max_events": 400,
+    "max_metrics_samples": 300,
+    "max_snapshots": 24,
+    "max_captures": 20,
+    "max_enrolled_cards": 128,
+    "max_tracks": 24
+  }
+}

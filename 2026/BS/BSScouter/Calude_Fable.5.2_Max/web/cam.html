@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- 🤖 AI 作成 (Claude Fable 5.2): スマホのブラウザ用 定点カメラ送信ページ。カメラ映像を認識サーバへ送り、認識結果を重ねて表示する -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>BSCardScouter カメラ</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="cam">
+<div id="hud">
+  <span id="hudConn" class="bad">未接続</span>
+  <span id="hudMode">-</span>
+  <span id="hudFps">送信 - fps</span>
+  <span id="hudRtt">往復 - ms</span>
+  <span id="hudCards">-</span>
+  <span id="hudPower"></span>
+</div>
+<div id="camStage">
+  <div id="camBox">
+    <video id="video" playsinline muted autoplay></video>
+    <img id="frozen" class="hidden" alt="スチル画像">
+    <canvas id="overlay"></canvas>
+  </div>
+</div>
+<div id="camMessage">
+  <p id="camMessageText">カード認識サーバへカメラ映像を送ります。<br>映像は同じ LAN 内の PC だけに送られ、外部には送信されません。</p>
+  <button id="btnStart" type="button" class="primary">カメラを開始</button>
+</div>
+<div id="camControls" class="hidden">
+  <button id="btnStill" type="button" class="shutter">スチル</button>
+  <button id="btnLive" type="button" class="resume hidden">ライブへ戻る</button>
+  <button id="btnSwitch" type="button" class="hidden">カメラ切替</button>
+</div>
+<script type="module" src="/static/cam.js"></script>
+</body>
+</html>

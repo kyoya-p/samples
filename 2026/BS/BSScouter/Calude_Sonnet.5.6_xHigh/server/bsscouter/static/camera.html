@@ -1,0 +1,42 @@
+<!-- 🤖[AI 生成 (Claude)] -->
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSCardScouter カメラ</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>定点カメラ</h1>
+  <button id="start" class="primary">開始</button>
+  <button id="stop" disabled>停止</button>
+  <button id="photo" disabled>高解像度で読み取る</button>
+  <label>送信サイズ
+    <select id="long">
+      <option value="640">640</option>
+      <option value="960" selected>960</option>
+      <option value="1280">1280</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="saver" checked> 省電力 (静止時に間引く)</label>
+</header>
+<main>
+  <section class="stage">
+    <div class="frame">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+  </section>
+  <section>
+    <h2>状態</h2>
+    <p id="status" class="dim">停止中</p>
+    <p id="stats" class="dim"></p>
+    <table><tbody id="cards"></tbody></table>
+  </section>
+</main>
+<script src="/static/draw.js"></script>
+<script src="/static/camera.js"></script>
+</body>
+</html>

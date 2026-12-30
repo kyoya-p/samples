@@ -1,0 +1,7 @@
+# 🤖 AI 生成: ルールエンジン API と盤面配信のサーバー (Kotlin/Native)
+product:
+  type: windows/app
+  platforms: [ mingwX64 ]
+
+dependencies:
+  - ../engine

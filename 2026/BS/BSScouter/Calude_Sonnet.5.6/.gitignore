@@ -1,0 +1,5 @@
+# 🤖 AI 生成
+.gradle/
+build/
+local.properties
+*.litertlm

@@ -1,0 +1,38 @@
+# 🤖 AI 作成 (Claude Fable 5.2): BSCardScouter 認識サーバの Python プロジェクト定義
+[project]
+name = "bscardscouter"
+version = "0.1.0"
+description = "BSCardScouter: カメラ映像から BS カードの cardNo とカード名を識別する認識サーバ"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "opencv-python-headless>=4.10",
+    "onnxruntime>=1.20",
+    "aiohttp>=3.10",
+    "cryptography>=43",
+    "segno>=1.6",
+    "rapidocr>=3.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pillow>=10",
+    "playwright>=1.48",
+    "psutil>=6",
+]
+
+[tool.uv]
+# 配布パッケージにはせず、python -m bscs で起動する
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q -rs -p no:cacheprovider"   # -rs: 飛ばした試験の理由を必ず表示する
+markers = [
+    "slow: モデルの読み込みや実サーバ起動を伴う重い試験",
+    "e2e: ブラウザを使う結合試験",
+]

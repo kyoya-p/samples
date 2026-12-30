@@ -1,0 +1,16 @@
+[project]
+name = "bs-card-scouter-web"
+version = "0.1.0"
+description = "Smartphone camera viewer & PC-server Battle Spirits card recognizer"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "opencv-python-headless>=4.10.0",
+    "numpy>=1.26.0",
+    "rapidocr-onnxruntime>=1.4.0",
+    "pillow>=10.4.0",
+    "qrcode>=8.0",
+    "python-multipart>=0.0.12",
+    "cryptography>=43.0.0",
+]

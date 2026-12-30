@@ -1,0 +1,42 @@
+<!-- 🤖 AI 生成: 盤面表示ページ (表示内容はサーバーからの配信で決まる。人と PC の対戦と、PC 同士の自動進行の表示で共通) -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playmat</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<!-- 「新しい対戦」のボタンは、人と PC の対戦の配信を受けた時に、画面のプログラムが header に足す (PC 同士の自動進行の表示には置かない) -->
+<header id="header">
+  <h1 id="title">Playmat</h1>
+  <span id="conn" class="conn off">未接続</span>
+</header>
+<p id="message" class="message"></p>
+<p id="turn" class="turn"></p>
+<p id="error" class="error" hidden></p>
+<main>
+  <div id="board" class="board"></div>
+  <aside>
+    <h2 id="choices-title">選択肢</h2>
+    <p id="hint" class="hint">数字は評価値 (選んだ後に自分が勝つ見込み。0〜1)</p>
+    <div id="choices" class="choices"></div>
+    <!-- PC 同士の自動進行の表示の時だけ出す -->
+    <div id="moves-panel" hidden>
+      <h2 id="moves-title">手ごとの評価値</h2>
+      <div id="moves-scroll" class="moves-scroll">
+        <table class="moves">
+          <thead><tr><th class="num">手</th><th>席</th><th>選んだ内容</th><th class="num">評価値</th></tr></thead>
+          <tbody id="moves"></tbody>
+        </table>
+      </div>
+    </div>
+    <h2>経過</h2>
+    <ol id="log" class="log"></ol>
+  </aside>
+</main>
+<script type="module" src="/app/web.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 🤖[AI 生成 (Claude)] -->
+<resources>
+    <string name="app_name">BSScouter カメラ</string>
+    <string name="url_hint">サーバ URL (https://192.168.x.x:8501)</string>
+    <string name="token_hint">camera トークン</string>
+    <string name="pin_hint">証明書 SHA-256 指紋 (https の場合)</string>
+    <string name="camera_hint">カメラ名</string>
+    <string name="start">開始</string>
+    <string name="stop">停止</string>
+</resources>

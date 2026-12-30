@@ -1,0 +1,21 @@
+<!doctype html><!-- 🤖 AI生成 (Claude Opus 5.6): 利用者確認画面 -->
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BSCardScouter</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<header><h1>BSCardScouter</h1><label>カメラ <select id="cam"></select></label><label>モデル <select id="model"></select></label><span id="conn" class="sub" role="status"></span></header>
+<main><div>
+<section><div class="view" id="view"><span id="empty">カメラ未接続。右の「カメラ接続」から開始、または画像を選択。</span><img id="ov" alt="カードNoを重ねたカメラ映像" hidden></div>
+<!-- 🤖 AI 修正 (2026-12-29): 撮影モードの表示と切替 -->
+<div class="row" style="margin-top:10px"><span>モード <b id="mode" class="badge" role="status">ライブ</b></span><button id="shot" class="main" disabled>スチル撮影</button><button id="live" disabled>ライブ復帰</button><label class="row">画像で確認 <input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label><span id="fmsg" class="sub" role="status"></span></div></section>
+<section><h2>性能</h2><div class="kpi" id="kpi"></div></section></div>
+<!-- 🤖 AI 修正 (2026-12-28): 認識結果表の列見出しにカード名を明記 -->
+<div><section><h2>認識結果</h2><table><thead><tr><th>画像</th><th>カードNo / カード名</th><th>状態</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<p class="sub">◎ 絵柄と印字が一致 / ○ 一方で識別 / △ 要確認 (LLM のみ・印字が不鮮明) / ★ 人が確定 / ？ UNK = 識別不可</p></section>
+<section><h2>合否判定 (人間が入力)</h2><form id="vf"><div class="row"><label><input type="radio" name="v" value="pass" required> 合格</label><label><input type="radio" name="v" value="fail"> 不合格</label></div>
+<p><label>コメント<br><textarea id="vc" rows="2" style="width:100%"></textarea></label></p><div class="row"><button class="main">記録</button><span id="vm" class="sub" role="status"></span></div></form></section>
+<!-- 🤖 AI 修正 (2026-12-30): Fable 参考 — 診断に手動スナップショット保存ボタンを追加し、カメラ接続 QR を初期自動表示 -->
+<section><h2>診断</h2><ul id="find"></ul><div class="row" style="margin-top:8px"><button id="snapbtn">いまの状態を保存</button><span id="snapmsg" class="sub" role="status"></span></div></section>
+<section><h2>カメラ接続</h2><div class="row"><button id="pair">QR を更新</button><select id="ip" aria-label="PC の IP アドレス" hidden></select></div><div id="pairbox" class="row" style="margin-top:8px;align-items:flex-start"></div></section></div></main>
+<dialog id="dlg"><form method="dialog" id="df"><h2 id="dt">No の訂正</h2><p><label>カードNo<br><input id="dn" list="nos" autocomplete="off" required></label><datalist id="nos"></datalist></p>
+<!-- 🤖 AI 追記 (2026-12-28): カード名の確認・入力欄 -->
+<p><label>カード名 (公式名があれば自動表示)<br><input id="dname" maxlength="60" autocomplete="off"></label></p>
+<p class="sub">確定した絵柄は以後の照合に使用。</p><div class="row"><button class="main" value="ok">確定</button><button value="no" formnovalidate>取消</button><span id="dm" class="warn"></span></div></form></dialog>
+<script src="/app.js"></script></html>

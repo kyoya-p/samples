@@ -1,0 +1,22 @@
+[project]
+name = "bs-card-scouter"
+version = "1.0.0"
+description = "BSCardScouter - Battle Spirits card detection & recognition server with fixed-point camera app, overlay UI, switchable models, and LLM diagnostics"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "websockets>=13.0",
+    "httpx>=0.27.0",
+    "opencv-python-headless>=4.10.0",
+    "numpy>=1.26.0",
+    "pillow>=10.4.0",
+    "rapidocr-onnxruntime>=1.3.24",
+    "psutil>=6.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]

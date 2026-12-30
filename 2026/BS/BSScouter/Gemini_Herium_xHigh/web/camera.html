@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>BSCardScouter — 定点カメラ送信</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="cam-dot" style="background:#f59e0b;"></span>
+      <div>
+        <h1>BSCardScouter カメラ</h1>
+        <div class="subtitle">定点カメラ動画共有・低発熱アダプティブ送信</div>
+      </div>
+    </div>
+    <a class="btn btn-sm" href="/">確認UI</a>
+  </header>
+
+  <main class="cam-page">
+    <div class="cam-stage">
+      <video id="cam-video" playsinline muted autoplay></video>
+      <canvas id="cam-overlay" class="overlay-canvas"></canvas>
+      <div class="cam-hud">
+        <span class="cam-pill" id="hud-mode">LIVE</span> <!-- 🤖 撮影モード表示 -->
+        <span class="cam-pill" id="hud-fps">FPS: -</span>
+        <span class="cam-pill" id="hud-info">待機中</span>
+      </div>
+    </div>
+
+    <section class="panel" style="margin-top:12px;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <button class="btn btn-primary" id="btn-start">定点カメラ起動</button>
+        <button class="btn btn-danger" id="btn-stop" disabled>停止</button>
+        <button class="btn btn-success" id="btn-snap" disabled>スチル撮影 (高解像度)</button> <!-- 🤖 スチル撮影ボタン -->
+        <button class="btn" id="btn-resume-live" style="display:none;">ライブ再開</button>
+      </div>
+      <div class="form-row">
+        <label for="inp-token">Camera Token</label>
+        <input id="inp-token" type="password" placeholder="Bearerトークン (?token= で自動読込)">
+      </div>
+      <div class="form-row">
+        <label for="sel-res">解像度</label>
+        <select id="sel-res">
+          <option value="640x480">640x480 (低発熱/高速)</option>
+          <option value="960x540" selected>960x540 (標準)</option>
+          <option value="1280x720">1280x720 (高精細)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="rng-fps">目標FPS: <span id="lbl-fps">10</span></label>
+        <input id="rng-fps" type="range" min="1" max="12" value="10">
+      </div>
+      <div class="form-row">
+        <label for="chk-diff-gate">省電力送信</label>
+        <label style="color:var(--text);">
+          <input id="chk-diff-gate" type="checkbox" checked> 静止時は送信スキップ (発熱・バッテリー対策)
+        </label>
+      </div>
+      <div id="cam-status" style="font-size:0.78rem; color:var(--muted);"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2>認識中カード</h2></div>
+      <div id="cam-cards" style="font-size:0.82rem; color:var(--muted);">未検出</div>
+    </section>
+  </main>
+
+  <script src="/static/camera.js"></script>
+</body>
+</html>

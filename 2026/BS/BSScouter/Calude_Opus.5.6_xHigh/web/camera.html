@@ -1,0 +1,6 @@
+<!doctype html><!-- 🤖 AI生成 (Claude Opus 5.6): スマホブラウザ用 定点カメラ送信ページ -->
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover"><title>BSCardScouter カメラ</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<body class="cam"><video id="v" playsinline muted></video><!-- 🤖 AI 追記 (2026-12-29): スチル画像 --><img id="p" alt="撮影したスチル" hidden><canvas id="o" aria-hidden="true"></canvas>
+<div class="bar"><!-- 🤖 AI 修正 (2026-12-29): モード表示・スチル・ライブ復帰。ライブ送信の既定を 1920px → 960px (スチルは設定に関係なく高解像度) --><b id="mode" class="badge">ライブ</b><div id="msg" role="status">「開始」でカメラを起動。映像は接続先の PC だけに送信。</div>
+<button id="go">開始</button><button id="snap">スチル</button><button id="back" hidden>ライブ復帰</button><button id="torch" hidden>ライト</button><select id="w" aria-label="ライブ送信画像の長辺"><option value="960" selected>960px</option><option value="1280">1280px</option><option value="1920">1920px</option></select></div>
+<script src="/camera.js"></script></body></html>

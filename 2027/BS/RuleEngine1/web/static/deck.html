@@ -1,0 +1,20 @@
+<!-- 🤖 AI 生成: デッキ検討ページ (表示内容はサーバーの /api/deck で決まる。操作はなし) -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>デッキ</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="deck-page">
+<header>
+  <h1 id="deck-title">デッキ</h1>
+</header>
+<p id="deck-summary" class="message"></p>
+<p id="error" class="error" hidden></p>
+<div id="deck"></div>
+<script type="module" src="/app/web.mjs"></script>
+</body>
+</html>

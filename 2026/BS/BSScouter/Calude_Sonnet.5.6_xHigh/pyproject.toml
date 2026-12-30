@@ -1,0 +1,29 @@
+# 🤖[AI 生成 (Claude)]
+[project]
+name = "bsscouter"
+version = "0.1.0"
+description = "BSCardScouter: fixed-camera Battle Spirits card number recognition with overlay output"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "numpy",
+    "opencv-python-headless",
+    "rapidocr",
+    "onnxruntime",
+    "cryptography",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx",
+    "playwright",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["server"]

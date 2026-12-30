@@ -1,0 +1,11 @@
+{
+  "_comment": "🤖 AI 作成 (Claude Fable 5.2): app.md の例画像 (samples/sample_still.jpg, sample_video.mp4) に写る 6 枚の正解。画像を目視し、公式カードリストで番号を確認した。並びは左上→右上→中段左→中段右→下段左→下段右。",
+  "cards": [
+    {"cardNo": "26RBS01-116", "name": "ダブルヴォーテックス"},
+    {"cardNo": "BS72-063", "name": "弓魔神"},
+    {"cardNo": "26RBS01-039", "name": "ハンマーグラウ"},
+    {"cardNo": "BS72-CX03", "name": "月光の契約神アルテミス"},
+    {"cardNo": "26RSD03-002", "name": "パッファー"},
+    {"cardNo": "BS72-084", "name": "キズナフィールド"}
+  ]
+}

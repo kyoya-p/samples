@@ -1,0 +1,5 @@
+<!-- 🤖 AI 生成: テスト Web サーバ (PC) への送信はデバッグ版のみ -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:usesCleartextTraffic="true" />
+</manifest>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!-- 🤖 AI 作成 (Claude Fable 5.2): 利用者確認 UI (PC のブラウザ用)。ライブ / スチルの認識結果表示・モデル仕様切替・合否判定・接続 QR・診断 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSCardScouter 確認 UI</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="bar">
+  <h1>BSCardScouter 確認 UI</h1>
+  <span id="badgeServer" class="badge off">サーバ未接続</span>
+  <span id="badgeCamera" class="badge off">カメラ未接続</span>
+  <span id="badgeMode" class="badge">ライブ</span>
+  <span id="badgeSpec" class="badge">-</span>
+</header>
+<main class="layout">
+  <section class="stage">
+    <div class="toolbar">
+      <button id="btnLive" type="button">ライブ</button>
+      <button id="btnStill" type="button" class="primary">スチル</button>
+      <label>モデル仕様
+        <select id="specSelect" aria-label="モデル仕様"></select>
+      </label>
+      <label>画像ファイルで試す
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp">
+      </label>
+      <span id="notice" class="muted"></span>
+    </div>
+    <div class="canvasWrap">
+      <canvas id="view" width="960" height="540"></canvas>
+      <div id="placeholder">カメラからの映像を待っています。<br>右の「カメラ接続」の QR コードをスマホで読み取ってください。</div>
+    </div>
+    <div class="metrics">
+      <div class="metric"><b id="mFps">-</b><span>認識 fps (目標 <span id="tFps">10</span>)</span></div>
+      <div class="metric"><b id="mTotal">-</b><span>処理 ms/枚 (目標 <span id="tMs">100</span> 以下)</span></div>
+      <div class="metric"><b id="mDetect">-</b><span>うち検出 ms</span></div>
+      <div class="metric"><b id="mIdentify">-</b><span>うち識別 ms</span></div>
+      <div class="metric"><b id="mCards">-</b><span>検出カード数</span></div>
+      <div class="metric"><b id="mView">-</b><span>表示 fps</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="panel">
+      <h2>認識結果 <span id="resultInfo" class="muted"></span></h2>
+      <table class="cards">
+        <thead><tr><th>#</th><th>cardNo</th><th>カード名</th><th>確度</th><th title="合否判定で誤りとするカード">誤</th></tr></thead>
+        <tbody id="cardRows"><tr><td colspan="5" class="muted">まだ結果がありません</td></tr></tbody>
+      </table>
+    </section>
+    <section class="panel">
+      <h2>合否判定 (人による確認)</h2>
+      <div class="verdictRow">
+        <label><input type="radio" name="verdict" id="vPass" value="pass"> 合格</label>
+        <label><input type="radio" name="verdict" id="vFail" value="fail"> 不合格</label>
+        <span id="verdictStats" class="muted"></span>
+      </div>
+      <textarea id="vComment" placeholder="コメント (例: 右下のカードが別のカードと判定された)" maxlength="2000"></textarea>
+      <div class="verdictActions">
+        <button id="btnVerdict" type="button" class="primary" disabled>記録</button>
+        <span id="verdictMsg" class="muted">表示中の認識結果に対して記録します</span>
+      </div>
+      <ul id="verdictHistory" class="history"></ul>
+    </section>
+    <section class="panel">
+      <h2>カメラ接続</h2>
+      <div class="qrBox">
+        <img id="qrImage" alt="接続用 QR コード">
+        <div class="qrText">
+          <label>PC のアドレス <select id="addrSelect" aria-label="PC のアドレス"></select></label>
+          <p>スマホを同じ Wi-Fi につなぎ、QR を読み取ります。<br>ブラウザ: 証明書の警告で「詳細設定 → アクセスする」を選択。<br>Android アプリ: アプリ内の「QR で接続」から読み取り。</p>
+          <code id="connectUrl"></code>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>診断 (開発補助)</h2>
+      <div class="diagGrid">
+        <span>受信 / 処理 / 間引き</span><b id="dFrames">-</b>
+        <span>確定 / 確認待ち / UNK</span><b id="dCards">-</b>
+        <span>UNK 率</span><b id="dUnk">-</b>
+        <span>スナップショット</span><b id="dSnaps">-</b>
+        <span>エラー</span><b id="dErrors">-</b>
+        <span>メモリ</span><b id="dMem">-</b>
+        <span>PC の CPU (全体 / サーバ / ほか)</span><b id="dCpu">-</b>
+        <span>カメラ端末</span><b id="dDevice">-</b>
+      </div>
+      <div class="diagActions">
+        <button id="btnReport" type="button">診断報告 (Markdown)</button>
+        <button id="btnSnap" type="button">いまの状態を保存</button>
+        <label><input type="checkbox" id="saveImages"> 画像も保存</label>
+      </div>
+      <ul id="snapList" class="snaps"></ul>
+    </section>
+  </aside>
+</main>
+<script type="module" src="/static/index.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# 🤖 AI 作成 (Claude Fable 5.2): 管理対象外にするもの。親 (BSScouter/.gitignore) と同じ方針で、このディレクトリ単体でも通用するよう書いている
+# 取得物 (モデル・カタログ・サンプル)、生成物 (ビルド・測定結果)、秘密情報 (トークン・証明書)、作業用ファイルは入れない
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+uv.lock
+
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+local.properties
+dist/
+*.apk
+*.aab
+*.dex
+*.class
+*.keystore
+*.jks
+
+# 作業用
+work/
+.pwtmp/
+*.tmp
+*.bak
+
+# 取得するもの (scripts/setup.ps1 で再取得・再作成できる)
+models/
+samples/
+data/
+*.gguf
+*.onnx
+*.npz
+*.npy
+
+# 実行時に作られるもの・秘密情報
+results/
+certs/
+secrets.json
+tokens.json
+*.log
+*.jsonl
+*.crt
+*.key
+*.pem

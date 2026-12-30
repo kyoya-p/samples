@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 🤖 AI 作成 (Claude Fable 5.2): 画面の見た目 (暗い背景、タイトルバーなし) -->
+<resources>
+    <color name="bg">#000000</color>
+    <color name="panel">#E6101820</color>
+    <color name="hud">#99000000</color>
+    <color name="text">#FFFFFF</color>
+    <color name="text_dim">#B0BEC5</color>
+    <color name="accent">#3DDC84</color>
+    <color name="warn">#FFB300</color>
+    <color name="bad">#FF5252</color>
+
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

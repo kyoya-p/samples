@@ -1,0 +1,16 @@
+{
+  "_comment": "🤖 AI 作成 (Claude Fable 5.2): 認識サーバの既定設定。コマンドライン引数 (python -m bscs serve --help) で上書きできる。",
+  "http_host": "127.0.0.1",
+  "http_port": 8105,
+  "https_host": "0.0.0.0",
+  "https_port": 8505,
+  "threads": 4,
+  "trust_loopback": true,
+  "live_long_side": 960,
+  "target_fps": 10,
+  "idle_fps": 2,
+  "snapshot_max": 200,
+  "snapshot_max_mb": 300,
+  "save_images": true,
+  "unk_snapshot_frames": 12
+}

@@ -1,0 +1,5 @@
+# 🤖 AI 生成: Kotlin Toolchain のプロジェクト定義
+modules:
+  - engine
+  - server
+  - web

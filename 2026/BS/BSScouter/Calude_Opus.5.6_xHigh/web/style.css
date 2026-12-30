@@ -1,0 +1,27 @@
+/* 🤖 AI生成 (Claude Opus 5.6) */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#15171a);--fg:light-dark(#1b1e23,#e8eaed);--panel:light-dark(#fff,#1f2226);--line:light-dark(#d5d9df,#3a3f46);--sub:light-dark(#5a626d,#a3abb6);--ok:light-dark(#1d7a2c,#6fd07e);--id:light-dark(#1b66b0,#79b8f3);--ng:light-dark(#b3261e,#ff9189);--acc:light-dark(#1b66b0,#79b8f3)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Yu Gothic UI","Meiryo",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(330px,2fr);gap:14px;padding:14px;max-width:1700px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px}
+.view{display:grid;place-items:center;min-height:300px;background:#101214;border-radius:6px;overflow:hidden;color:#b9c0c9}
+.view img{display:block;max-width:100%;max-height:78vh}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:38px;max-width:100%}
+input[type=radio]{min-height:0;vertical-align:middle}button{cursor:pointer}button.main{background:var(--acc);color:light-dark(#fff,#10141a);border-color:transparent}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-weight:600;color:var(--sub);font-size:13px}
+.no{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 🤖 AI 追記 (2026-12-28) */.name{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.st-verified,.st-confirmed{color:var(--ok)}.st-identified{color:var(--id)}.st-unknown{color:var(--ng)}.st-tentative{color:light-dark(#a05200,#f0ab5c)}.st-pending,.sub{color:var(--sub)}
+.sub{font-size:13px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.kpi div{border:1px solid var(--line);border-radius:6px;padding:6px 10px}.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.miss b{color:var(--ng)}ul{margin:0;padding-left:18px}.qr{display:block;width:210px;image-rendering:pixelated;background:#fff}
+.warn{color:var(--ng)}dialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);max-width:min(420px,92vw)}
+body.cam{background:#000;color:#fff;overflow:hidden}/* 🤖 AI 修正 (2026-12-29): スチル画像 */.cam video,.cam>img,.cam canvas{position:fixed;inset:0;width:100vw;height:100dvh;object-fit:contain}
+.cam>img{background:#000}
+/* 🤖 AI 追記 (2026-12-29): モード表示・押せないボタン */.badge{border:1px solid currentColor;border-radius:6px;padding:2px 8px}button:disabled{opacity:.5;cursor:default}
+.cam .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(0,0,0,.66);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cam button,.cam select{background:#22262b;color:#fff;border-color:#59616b;min-height:46px}.cam #msg{flex:1 1 70%;font-size:14px}

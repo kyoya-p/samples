@@ -1,0 +1,67 @@
+# 🤖 AI 作成 (2026-12-29): BSScouter 配下の中間ファイル・ビルド成果物・キャッシュ・ランタイムデータ・大型生成物を除外
+
+# Python / venv / キャッシュ / ロックファイル
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+uv.lock
+
+# Android / Gradle / Kotlin ビルド中間物・成果物
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+dist/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.keystore
+*.jks
+
+# Node / 作業用ディレクトリ・一時ファイル
+node_modules/
+work/
+_work/
+tmp_inspect/
+*.tmp
+*.bak
+*.swp
+
+# 学習モデル・特徴キャッシュ・アーカイブ・大型生成辞書
+models/
+*.gguf
+*.onnx
+*.bin
+*.pt
+*.pth
+*.npz
+*.npy
+*.zip
+names.json
+
+# ランタイム生成データ・ログ・証明書・認証トークン・スナップショット
+data/
+certs/
+*.log
+*.jsonl
+*.crt
+*.key
+*.pem
+*.sha256
+secrets.json
+tokens.json
+access_tokens.json
+
+# ベンチマーク・E2E確認の中間出力
+results/
+**/docs/*.png
+**/docs/*.jpg

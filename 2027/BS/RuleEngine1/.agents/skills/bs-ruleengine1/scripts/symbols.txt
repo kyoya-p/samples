@@ -1,0 +1,19 @@
+# 🤖 AI 生成: カードのシンボル (公式のカード画像の右下を目で見て読み取ったもの。2026-12-29)
+# 通常のシンボルと EX シンボルの区別は、公式マニュアルの見本と見比べた
+#   https://www.battlespirits.com/rule/official-rule-manual-standard/page03.html
+# 書き方: <カード番号> <rules/bs/card.qnt の Symbol の式をカンマ区切り。シンボルが無ければ ->
+26RSD09-001 Sym(Red)
+26RBS02-002 ExSym(Red)
+26RBS01-003 ExSym(Red)
+26RSD09-004 ExSym(Red)
+26RBS03-X01 Sym(Red)
+26RBS01-X03 Sym(Red)
+26RBS03-X03 Sym(Red)
+RPX26-01 Sym(Red)
+26RBS02-089 ExSym(Green)
+26RSD01-012 ExSym(Red)
+26RDB01-055 ExSym(Red)
+26RSD09-012 -
+26RBS02-CP01 -
+26RBS03-087 -
+26RSD01-014 ExSym(Red)

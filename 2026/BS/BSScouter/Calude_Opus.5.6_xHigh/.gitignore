@@ -1,0 +1,13 @@
+# 🤖 AI生成 (Claude Opus 5.6)
+.venv/
+.cache/
+__pycache__/
+work/
+models/*.gguf
+data/*
+!data/catalog/
+data/catalog/learned.npz
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

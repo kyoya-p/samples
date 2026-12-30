@@ -1,0 +1,4 @@
+# 🤖 AI 生成: Quint ルールの評価ライブラリ
+product:
+  type: kmp/lib
+  platforms: [ mingwX64 ]

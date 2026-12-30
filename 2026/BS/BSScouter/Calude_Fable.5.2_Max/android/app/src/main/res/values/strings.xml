@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 🤖 AI 作成 (Claude Fable 5.2): 画面に出す文言 -->
+<resources>
+    <string name="app_name">BSCardScouter カメラ</string>
+    <string name="btn_still">スチル</string>
+    <string name="btn_live">ライブへ戻る</string>
+    <string name="btn_setup">接続設定</string>
+    <string name="btn_connect">この URL で接続</string>
+    <string name="btn_forget">接続情報を消去</string>
+    <string name="btn_close">閉じる</string>
+    <string name="btn_grant">カメラを許可する</string>
+    <string name="btn_settings">設定を開く</string>
+    <string name="hint_url">https://192.168.x.x:8505/cam#token=…</string>
+
+    <string name="perm_title">カメラの使用許可</string>
+    <string name="perm_text">カードを撮影して認識サーバ (同じ LAN 内の PC) へ送るために、カメラを使います。映像は端末に保存せず、指定した PC 以外には送りません。</string>
+    <string name="perm_denied">カメラが許可されていません。「設定を開く」→「権限」→「カメラ」で許可してください。</string>
+
+    <string name="setup_title">認識サーバへの接続</string>
+    <string name="setup_text">PC の確認画面を開き、「スマホ接続」に表示される QR コードをこのカメラで写してください。読み取ると自動で接続します。QR を写せないときは、同じ欄に表示される URL を下に貼り付けてください。</string>
+    <string name="setup_scanning">QR コードを探しています…</string>
+    <string name="setup_bad_url">接続 URL の形式が違います。PC の確認画面に表示される URL (https://…/cam#token=…) をそのまま入力してください。</string>
+    <string name="setup_not_lan">接続しません: %1$s は LAN 内のアドレスではありません (映像を外部へ送らないための制限)。</string>
+    <string name="setup_no_pin">接続しません: 証明書の確認情報 (fp) がありません。PC の確認画面の QR コードを使ってください。</string>
+
+    <string name="conn_connecting">接続しています… %1$s</string>
+    <string name="conn_connected">接続中 %1$s</string>
+    <string name="conn_standby">待機中 (別のカメラが送信中)</string>
+    <string name="conn_lost">未接続 (再接続中): %1$s</string>
+    <string name="conn_failed">接続できません: %1$s</string>
+    <string name="conn_none">未設定 (QR コードを読み取ってください)</string>
+
+    <string name="mode_live">ライブ</string>
+    <string name="mode_still">スチル</string>
+    <string name="still_capturing">撮影しています…</string>
+    <string name="still_failed">スチルを撮影できませんでした: %1$s</string>
+    <string name="still_not_sent">スチルをサーバへ送れませんでした (未接続)。</string>
+    <string name="camera_none">使えるカメラが見つかりません。</string>
+    <string name="camera_failed">カメラを開始できません: %1$s</string>
+</resources>

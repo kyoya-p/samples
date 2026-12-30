@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#0B1120</color>
+    <color name="panel_dark">#111827</color>
+    <color name="text_light">#E2E8F0</color>
+    <color name="accent_sky">#38BDF8</color>
+    <color name="ok_green">#22C55E</color>
+    <color name="warn_amber">#F59E0B</color>
+</resources>

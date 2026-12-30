@@ -1,0 +1,84 @@
+/* 🤖 AI 作成 (Claude Fable 5.2): 確認 UI とカメラページの見た目 */
+:root {
+  --bg: #0f141c; --panel: #171e29; --panel2: #1e2735; --line: #2c3848; --text: #e6edf5; --muted: #8fa0b5;
+  --ok: #2ee59d; --warn: #ffd24a; --bad: #ff7a59; --accent: #4aa8ff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: "Yu Gothic UI", "Noto Sans JP", "Hiragino Sans", "Segoe UI", sans-serif; font-size: 14px; }
+button, select, textarea, input { font: inherit; color: inherit; }
+button { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: #1d4f86; border-color: #2f74bd; }
+button.active { background: #17603f; border-color: var(--ok); }
+select, textarea { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+textarea { width: 100%; min-height: 64px; resize: vertical; }
+a { color: var(--accent); }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+
+/* ---- 確認 UI (PC) ---- */
+header.bar { display: flex; align-items: center; gap: 14px; padding: 8px 16px; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header.bar h1 { font-size: 17px; margin: 0; font-weight: 700; }
+.badge { padding: 3px 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); font-size: 12px; }
+.badge.on { border-color: var(--ok); color: var(--ok); }
+.badge.off { border-color: var(--bad); color: var(--bad); }
+.badge.still { border-color: var(--warn); color: var(--warn); }
+main.layout { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 12px; padding: 12px; align-items: start; }
+@media (max-width: 1100px) { main.layout { grid-template-columns: 1fr; } }
+.stage, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.toolbar label { display: flex; gap: 6px; align-items: center; }
+.canvasWrap { position: relative; background: #05080c; border-radius: 6px; min-height: 240px; display: flex;
+  justify-content: center; align-items: center; overflow: hidden; }
+#view { max-width: 100%; max-height: calc(100vh - 210px); display: block; }
+#placeholder { position: absolute; color: var(--muted); text-align: center; padding: 20px; line-height: 1.8; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
+.metric { background: var(--panel2); border-radius: 6px; padding: 6px 10px; }
+.metric b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+.metric span { color: var(--muted); font-size: 12px; }
+aside.side { display: flex; flex-direction: column; gap: 12px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+table.cards { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.cards th, table.cards td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.cards th { color: var(--muted); font-weight: 400; font-size: 12px; }
+table.cards td.no { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.cards tr.unknown td.no { color: var(--bad); } table.cards tr.pending td.no { color: var(--warn); }
+table.cards tr.confirmed td.no { color: var(--ok); }
+table.cards .reason { color: var(--muted); font-size: 12px; }
+.verdictRow { display: flex; gap: 18px; align-items: center; margin-bottom: 8px; }
+.verdictRow label { display: flex; gap: 6px; align-items: center; font-size: 15px; cursor: pointer; }
+.verdictRow input[type=radio] { width: 18px; height: 18px; }
+.verdictActions { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+ul.history { list-style: none; margin: 8px 0 0; padding: 0; max-height: 170px; overflow-y: auto; font-size: 12px; }
+ul.history li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.qrBox { display: flex; gap: 12px; align-items: flex-start; }
+.qrBox img { width: 204px; height: 204px; background: #fff; border-radius: 6px; flex: none; }
+.qrBox .qrText { font-size: 12px; line-height: 1.6; min-width: 0; }
+.qrBox code { word-break: break-all; color: var(--muted); }
+.diagGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 13px; }
+.diagGrid span { color: var(--muted); }
+.diagActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+ul.snaps { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow-y: auto; font-size: 12px; }
+ul.snaps li { padding: 3px 0; border-bottom: 1px solid var(--line); display: flex; gap: 6px; justify-content: space-between; }
+ul.snaps button { padding: 1px 8px; font-size: 12px; }
+#notice { font-size: 13px; }
+
+/* ---- カメラページ (スマホ) ---- */
+body.cam { overflow: hidden; background: #000; }
+#camStage { position: fixed; inset: 0; display: flex; justify-content: center; align-items: center; background: #000; }
+#camBox { position: relative; max-width: 100vw; max-height: 100vh; }
+#video, #frozen { display: block; max-width: 100vw; max-height: 100vh; }
+#overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#hud { position: fixed; top: 0; left: 0; right: 0; padding: 6px 10px; font-size: 12px; background: rgba(0, 0, 0, 0.55);
+  display: flex; gap: 10px; flex-wrap: wrap; z-index: 5; }
+#camControls { position: fixed; bottom: 0; left: 0; right: 0; padding: 12px; display: flex; gap: 10px; justify-content: center;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); z-index: 5; flex-wrap: wrap; }
+#camControls button { font-size: 17px; padding: 13px 22px; border-radius: 28px; background: rgba(30, 39, 53, 0.92); }
+#camControls button.shutter { background: #b3261e; border-color: #ff8a80; font-weight: 700; }
+#camControls button.resume { background: #17603f; border-color: var(--ok); font-weight: 700; }
+#camMessage { position: fixed; left: 12px; right: 12px; top: 22%; padding: 16px; border-radius: 10px; z-index: 6;
+  background: rgba(15, 20, 28, 0.94); border: 1px solid var(--line); line-height: 1.7; text-align: center; }

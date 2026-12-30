@@ -1,0 +1,6 @@
+{
+  "_comment": "🤖 AI 作成 (Claude Fable 5.2) / 修正 (2026-12-30): BS61 を追加。sinceProdid 以降の弾 (既定は BS72 = 62274 以降) と codes に挙げた弾を取得する。",
+  "sinceProdid": 62274,
+  "codes": ["BS61"],
+  "excludeProdids": ["62901"]
+}

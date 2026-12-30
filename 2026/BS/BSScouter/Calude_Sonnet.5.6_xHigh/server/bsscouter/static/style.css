@@ -1,0 +1,30 @@
+/* 🤖[AI 生成 (Claude)] */
+:root { color-scheme: dark; --bg: #14171a; --panel: #1f2429; --line: #353c44; --text: #e8eaed; --dim: #9aa4ae; --accent: #4cc3ff; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Meiryo", sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0; }
+main { padding: 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+button, select, input[type=text], textarea { font: inherit; color: var(--text); background: #2b3238; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; }
+button.primary { background: #1769aa; border-color: #1769aa; }
+a { color: var(--accent); }
+table { border-collapse: collapse; }
+td, th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: middle; }
+td img { height: 84px; border-radius: 4px; display: block; }
+.dim { color: var(--dim); }
+.stage { width: min(100%, 560px); }
+/* canvas は映像と同じ大きさの箱に重ねる (section の余白を含めると枠がずれる) */
+.frame { position: relative; }
+.frame video, .frame canvas { width: 100%; display: block; }
+.frame canvas { position: absolute; top: 0; left: 0; height: 100%; pointer-events: none; }
+[hidden] { display: none !important; }
+.stream { max-width: min(100%, 620px); max-height: 85vh; display: block; min-width: 260px; min-height: 200px; }
+.status-confirmed { color: #50dc3c; }
+.status-recognized { color: #4cc3ff; }
+.status-tentative { color: #ffd200; }
+.status-pending { color: #aaaaaa; }
+.status-unknown, .status-new { color: #ff5c5c; }
+textarea { width: 100%; min-height: 60px; }

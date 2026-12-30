@@ -1,0 +1,148 @@
+:root {
+  --bg: #0b0f17;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --border: #263248;
+  --text: #e6edf7;
+  --muted: #8ea0ba;
+  --accent: #38bdf8;
+  --green: #22c55e;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif;
+  font-size: 14px; line-height: 1.45;
+}
+
+header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 18px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--accent);
+}
+.badge.ok { color: var(--green); border-color: rgba(34,197,94,0.4); }
+.badge.warn { color: var(--amber); border-color: rgba(245,158,11,0.4); }
+.badge.err { color: var(--red); border-color: rgba(239,68,68,0.4); }
+
+.nav-links { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+a.btn, button.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); text-decoration: none;
+  cursor: pointer; font-weight: 600; font-size: 13px;
+}
+button.btn:hover, a.btn:hover { border-color: var(--accent); }
+button.btn.primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+button.btn.success { background: #15803d; border-color: #22c55e; color: #fff; }
+button.btn.danger { background: #b91c1c; border-color: #ef4444; color: #fff; }
+button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+main.layout {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+  gap: 14px; padding: 14px 18px; max-width: 1680px; margin: 0 auto;
+}
+@media (max-width: 1060px) {
+  main.layout { grid-template-columns: 1fr; }
+}
+
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px; margin-bottom: 14px;
+}
+.card h2 {
+  margin: 0 0 10px 0; font-size: 15px; display: flex;
+  align-items: center; justify-content: space-between; gap: 8px;
+}
+
+.metrics-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px; margin-bottom: 10px;
+}
+.metric {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px;
+}
+.metric .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.metric .v { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+.stage-wrap {
+  position: relative; width: 100%; background: #05070c;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  min-height: 360px; display: flex; align-items: center; justify-content: center;
+}
+.stage-wrap img, .stage-wrap video {
+  max-width: 100%; max-height: 68vh; display: block;
+}
+.stage-placeholder { color: var(--muted); text-align: center; padding: 40px 20px; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+input[type="text"], input[type="number"], input[type="password"], select, textarea {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 9px; font-size: 13px;
+}
+textarea { width: 100%; min-height: 64px; resize: vertical; font-family: inherit; }
+label.inline { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+
+.cards-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 10px;
+}
+.bs-card-item {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+}
+.bs-card-item.hit { border-color: rgba(34,197,94,0.55); }
+.bs-card-item.miss { border-color: rgba(239,68,68,0.5); }
+.bs-card-no { font-size: 17px; font-weight: 800; letter-spacing: 0.03em; color: #fff; }
+.bs-card-meta { font-size: 12px; color: var(--muted); }
+.crop-row { display: flex; gap: 6px; align-items: center; }
+.crop-row img.card-thumb { width: 54px; height: 78px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); background: #000; }
+.crop-row img.roi-thumb { flex: 1; max-height: 44px; object-fit: contain; border-radius: 4px; border: 1px solid var(--border); background: #000; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.form-row label { font-size: 12px; color: var(--muted); }
+
+.eval-box {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px;
+}
+.verdict-radios { display: flex; gap: 16px; margin-bottom: 8px; }
+.verdict-radios label {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); font-weight: 700;
+}
+.verdict-radios label.pass { color: var(--green); }
+.verdict-radios label.fail { color: var(--red); }
+
+.log-pre {
+  background: #06090f; border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px; max-height: 260px; overflow: auto;
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+  white-space: pre-wrap; word-break: break-word; color: #cbd5e1;
+}
+
+.history-list { max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.history-item {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 9px; font-size: 12px;
+}
+
+/* OLED dim overlay for smartphone fixed-point camera battery savings */
+.oled-dim {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.94); z-index: 9999;
+  display: none; flex-direction: column; align-items: center; justify-content: center;
+  color: #475569; text-align: center; padding: 24px;
+}
+.oled-dim.active { display: flex; }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 🤖 AI 作成 (Claude Fable 5.2): 平文 (http / ws) の通信を禁止する。サーバの自己署名証明書は QR の公開鍵ピンで確かめる (PinnedTrust) -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

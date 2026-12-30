@@ -1,0 +1,97 @@
+{
+  "_comment": "🤖 AI 作成 (Claude Fable 5.2): モデル仕様の定義。specs が実行中に切り替えられる認識方式、embedModels / llmModels が取得するモデルファイル。",
+  "default": "hybrid",
+  "specs": {
+    "classic": {
+      "label": "色配置照合 (学習モデルなし・最速)",
+      "description": "カードの色の配置を 8x11 マスで比べる。1 枚 1ms 未満。ライブ向け。",
+      "layout": true,
+      "embed": null,
+      "ocr": "off",
+      "llm": "off"
+    },
+    "embed": {
+      "label": "画像埋め込み (DINOv2 small・パッチ格子)",
+      "description": "視覚モデルの特徴ベクトルで比べる。ライブでは追跡中のカードを順に非同期で識別。",
+      "layout": false,
+      "embed": "dinov2-small",
+      "ocr": "off",
+      "llm": "off"
+    },
+    "ocr": {
+      "label": "OCR (カード名・番号の文字読み取り)",
+      "description": "カード名とカード番号を読み、カタログの辞書と照合する。カードが大きく写る解像度が必要。",
+      "layout": false,
+      "embed": null,
+      "ocr": "always",
+      "llm": "off"
+    },
+    "hybrid": {
+      "label": "ハイブリッド (色配置 + 埋め込み検証 + スチル時 OCR)",
+      "description": "ライブは色配置で即時表示し、埋め込みで裏取り。スチルでは OCR でカード名・番号も確認する。",
+      "layout": true,
+      "embed": "dinov2-small",
+      "ocr": "still",
+      "llm": "off"
+    },
+    "llm": {
+      "label": "Local LLM (llama.cpp 視覚言語モデル)",
+      "description": "ローカルの視覚言語モデルにカード名・番号を読ませ、辞書と照合する。CPU では 1 枚あたり数秒〜数十秒。",
+      "layout": false,
+      "embed": null,
+      "ocr": "off",
+      "llm": "always"
+    },
+    "hybrid-llm": {
+      "label": "ハイブリッド LLM (色配置 + スチル時 Local LLM)",
+      "description": "ライブは色配置で即時表示し、スチルでは Local LLM の読み取りで確認する。",
+      "layout": true,
+      "embed": null,
+      "ocr": "off",
+      "llm": "still"
+    }
+  },
+  "embedModels": {
+    "dinov2-small": {
+      "path": "dinov2-small/model.onnx",
+      "inputSize": [
+        224,
+        224
+      ],
+      "pooling": "grid4c",
+      "pcaDim": 256,
+      "description": "DINOv2 ViT-S/14 (Apache-2.0)。Xenova/dinov2-small の ONNX (fp32)。パッチ特徴を 4x4 セルで平均し PCA 白色化 256 次元へ圧縮",
+      "files": [
+        {
+          "path": "dinov2-small/model.onnx",
+          "url": "https://huggingface.co/Xenova/dinov2-small/resolve/main/onnx/model.onnx",
+          "size": 88459888,
+          "sha256": "83141175ec78b4ff9a2bb58a4c7c264ba0054d1c2e122e5a8114b79a8d4179ea"
+        }
+      ]
+    }
+  },
+  "llmModels": {
+    "qwen3-vl-2b": {
+      "description": "Qwen3-VL 2B Instruct (Apache-2.0)。GGUF Q4_K_M + 視覚射影 Q8_0。llama.cpp の llama-server で実行",
+      "model": "qwen3-vl-2b/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+      "mmproj": "qwen3-vl-2b/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+      "ctx": 4096,
+      "files": [
+        {
+          "path": "qwen3-vl-2b/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+          "size": 1107409952,
+          "sha256": "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae"
+        },
+        {
+          "path": "qwen3-vl-2b/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+          "size": 445053216,
+          "sha256": "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82"
+        }
+      ]
+    }
+  },
+  "llmDefault": "qwen3-vl-2b"
+}

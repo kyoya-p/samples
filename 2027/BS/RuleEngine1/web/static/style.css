@@ -1,0 +1,139 @@
+/* 🤖 AI 生成: 盤面表示ページの見た目 */
+:root {
+  --bg: #f3f4f6;
+  --panel: #ffffff;
+  --line: #d5d9e0;
+  --text: #1c2230;
+  --sub: #5b6475;
+  --accent: #0f766e;
+  --accent-soft: #d6f3ef;
+  --warn: #b42318;
+  --card: #fbfbfd;
+  --back: #44506a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d;
+    --panel: #1d2129;
+    --line: #343b48;
+    --text: #e8ebf1;
+    --sub: #a0a8b8;
+    --accent: #4fd1c5;
+    --accent-soft: #17403c;
+    --warn: #ff8a7a;
+    --card: #262b35;
+    --back: #5a6787;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 1100px;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, "Yu Gothic UI", "Meiryo", sans-serif;
+}
+header { display: flex; align-items: center; gap: 12px; }
+h1 { margin: 0; font-size: 20px; flex: 1; }
+h2 { margin: 12px 0 6px; font-size: 13px; color: var(--sub); font-weight: 600; }
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.conn { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--sub); }
+.conn.on { color: var(--accent); border-color: var(--accent); }
+.message { margin: 12px 0 0; font-weight: 600; }
+.turn { margin: 2px 0 0; color: var(--sub); min-height: 1.5em; }
+.turn.mine { color: var(--accent); font-weight: 600; }
+.error { margin: 8px 0 0; color: var(--warn); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; margin-top: 12px; align-items: start; }
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
+.board { display: grid; gap: 12px; }
+.side { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.side.mine { border-color: var(--accent); }
+.side-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.side-name { font-weight: 700; margin-right: 4px; }
+.counter { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; }
+.counter-name { color: var(--sub); margin-right: 6px; }
+.counter-value { font-weight: 700; }
+.zone { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); }
+.zone-name { font-size: 12px; color: var(--sub); }
+.cards { display: flex; flex-wrap: wrap; gap: 6px; min-height: 96px; align-items: center; }
+.empty { font-size: 12px; color: var(--sub); }
+.detail { font-size: 11px; font-weight: 500; color: var(--sub); }
+/* 幅と高さ: 長いカード名と「コスト / コア / Lv / BP」の表示が枠に収まる幅にし、行が増えた時は枠を伸ばす (高さを固定すると文字が枠の外に出る) */
+.card {
+  width: 92px;
+  min-height: 96px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+div.card { cursor: default; }
+button.card { border: 2px solid var(--accent); background: var(--accent-soft); }
+button.card:hover { transform: translateY(-2px); }
+.card.back {
+  color: transparent;
+  background: repeating-linear-gradient(45deg, var(--back) 0 6px, transparent 6px 12px), var(--card);
+}
+.tag { font-size: 10px; font-weight: 600; color: var(--sub); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+.choices { display: grid; gap: 6px; }
+.choices button { text-align: left; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hint { margin: 0 0 6px; font-size: 12px; color: var(--sub); }
+.value { font-size: 12px; font-weight: 600; color: var(--sub); font-variant-numeric: tabular-nums; }
+.value.best { color: var(--accent); }
+.choices .none { font-size: 13px; color: var(--sub); }
+.log { margin: 0; padding-left: 28px; max-height: 320px; overflow: auto; font-size: 13px; color: var(--sub); }
+.log li:last-child { color: var(--text); }
+
+/* PC 同士の自動進行の表示 (配信に watch がある時、body に watch が付く) */
+body.watch main { grid-template-columns: minmax(0, 1fr) 340px; }
+@media (max-width: 760px) { body.watch main { grid-template-columns: minmax(0, 1fr); } }
+div.card.option { border: 2px solid var(--accent); background: var(--accent-soft); }
+.choices .choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.moves-scroll { max-height: 320px; overflow: auto; }
+.moves { border-collapse: collapse; width: 100%; font-size: 13px; }
+.moves th, .moves td { padding: 2px 6px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); font-weight: 400; }
+.moves thead th { border-top: none; font-size: 12px; color: var(--sub); font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--bg); }
+.moves .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* デッキ検討ページ (deck.html) */
+body.deck-page { max-width: 1280px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-top: 12px; overflow-x: auto; }
+.panel h2 { margin-top: 0; }
+.deck-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.deck-table th, .deck-table td { padding: 4px 10px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); font-weight: 400; }
+.deck-table thead th { border-top: none; font-size: 12px; color: var(--sub); font-weight: 600; white-space: nowrap; }
+.deck-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.deck-table tr.card-row td { font-weight: 600; }
+.deck-table tr.note-row td { border-top: none; padding-top: 0; padding-bottom: 8px; font-size: 13px; color: var(--sub); }
+.deck-table .note + .note { margin-top: 2px; }
+.deck-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; align-items: start; }
+.deck-grid .panel { margin-top: 0; }

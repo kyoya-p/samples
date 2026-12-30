@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BSCardScouter Camera</string>
+    <string name="start_camera">定点カメラ開始</string>
+    <string name="stop_camera">停止</string>
+    <string name="capture_still">スチル撮影</string> <!-- 🤖 スチルボタン文言統一 -->
+    <string name="server_url_hint">https://192.168.11.10:8503</string>
+    <string name="token_hint">Camera Bearer Token</string>
+    <string name="pin_hint">TLS SHA-256 (optional pinning)</string>
+</resources>
