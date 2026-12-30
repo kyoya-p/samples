@@ -1,5 +1,7 @@
-// 🤖 AI 生成: 「局面の情報だけで状況を判断できる (過去の履歴は不要)」の確認。進行 rules/bsrule.qnt 用 (局面 State の項目名を使う)
+// 🤖 AI 生成: 「局面の情報だけで状況を判断できる (過去の履歴は不要)」の確認。進行 rules/rule.qnt 用 (局面 Game の項目名を使う)
 // 使い方: node input-check.cjs <URL> [<対戦数 8>] [<乱数の種 1>]
+//   種を変えて 2 つ同時に動かすと早い (1 つのサーバーに同時に送ってよい。1 組 4 対戦で 1 分ほど)
+//   ネクサスを指定する所 (A_NEXUS) は、ネクサスの入ったデッキで起動した時だけ現れる
 //   (進行と学習したパラメータで server.exe serve --mode watch … を起動した状態で。手順は ../SKILL.md)
 // 選択肢を無作為に選んで対戦を進めながら、局面ごとに次を調べる:
 //   (1) 選んだ後の局面が、選ぶ席から見て違うのに、評価値が同じになる選択肢の組が無いか (あれば、評価の入力に足りない情報がある)
@@ -7,16 +9,19 @@
 //       カードの id を種類の番号に替え、置き場の中の順を並べ直したもの。決着する選択肢 (評価値 0 / 1) は比べない
 //   (2) 直前の出来事 (notes = 履歴) を空にした局面でも、選択肢・評価値・次の局面が同じか
 //   (3) 対戦全体で評価した局面すべてについて、「席から見た局面」が同じなら評価値も同じか (見えない情報が入力に混ざっていないか)、
-//       違えば評価値も違うか (入力に足りない情報が無いか)
-// 終了コード: 食い違いがあれば 1
+//       違えば評価値も違うか (入力に足りない情報が無いか)。
+//       同一局面の印 (選択肢の repeat) が付いた選択肢の評価値も、ここで、前に評価した同じ局面の評価値と比べる。
+//       局面が持つ控えと印 (Game の trail と repeat) は「席から見た局面」に入れていないので、入力に混ざっていれば、評価値の違いとして出る
+// 進める手は、同一局面の印が付いたものも含めて無作為に選ぶ (人は選べるため)
+// 終了コード: 食い違いがあるか、印の付いた選択肢を 1 件も比べられなければ 1
 const base = (process.argv[2] || '').replace(/\/+$/, '');
 const games = Number(process.argv[3] || 8), seed = Number(process.argv[4] || 1);
 if (!base) {
   console.log('usage: node input-check.cjs <URL> [<対戦数>] [<乱数の種>]');
   process.exit(2);
 }
-const ASK = ['', 'マリガン', '継召', 'BP+', '破壊 1 体', '破壊 3 体まで', '破壊 5 体', '疲労', '手札に加える', 'デッキの下', '覚醒', 'コアを置く'];
-const P_PLACE = 5, P_FLASH1 = 6, P_FLASH2 = 8, A_GATE_PICK = 8, A_AWAKE = 10, A_RITENIA = 11;
+const ASK = ['', 'マリガン', '継召', 'BP+', '破壊 1 体', '破壊 3 体まで', '破壊 5 体', '疲労', '手札に加える', 'デッキの下', '覚醒', 'コアを置く', 'ネクサスを破壊'];
+const STEP_PLACE = 5, STEP_ATTACK_FLASH = 6, STEP_BLOCK_FLASH = 8, A_GATE_PICK = 8, A_AWAKE = 10, A_RITENIA = 11;
 
 let rng = seed;
 const rand = n => { rng = (rng * 1103515245 + 12345) % 2147483648; return Math.floor(rng / 65536) % n; };
@@ -30,30 +35,29 @@ const kinds = l => l.map(c => c.kind).sort((a, b) => a - b);
 // 席 seat から見た局面。先の進み方に関係しない、使い終わった項目の残りの値は入れない
 const seenBy = (s, seat) => {
   const using = s.user >= 0;
-  const flash = s.phase === P_FLASH1 || s.phase === P_FLASH2 || (using && (s.back === P_FLASH1 || s.back === P_FLASH2));
-  const lasting = s.players.flatMap(p => p.effects);
+  const flash = s.step === STEP_ATTACK_FLASH || s.step === STEP_BLOCK_FLASH || (using && (s.back === STEP_ATTACK_FLASH || s.back === STEP_BLOCK_FLASH));
+  const lasting = s.board.flatMap(p => p.effects);
   const unit = u => JSON.stringify([
     u.card.kind, u.cores, u.soul, u.tired, u.card.id === s.attacker, u.card.id === s.blocker,
     lasting.filter(e => e.unit === u.card.id).map(e => e.bp).sort((a, b) => a - b), // 続いている効果
     (s.ask === A_AWAKE || s.ask === A_RITENIA) && s.askUnit === u.card.id,
     s.ask !== A_GATE_PICK && s.picked.includes(u.card.id)]);
   const side = (p, own) => ({
-    life: p.life, reserve: p.reserve, reserveSoul: p.reserveSoul, trashCores: p.trashCores, trashSoul: p.trashSoul,
+    life: p.life, coreReserve: p.coreReserve, coreReserveSoul: p.coreReserveSoul, coreTrash: p.coreTrash, coreTrashSoul: p.coreTrashSoul,
     デッキの枚数: p.deck.length, 手札の枚数: p.hand.length,
     hand: own ? kinds(p.hand.slice(0, p.hand.length - p.fresh)) : null, 伏せた手札: own ? p.fresh : null,
-    units: p.units.map(unit).sort(), trash: kinds(p.trash), removed: kinds(p.removed),
+    field: p.field.map(unit).sort(), trash: kinds(p.trash), removed: kinds(p.removed),
     lifeLost: p.lifeLost, awake: p.awake, zeku: p.zeku,
   });
   // 席は番号ではなく「自分か相手か」にする (両方の席が同じデッキなので、席を入れ替えた局面は同じ内容)
   const who = x => (x < 0 ? null : x === seat ? '自分' : '相手');
   return {
-    me: side(s.players[seat], true), op: side(s.players[1 - seat], false),
-    first: who(s.first), turn: who(s.turn), turnNo: s.turnNo, phase: s.phase, winner: who(s.winner),
-    user: who(s.user), pending: kinds(s.pending), useEff: s.useEff, exList: kinds(s.exList), vanRed: s.vanRed, payLeft: s.payLeft,
-    back: using ? s.back : null, placed: s.phase === P_PLACE ? [s.placed, s.placedSoul] : null,
+    me: side(s.board[seat], true), op: side(s.board[1 - seat], false),
+    first: who(s.first), player: who(s.player), turn: s.turn, step: s.step, winner: who(s.winner),
+    user: who(s.user), pending: kinds(s.pending), useEff: s.useEff, exList: kinds(s.exList), vanRed: s.vanRed, vanStella: s.vanStella, payLeft: s.payLeft,
+    back: using ? s.back : null, placed: s.step === STEP_PLACE ? [s.placed, s.placedSoul] : null,
     ask: s.ask, askSeat: who(s.askSeat), askN: s.askN, 選び終えた数: s.picked.length,
     opened: s.openFresh ? s.opened.length : kinds(s.opened), flashSeat: flash ? who(s.flashSeat) : null, passes: flash ? s.passes : null,
-    movedUp: s.movedUp, swapped: s.swapped,
   };
 };
 const diffKeys = (a, b) => Object.keys(a).flatMap(k => (JSON.stringify(a[k]) === JSON.stringify(b[k]) ? []
@@ -64,6 +68,8 @@ const diffKeys = (a, b) => Object.keys(a).flatMap(k => (JSON.stringify(a[k]) ===
   let positions = 0, finished = 0, pairs = 0, same = 0, history = 0, historyBad = 0;
   const valueOfView = new Map();   // 席から見た局面 → 評価値
   let leaks = 0;                   // 見える内容が同じなのに、評価値が違った回数
+  // 同一局面の印が付いた選択肢: 全体 / 進める手に選んだもの / 前に評価した同じ局面があるもの / そのうち評価値が違ったもの
+  let marked = 0, markedPicked = 0, markedKnown = 0, markedBad = 0;
   for (let g = 0; g < games; g++) {
     let info = await post('/api/rule/initial', { seed: 100000 * seed + g });
     for (let ply = 0; ply < 1000; ply++) {
@@ -77,10 +83,13 @@ const diffKeys = (a, b) => Object.keys(a).flatMap(k => (JSON.stringify(a[k]) ===
       const views = next.map(n => seenBy(n.state, seat));
       const keys = views.map(v => JSON.stringify(v));
       for (let i = 0; i < cs.length; i++) {
+        if (cs[i].repeat) marked++;
         if (cs[i].value === 0 || cs[i].value === 1) continue;
         const known = valueOfView.get(keys[i]);
-        if (known === undefined) valueOfView.set(keys[i], cs[i].value);
-        else if (Math.abs(known - cs[i].value) > 1e-9) {
+        if (known === undefined) { valueOfView.set(keys[i], cs[i].value); continue; }
+        const differs = Math.abs(known - cs[i].value) > 1e-9;
+        if (cs[i].repeat) { markedKnown++; if (differs) markedBad++; }
+        if (differs) {
           leaks++;
           if (leaks <= 3) examples.push({ kind: '見える内容が同じで評価値が違う', a: known, b: cs[i].value, view: views[i] });
         }
@@ -98,6 +107,7 @@ const diffKeys = (a, b) => Object.keys(a).flatMap(k => (JSON.stringify(a[k]) ===
       }
       // (2) 履歴なし
       const pick = rand(cs.length);
+      if (cs[pick].repeat) markedPicked++;
       const bare = { ...s, notes: [] };
       const c2 = (await post('/api/rule/choices', { state: bare })).choices || [];
       const n2 = await post('/api/rule/next', { state: bare, choice: cs[pick].choice });
@@ -121,6 +131,7 @@ const diffKeys = (a, b) => Object.keys(a).flatMap(k => (JSON.stringify(a[k]) ===
     if (clash <= 3) console.log('  例 評価値 ' + sorted[i][1] + ' が同じ。違う項目: ' + diffKeys(JSON.parse(sorted[i - 1][0]), JSON.parse(sorted[i][0])).join('、'));
   }
   console.log('CHECK 対戦全体で評価した、見える内容が違う局面 ' + sorted.length + ' 件: 評価値が同じもの ' + clash + ' 件 / 見える内容が同じなのに評価値が違ったもの ' + leaks + ' 件');
+  console.log('CHECK 同一局面の印が付いた選択肢 ' + marked + ' 件 (進める手に選んだもの ' + markedPicked + ' 件): 前に評価した同じ局面があるもの ' + markedKnown + ' 件のうち、評価値が違ったもの ' + markedBad + ' 件');
   console.log('CHECK 履歴 (notes) なしの局面: ' + (history - historyBad) + ' / ' + history + ' 件で、選択肢・評価値・次の局面が同じ');
-  process.exit(same || historyBad || clash || leaks ? 1 : 0);
+  process.exit(same || historyBad || clash || leaks || markedKnown === 0 ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e); process.exit(1); });

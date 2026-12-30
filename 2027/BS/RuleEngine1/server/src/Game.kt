@@ -60,6 +60,7 @@ private class Move(val seat: Int, val label: Any?, val value: Double)
  * watch が true (PC 同士の自動進行): 両方の席が PC。人の操作は受け付けない。
  *   決着したら nextMs ミリ秒おいて、次の対戦を自分で始める (エラーで止まった時は始めない)。
  * PC は評価値 (学習したパラメータから計算。search の指定で先読みする) が最大の選択肢を選ぶ。同点は無作為。
+ * 同一局面になる選択肢 (配信の "repeat": true) と、評価値が今の局面より上がらないコアの移動など (配信の "noGain": true) は、PC は選ばない。人は選べる。
  * 人の選択肢にも同じ方法で評価値を付けて配信する。自動進行では、選ぶ番の席の選択肢と評価値、選ばれた手の一覧も配信する。
  * 配信する選択肢と手の表示名にある {card} は、対応するカードの名前に置き換える (withCardName)。
  */
@@ -81,6 +82,8 @@ class Game(
     private var actor = -1
     private var winner = -1
     private var scored: List<Scored> = emptyList()
+    /** 今の局面を、選ぶ番の席から見た評価値 (先読みなし)。選ぶ番が無ければ null */
+    private var now: Double? = null
     private var error: String? = null
     private var aiStart: TimeMark? = null
     private var endedAt: TimeMark? = null
@@ -148,7 +151,10 @@ class Game(
         state = next
         actor = host.actor(next)
         winner = host.winner(next)
-        scored = searchChoices(host, model, next, search) { Random.nextLong(1L shl 30) }
+        scored = emptyList()   // 次の行がエラーになった時に、前の局面の選択肢を残さない
+        now = null
+        now = if (actor >= 0) currentValue(host, model, next) else null
+        scored = searchChoices(host, model, next, search, humanSeat) { Random.nextLong(1L shl 30) }
         aiStart = if (actor >= 0 && actor != humanSeat && scored.isNotEmpty()) TimeSource.Monotonic.markNow() else null
         // 自動進行: 選ぶ手が無くなったら (決着など)、次の対戦までの待ち時間を計り始める
         endedAt = if (watch && aiStart == null) TimeSource.Monotonic.markNow() else null
@@ -178,7 +184,7 @@ class Game(
     }
 
     /**
-     * 画面へ配信する内容。人と PC の対戦では人の席から見た盤面と、人の番の選択肢。
+     * 画面へ配信する内容。人と PC の対戦では人の席から見た盤面と、人の番の選択肢。now は、選択肢を出す時の、今の局面の評価値 (先読みなし)。
      * 自動進行では watchView の盤面、選ぶ番の席の選択肢、加えて "watch": true と
      * "moves": [{"seat": 選んだ席, "label": 選択肢の表示名, "value": 選んだ席から見た評価値}] (その対戦で選ばれた手。古い順)
      */
@@ -204,6 +210,8 @@ class Game(
                         c["index"] = i
                         c["desc"] = withCardName(toJson(host.describe(s, scored[i].choice)), view)
                         c["value"] = scored[i].value
+                        c["repeat"] = scored[i].repeat
+                        c["noGain"] = scored[i].noGain
                         c
                     }
                 }
@@ -213,6 +221,7 @@ class Game(
         }
         j["view"] = view
         j["choices"] = choices
+        j["now"] = if (choices.isEmpty()) null else now
         j["error"] = err
         if (watch) {
             j["watch"] = true

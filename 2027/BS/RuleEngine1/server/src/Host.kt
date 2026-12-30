@@ -53,12 +53,15 @@ class Enc(val globals: DoubleArray, val zone: IntArray, val index: Array<IntArra
 /** 札 1 枚ぶんの変換の結果 (置き場と、入力の位置と値の組) */
 private class TokenInput(val shape: Shape, val zone: Int, val index: IntArray, val value: DoubleArray)
 
-/** ルールが用意する定義 (initial / choices / nextState / actor / winner / encode / features / view / describe / determinize) を呼ぶ */
+/** ルールが用意する定義 (initial / choices / nextState / actor / winner / repeated / needsGain / seen / encode / features / view / describe / determinize) を呼ぶ */
 class RuleHost(val rules: Rules) {
     val name: String get() = rules.main
     val hasFeatures: Boolean = rules.has("features")
     val hasEncode: Boolean = rules.has("encode") && rules.has("encodeShape")
     val hasDeterminize: Boolean = rules.has("determinize")
+    private val hasRepeated: Boolean = rules.has("repeated")
+    private val hasNeedsGain: Boolean = rules.has("needsGain")
+    private val hasSeen: Boolean = rules.has("seen")
 
     /** ルールが evaluationOnly = true を定義しているか (評価専用。人が操作する対戦では起動しない) */
     val evaluationOnly: Boolean by lazy {
@@ -77,6 +80,21 @@ class RuleHost(val rules: Rules) {
     fun actor(s: Value): Int = intOf("actor", rules.call("actor", listOf(s)))
 
     fun winner(s: Value): Int = intOf("winner", rules.call("winner", listOf(s)))
+
+    /** 局面 s が、すでに現れた局面と同じか (同一局面)。ルールに repeated の定義が無ければ、どの局面も false */
+    fun repeated(s: Value): Boolean {
+        if (!hasRepeated) return false
+        return ((rules.call("repeated", listOf(s)) as? BoolV) ?: throw EvalError("repeated が真偽値ではない")).v
+    }
+
+    /** 選択肢 c が、PC は評価値が今の局面より上がる時だけ選ぶものか。ルールに needsGain の定義が無ければ、どの選択肢も false */
+    fun needsGain(c: Value): Boolean {
+        if (!hasNeedsGain) return false
+        return ((rules.call("needsGain", listOf(c)) as? BoolV) ?: throw EvalError("needsGain が真偽値ではない")).v
+    }
+
+    /** 局面 s を、選ぶ番の席が見終えた形にしたもの (今の局面の評価値は、これから計算する)。ルールに seen の定義が無ければ s のまま */
+    fun seen(s: Value): Value = if (hasSeen) rules.call("seen", listOf(s)) else s
 
     /** 集計した数値の入力 (ロジスティック回帰用)。先頭は定数項 1.0 */
     fun features(s: Value, seat: Int): DoubleArray {

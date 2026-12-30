@@ -12,11 +12,13 @@ import kotlin.time.TimeSource
 /**
  * ルールエンジン API (POST、本文は JSON、Content-Type: application/json):
  *   /api/rule/initial  {"seed": 整数 (省略可)}             → {"state", "actor", "winner"}
- *   /api/rule/choices  {"state": 局面}                     → {"actor", "choices": [{"choice", "value": 評価値}]}
- *                      (評価値は対戦の PC と同じ方法。先読みの指定があれば先読みした値)
+ *   /api/rule/choices  {"state": 局面}                     → {"actor", "now": 今の局面の評価値, "choices": [{"choice", "value": 評価値, "repeat", "noGain"}]}
+ *                      (評価値は対戦の PC と同じ方法で、選ぶ番の席から見た値。先読みの指定があれば value は先読みした値。now は先読みなし。
+ *                      repeat が true の選択肢は、選ぶとすでに現れた局面と同じになる。noGain が true の選択肢は、評価値が今の局面より上がる時だけ
+ *                      PC が選ぶもの (コアの移動・交換) で、上がらない。どちらも PC は選ばない。/api/rule/next では選べる)
  *   /api/rule/next     {"state": 局面, "choice": 選択肢}   → {"state", "actor", "winner"}
  * 対戦 (席 0 が人、席 1 が PC):
- *   GET  /api/events        盤面の配信 (Server-Sent Events。変わるたびに全体を送る。人の選択肢には評価値 value が付く)
+ *   GET  /api/events        盤面の配信 (Server-Sent Events。変わるたびに全体を送る。人の選択肢には評価値 value と、PC が選ばないものの印 repeat / noGain が付く)
  *   POST /api/game/new      {"seed": 整数 (省略可)}
  *   POST /api/game/choose   {"version": 配信された version, "index": 選択肢の番号}
  * PC 同士の自動進行 (serve --mode watch。両方の席が PC):
@@ -284,10 +286,13 @@ class Server(
                 val s = fromJson(req["state"])
                 val j = LinkedHashMap<String, Any?>()
                 j["actor"] = host.actor(s)
-                j["choices"] = searchChoices(host, model, s, search) { Random.nextLong(1L shl 30) }.map {
+                j["now"] = if (host.actor(s) < 0) null else currentValue(host, model, s)
+                j["choices"] = searchChoices(host, model, s, search, game.humanSeat) { Random.nextLong(1L shl 30) }.map {
                     val e = LinkedHashMap<String, Any?>()
                     e["choice"] = toJson(it.choice)
                     e["value"] = it.value
+                    e["repeat"] = it.repeat
+                    e["noGain"] = it.noGain
                     e
                 }
                 respondJson(c, 200, j)

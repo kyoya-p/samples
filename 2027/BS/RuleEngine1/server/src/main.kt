@@ -161,7 +161,9 @@ private fun selfTest(): Int {
     val worst = gradientCheck(1)
     val ok = worst < 1e-4
     println("selftest gradient: worst=$worst " + (if (ok) "ok" else "NG"))
-    return if (ok) 0 else 1
+    val wrong = selectionCheck(1)
+    println("selftest selection: " + (wrong ?: "ok"))
+    return if (ok && wrong == null) 0 else 1
 }
 
 fun main(args: Array<String>) {

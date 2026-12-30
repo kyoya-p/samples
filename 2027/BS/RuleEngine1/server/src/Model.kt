@@ -3,6 +3,7 @@ import engine.EvalError
 import engine.Json
 import engine.Value
 import kotlin.math.exp
+import kotlin.random.Random
 
 /** 学習したパラメータ。kind で計算方法が決まる */
 abstract class Model(val rule: String, val meta: Map<String, Any?>) {
@@ -91,8 +92,13 @@ class NoneModel(rule: String, meta: Map<String, Any?>) : Model(rule, meta) {
     override fun withMeta(meta: Map<String, Any?>): Model = NoneModel(rule, meta)
 }
 
-/** 選択肢と、選んだ後の局面と、評価値 */
-class Scored(val choice: Value, val next: Value, val value: Double)
+/**
+ * 選択肢と、選んだ後の局面と、評価値。
+ * repeat は、選んだ後の局面がすでに現れた局面と同じか (同一局面。ルールの repeated)。PC は選ばない (bestIndex / randomIndex)。人は選べる
+ * noGain は、評価値が今の局面より上がる時だけ PC が選ぶもの (ルールの needsGain) で、上がらないか (rises)。
+ *   評価値で選ぶ PC は、ほかに選べるものがある限り選ばない (bestIndex)。無作為に選ぶ側 (randomIndex) と人は選べる
+ */
+class Scored(val choice: Value, val next: Value, val value: Double, val repeat: Boolean, val noGain: Boolean)
 
 /**
  * 局面 s を席 seat から見た評価値。
@@ -107,22 +113,45 @@ fun valueOf(host: RuleHost, model: Model?, s: Value, seat: Int): Double {
     return model.value(host, s, seat)
 }
 
+/** 今の局面 s を、選ぶ番の席から見た評価値 (先読みなし)。選ぶ席が見終えた形 (ルールの seen) にして計算する */
+fun currentValue(host: RuleHost, model: Model?, s: Value): Double = valueOf(host, model, host.seen(s), host.actor(s))
+
+/** 選んだ直後の局面の評価値 next が、今の局面の評価値 now より上がるか (差が 1e-12 以下なら、同じとみなす) */
+fun rises(next: Double, now: Double): Boolean = next > now + 1e-12
+
 /** 局面 s の選択肢それぞれに評価値を付ける (選ぶ番の席から見た、選んだ後の局面の評価値) */
 fun scoreChoices(host: RuleHost, model: Model?, s: Value): List<Scored> {
     val seat = host.actor(s)
     if (seat < 0) return emptyList()
+    val now by lazy(LazyThreadSafetyMode.NONE) { currentValue(host, model, s) }
     return host.choices(s).map { c ->
         val n = host.next(s, c)
-        Scored(c, n, valueOf(host, model, n, seat))
+        val v = valueOf(host, model, n, seat)
+        Scored(c, n, v, host.repeated(n), host.needsGain(c) && !rises(v, now))
     }
 }
 
-/** 評価値が最大の選択肢の番号。同点は pick01 (0 以上 1 未満の乱数) で選ぶ */
+/** PC が選べる選択肢 (同一局面にならないもの) が 1 つも無い時のエラー。ルールの側で、必ず 1 つ以上あるようにする */
+fun noSelectable(): Nothing = throw EvalError("PC が選べる選択肢が無い (すべて同一局面になる)")
+
+/** 同一局面にならない選択肢の中から、無作為に選んだ番号 (noGain のものも選ぶ) */
+fun randomIndex(scored: List<Scored>, rng: Random): Int {
+    val open = scored.indices.filter { !scored[it].repeat }
+    if (open.isEmpty()) noSelectable()
+    return open[rng.nextInt(open.size)]
+}
+
+/**
+ * 同一局面にならず、noGain でもない選択肢の中で、評価値が最大のものの番号。同点は pick01 (0 以上 1 未満の乱数) で選ぶ。
+ * noGain のものしか残らない時は、その中から選ぶ
+ */
 fun bestIndex(scored: List<Scored>, pick01: () -> Double): Int {
+    val stay = scored.any { !it.repeat && !it.noGain }
     var best = -1.0
     var count = 0
     var chosen = -1
     for (i in scored.indices) {
+        if (scored[i].repeat || (stay && scored[i].noGain)) continue
         val v = scored[i].value
         if (v > best + 1e-12) {
             best = v
@@ -133,6 +162,7 @@ fun bestIndex(scored: List<Scored>, pick01: () -> Double): Int {
             if (pick01() * count < 1.0) chosen = i
         }
     }
+    if (chosen < 0) noSelectable()
     return chosen
 }
 

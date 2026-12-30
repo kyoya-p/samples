@@ -1,6 +1,6 @@
-// 🤖 AI 生成: 進行 (rules/bsrule.qnt) の部品「並べ替え」(normSeed / nextRng / rngBelow / shuffle) と、先攻の決め方の確認
+// 🤖 AI 生成: 進行 (rules/rule.qnt) の部品「並べ替え」(normSeed / nextRng / rngBelow / shuffle) と、先攻の決め方の確認
 // 使い方: node shuffle-check.cjs <URL> [<サーバーと比べる seed の数 (既定 2000)>] [<偏りを調べる seed の数 (既定 200000)>] [--break]
-//   <URL> は、進行 rules/bsrule.qnt を serve --mode watch で起動したサーバー。手順は ../SKILL.md
+//   <URL> は、進行 rules/rule.qnt を serve --mode watch で起動したサーバー。手順は ../SKILL.md
 //   局面のデッキの並びは、席ごとの 手札 + デッキ の順で読む (initial は並べ替えたデッキの先頭 4 枚を手札にし、先攻だけ次の 1 枚を手札の後ろに足す)。
 //   席ごとのデッキを decks に持つ局面 (2026-12-30 までの雛形の形) も読める
 // 調べること:
@@ -23,7 +23,7 @@ if (!base) {
   process.exit(2);
 }
 
-// rules/bsrule.qnt の部品と同じ計算
+// rules/rule.qnt の部品と同じ計算
 const MOD = 2147483648n;
 const normSeed = seed => ((BigInt(seed) % MOD) + MOD) % MOD;
 const nextRng = r => (r * 1103515245n + 12345n) % MOD;
@@ -44,14 +44,14 @@ const initial = (seed, decks) => {
   const d1 = shuffle(decks[1], d0.rng);
   return [d0.out, d1.out];
 };
-// 先攻の席 (rules/bsrule.qnt の initial と同じ計算)
+// 先攻の席 (rules/rule.qnt の initial と同じ計算)
 const firstSeat = (seed, decks) => {
   const d0 = shuffle(decks[0], normSeed(seed));
   const d1 = shuffle(decks[1], d0.rng);
   return rngBelow(nextRng(d1.rng), 2);
 };
 // 局面から、席ごとのデッキの並び (並べ替えた直後の順)
-const decksOf = st => (Array.isArray(st.decks) ? st.decks : st.players.map(pl => pl.hand.concat(pl.deck)));
+const decksOf = st => (Array.isArray(st.decks) ? st.decks : st.board.map(pl => pl.hand.concat(pl.deck)));
 
 // 種を決めた乱数 (seed の一覧を毎回同じにするため)
 const mulberry32 = a => () => {
@@ -82,8 +82,8 @@ const post = async (path, body) => {
   // 並べ替える前の並び (通し番号の順) は、サーバーが返したデッキを id の順に並べて作る
   const first = await post('/api/rule/initial', { seed: 0 });
   const st0 = first.state;
-  if (!st0 || !(Array.isArray(st0.decks) || (Array.isArray(st0.players) && st0.players.every(pl => Array.isArray(pl.hand) && Array.isArray(pl.deck))))) {
-    console.log('FAIL 応答の局面に、席ごとのデッキ (players の hand と deck、または decks) が無い');
+  if (!st0 || !(Array.isArray(st0.decks) || (Array.isArray(st0.board) && st0.board.every(pl => Array.isArray(pl.hand) && Array.isArray(pl.deck))))) {
+    console.log('FAIL 応答の局面に、席ごとのデッキ (board の hand と deck、または decks) が無い');
     process.exit(1);
   }
   const hasFirst = typeof st0.first === 'number';

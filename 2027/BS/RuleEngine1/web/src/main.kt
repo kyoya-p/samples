@@ -37,22 +37,43 @@ private fun valueText(v: dynamic): String {
     return "${hundredths / 100}." + (hundredths % 100).toString().padStart(2, '0')
 }
 
-/** 評価値の表示。best は選択肢の中で最大の値か */
+/** 評価値の表示。best は、PC が選ぶ候補の中で最大の値か (topChoices) */
 private fun valueBadge(text: String, best: Boolean, watch: Boolean): HTMLElement {
     val e = el("span", if (best) "value best" else "value", text)
     e.title = if (watch) "評価値: 選んだ後に、選ぶ席が勝つ見込み (0〜1)" else "評価値: 選んだ後に自分が勝つ見込み (0〜1)"
     return e
 }
 
-/** 選択肢の評価値の最大 (値が無ければ null) */
-private fun bestValue(choices: Array<dynamic>): String? {
-    var best: Double? = null
-    for (c in choices) {
-        if (c.value == null) continue
-        val v = c.value.unsafeCast<Double>()
-        if (best == null || v > best) best = v
+/** 選択肢 c を選ぶと、すでに現れた局面と同じ局面になるか (配信の repeat) */
+private fun isRepeat(c: dynamic): Boolean = c.repeat == true
+
+/** 選択肢 c が、評価値が今の局面より上がる時だけ PC が選ぶもの (コアの移動・交換) で、上がらないか (配信の noGain) */
+private fun isNoGain(c: dynamic): Boolean = c.noGain == true
+
+/** PC が選ばない選択肢 c に付ける印を、box に足す (同一局面 / 上がらない) */
+private fun addMarks(box: HTMLElement, c: dynamic) {
+    if (isRepeat(c)) {
+        val e = el("span", "repeat", "同一局面")
+        e.title = "選ぶと、すでに現れた局面と同じ局面になる。PC は選ばない"
+        box.appendChild(e)
     }
-    return if (best == null) null else valueText(best)
+    if (isNoGain(c)) {
+        val e = el("span", "nogain", "上がらない")
+        e.title = "評価値が今の局面より上がらないコアの移動・交換。PC は選ばない"
+        box.appendChild(e)
+    }
+}
+
+/**
+ * PC が選ぶ候補のうち、表示の評価値が最大の選択肢の番号。候補の決め方はサーバーの bestIndex と同じ:
+ * 印の無い選択肢。それが 1 つも無ければ、同一局面にならない選択肢
+ */
+private fun topChoices(choices: Array<dynamic>): Set<Int> {
+    val open = choices.filter { it.value != null && !isRepeat(it) }
+    val rising = open.filter { !isNoGain(it) }
+    val pool = if (rising.isEmpty()) open else rising
+    val best = pool.maxOfOrNull { it.value.unsafeCast<Double>() } ?: return emptySet()
+    return pool.filter { valueText(it.value) == valueText(best) }.map { it.index.unsafeCast<Int>() }.toSet()
 }
 
 /** 席の表示名 (盤面の、その席の側の名前) */
@@ -76,7 +97,7 @@ private fun choose(version: Int, index: Int) {
     post("/api/game/choose", "{\"version\":$version,\"index\":$index}")
 }
 
-private fun renderItem(item: dynamic, choices: Array<dynamic>, version: Int, best: String?, watch: Boolean): HTMLElement {
+private fun renderItem(item: dynamic, choices: Array<dynamic>, version: Int, best: Set<Int>, watch: Boolean): HTMLElement {
     val face = item.face.unsafeCast<Boolean>()
     val id = item.id.unsafeCast<Int>()
     val label = fmt(item.label)
@@ -101,7 +122,8 @@ private fun renderItem(item: dynamic, choices: Array<dynamic>, version: Int, bes
         // 選択肢に対応する札には、その選択肢の評価値も出す
         if (mine.size == 1) {
             val v = valueText(mine[0].value)
-            if (v != "") card.appendChild(valueBadge(v, v == best, watch))
+            if (v != "") card.appendChild(valueBadge(v, mine[0].index.unsafeCast<Int>() in best, watch))
+            addMarks(card, mine[0])
         }
     } else {
         card.setAttribute("aria-label", "裏向きの札")
@@ -110,7 +132,7 @@ private fun renderItem(item: dynamic, choices: Array<dynamic>, version: Int, bes
 }
 
 private fun renderSide(
-    side: dynamic, index: Int, seat: Int, choices: Array<dynamic>, version: Int, best: String?, watch: Boolean
+    side: dynamic, index: Int, seat: Int, choices: Array<dynamic>, version: Int, best: Set<Int>, watch: Boolean
 ): HTMLElement {
     val box = el("section", if (index == seat) "side mine" else "side")
     val head = el("div", "side-head")
@@ -208,7 +230,7 @@ private fun render(s: dynamic) {
     }
 
     val choices = arr(s.choices)
-    val best = bestValue(choices)
+    val best = topChoices(choices)
     val board = byId("board")
     board.innerHTML = ""
     if (watch) {
@@ -220,9 +242,12 @@ private fun render(s: dynamic) {
         for (i in sides.indices) if (i == seat) board.appendChild(renderSide(sides[i], i, seat, choices, version, best, false))
     }
 
-    byId("choices-title").textContent = if (watch && !over) "選択肢 (" + sideName(sides, actor) + ")" else "選択肢"
+    byId("choices-title").textContent = if (watch && !over) {
+        "選択肢 (" + sideName(sides, actor) + "、今の局面の評価値 " + valueText(s.now) + ")"
+    } else "選択肢"
     byId("hint").textContent = if (watch) {
-        "数字は評価値 (選んだ後に、選ぶ席が勝つ見込み。0〜1)。PC は値が最大の選択肢を選ぶ (同じ値なら無作為)"
+        "数字は評価値 (選んだ後に、選ぶ席が勝つ見込み。0〜1)。PC は値が最大の選択肢を選ぶ (同じ値なら無作為)。" +
+            "「同一局面」(すでに現れた局面と同じになる選択肢) と「上がらない」(評価値が今の局面より上がらないコアの移動・交換) は選ばない"
     } else {
         "数字は評価値 (選んだ後に自分が勝つ見込み。0〜1)"
     }
@@ -235,7 +260,8 @@ private fun render(s: dynamic) {
         if (!watch) b.setAttribute("type", "button")
         b.appendChild(el("span", "choice-label", fmt(c.desc.label)))
         val v = valueText(c.value)
-        if (v != "") b.appendChild(valueBadge(v, v == best, watch))
+        addMarks(b, c)
+        if (v != "") b.appendChild(valueBadge(v, index in best, watch))
         if (!watch) b.addEventListener("click", { choose(version, index) })
         list.appendChild(b)
     }

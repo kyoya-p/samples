@@ -1,5 +1,6 @@
 // 🤖 AI 生成: 自己対戦でパラメータを学習する
 import engine.EvalError
+import engine.IntV
 import engine.Value
 import kotlin.math.abs
 import kotlin.math.exp
@@ -215,6 +216,8 @@ class SetLearner(
 
 /**
  * 自己対戦で学習。世代ごとに「対戦してデータを集める → モデルを当てはめる」を繰り返す。
+ * 同一局面になる選択肢は、無作為に選ぶ時も、評価値で選ぶ時も除く。評価値が今の局面より上がらないコアの移動・交換 (Scored の noGain) は、
+ * 評価値で選ぶ時だけ除く。
  *   世代 1: 両者とも無作為に選ぶ。
  *   世代 2 以降: 確率 eps (0.5, 0.25, … 下限 0.1) で無作為、それ以外は前の世代の評価値が最大の手。
  * データ: 選んだ後の局面の入力と、その対戦の結果 (選んだ席の勝ち 1 / 負け 0 / 引き分け 0.5)。
@@ -248,7 +251,7 @@ fun <X> train(
             val win = playGame(
                 host, current, rng.nextLong(1L shl 30),
                 { _, scored ->
-                    if (rng.nextDouble() < eps) rng.nextInt(scored.size) else bestIndex(scored) { rng.nextDouble() }
+                    if (rng.nextDouble() < eps) randomIndex(scored, rng) else bestIndex(scored) { rng.nextDouble() }
                 },
                 { seat, pick ->
                     if (host.actor(pick.next) >= 0) {
@@ -290,7 +293,7 @@ class DuelResult(val games: Int, val wins: Int, val losses: Int, val draws: Int)
 
 /**
  * a の評価値で選ぶ側と、b の評価値で選ぶ側の対戦 (a 側から見た勝敗)。席は 1 回ごとに入れ替える。
- * random が true の側は無作為に選ぶ。aSearch / bSearch はそれぞれの側の先読みの指定 (既定は先読みなし)。
+ * random が true の側は無作為に選ぶ (どちらの側も、同一局面になる選択肢は除く。評価値で選ぶ側は、noGain の選択肢も除く)。aSearch / bSearch はそれぞれの側の先読みの指定 (既定は先読みなし)。
  */
 fun duel(
     host: RuleHost, a: Model?, aRandom: Boolean, b: Model?, bRandom: Boolean, games: Int, seed: Long,
@@ -319,7 +322,7 @@ fun duel(
             }
             if (scored.isEmpty()) break
             val random = if (mine) aRandom else bRandom
-            s = scored[if (random) rng.nextInt(scored.size) else bestIndex(scored) { rng.nextDouble() }].next
+            s = scored[if (random) randomIndex(scored, rng) else bestIndex(scored) { rng.nextDouble() }].next
             plies++
         }
         if (win < 0) draws++ else if (win == aSeat) wins++ else losses++
@@ -388,4 +391,53 @@ fun gradientCheck(seed: Long): Double {
         if (diff > worst) worst = diff
     }
     return worst
+}
+
+/**
+ * PC の選び方の確認 (印の付け方と先読みは対象外。.agents/skills/bs-ruleengine1/scripts の repeat-check.cjs と search-check.cjs が調べる)。
+ * 評価値と 2 種類の印 (同一局面の repeat、評価値が上がらない noGain) を無作為に付けた選択肢の一覧で、次を確かめる:
+ *   bestIndex は、どちらの印も無いものの中で評価値が最大の番号を返す。そういうものが無ければ、repeat の無いものの中で最大の番号を返す /
+ *   randomIndex は、repeat の無いものだけを、どれも同じくらいの回数選ぶ / すべてに repeat が付いている時は、どちらもエラーになる
+ * 戻り値は最初に見つけた誤りの説明 (無ければ null)
+ */
+fun selectionCheck(seed: Long): String? {
+    val rng = Random(seed)
+    val dummy: Value = IntV(0)
+    var highestMarked = 0
+    var highestNoGain = 0
+    var onlyNoGain = 0
+    for (round in 0 until 2000) {
+        val n = 1 + rng.nextInt(8)
+        val list = List(n) { Scored(dummy, dummy, rng.nextInt(6) / 5.0, rng.nextInt(3) == 0, rng.nextInt(3) == 0) }
+        val open = list.indices.filter { !list[it].repeat }
+        if (open.isEmpty()) {
+            for (name in listOf("bestIndex", "randomIndex")) {
+                val failed = try {
+                    if (name == "bestIndex") bestIndex(list) { rng.nextDouble() } else randomIndex(list, rng)
+                    false
+                } catch (e: EvalError) {
+                    true
+                }
+                if (!failed) return "すべて同一局面なのに $name がエラーにならない"
+            }
+            continue
+        }
+        val plain = open.filter { !list[it].noGain }
+        val pool = if (plain.isEmpty()) open else plain
+        val top = pool.maxOf { list[it].value }
+        if (list.any { it.repeat && it.value > top }) highestMarked++
+        if (plain.isEmpty()) onlyNoGain++ else if (open.any { list[it].value > top }) highestNoGain++
+        val b = bestIndex(list) { rng.nextDouble() }
+        if (b !in pool || list[b].value != top) return "bestIndex が、印の無い選択肢の最大を選ばない"
+        if (round >= 100) continue   // 回数を数える確認は時間がかかるので、最初の 100 回だけ
+        val counts = IntArray(n)
+        for (k in 0 until 200 * open.size) counts[randomIndex(list, rng)]++
+        for (i in 0 until n) {
+            if (i !in open && counts[i] > 0) return "randomIndex が、印の付いた選択肢を選んだ"
+            if (i in open && (counts[i] < 120 || counts[i] > 280)) return "randomIndex の選び方が偏っている (${counts[i]} 回。期待 200 回)"
+        }
+    }
+    return if (highestMarked == 0 || highestNoGain == 0 || onlyNoGain == 0) {
+        "印の付いた選択肢の評価値が最大になる場合か、noGain のものしか残らない場合を、1 度も調べていない"
+    } else null
 }

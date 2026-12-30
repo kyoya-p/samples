@@ -1,4 +1,4 @@
-# 🤖 AI 生成: 道具の版とタスク。Battle Spirits の進行 (rules/bsrule.qnt) は bsrules → bscheck / bstrain → bsduel / bswatch、まとめての確認は test
+# 🤖 AI 生成: 道具の版とタスク。Battle Spirits の進行 (rules/rule.qnt) は bsrules → bscheck / bstrain → bsduel / bssv、まとめての確認は test
 [tools]
 node = "lts"
 "npm:@informalsystems/quint" = "0.35.1"
@@ -14,45 +14,53 @@ run = [
 ]
 
 [tasks.bsrules]
-description = "進行 (rules/bsrule.qnt。bs.md の STANDARD rule、評価専用) を型検査し、サーバーが読む JSON に変換"
-sources = ["rules/bsrule.qnt", "rules/bs/*.qnt", "rules/bs/cards/*.qnt"]
-outputs = ["build/rules/bsrule.json"]
+description = "進行 (rules/rule.qnt。bs.md の STANDARD rule、評価専用) を型検査し、サーバーが読む JSON に変換"
+sources = ["rules/rule.qnt", "rules/bs/*.qnt", "rules/bs/cards/*.qnt"]
+outputs = ["build/rules/rule.json"]
 run = [
   "if not exist build\\rules mkdir build\\rules",
-  "quint compile --target json --main bsrule --out build\\rules\\bsrule.tmp.json rules\\bsrule.qnt",
-  "move /y build\\rules\\bsrule.tmp.json build\\rules\\bsrule.json",
+  "quint compile --target json --main rule --out build\\rules\\rule.tmp.json rules\\rule.qnt",
+  "move /y build\\rules\\rule.tmp.json build\\rules\\rule.json",
 ]
 
 [tasks.bscheck]
-description = "進行 (rules/bsrule.qnt) の確認: 場面ごとのテスト (tests/bsrule_test.qnt)、不変条件 inv、公式の Quint 評価器との突き合わせ"
+description = "進行 (rules/rule.qnt) の確認: 場面ごとのテスト (tests/rule_test.qnt、ネクサスは tests/nexus_test.qnt)、不変条件 inv、公式の Quint 評価器との突き合わせ"
 depends = ["bsrules", "server"]
 run = [
-  "if exist build\\traces\\bsrule rmdir /s /q build\\traces\\bsrule",
-  "mkdir build\\traces\\bsrule",
-  "quint test tests\\bsrule_test.qnt --main bsruleTest --max-samples 1",
+  "if exist build\\traces\\rule rmdir /s /q build\\traces\\rule",
+  "mkdir build\\traces\\rule",
+  "quint test tests\\rule_test.qnt --main ruleTest --max-samples 1",
   # 不変条件: 無作為に選んで進めた対戦を決着まで調べるため、700 手まで進める (決着までの手数の実測は .agents/skills/bs-ruleengine1/SKILL.md の「進行」)
-  "quint run rules\\bsrule.qnt --invariant inv --max-samples 30 --max-steps 700 --verbosity 1",
+  "quint run rules\\rule.qnt --invariant inv --max-samples 30 --max-steps 700 --verbosity 1",
+  # ネクサスと【レッドステラ】の処理: デッキにこれらのカードが無いので、確認用のデッキ (tests/nexus_deck.qnt) に置き換えた写し (build\nexus) で確かめる
+  "if exist build\\nexus rmdir /s /q build\\nexus",
+  "xcopy /e /i /q rules build\\nexus\\rules",
+  "copy /y tests\\nexus_deck.qnt build\\nexus\\rules\\bs\\deck.qnt",
+  "mkdir build\\nexus\\tests",
+  "copy /y tests\\nexus_test.qnt build\\nexus\\tests\\nexus_test.qnt",
+  "quint test build\\nexus\\tests\\nexus_test.qnt --main nexusTest --max-samples 1",
+  "quint run build\\nexus\\rules\\rule.qnt --invariant inv --max-samples 10 --max-steps 700 --verbosity 1",
   # 突き合わせ用の記録: 1 局面の記録が約 70 KB と大きいので、350 手までの 3 対戦を 2 回に分ける (700 手までの 6 対戦を 1 回で記録すると、
   # quint がメモリー不足で止まる)。決着した対戦の数は、最後の check の出力の finished
-  "quint run rules\\bsrule.qnt --no-invariant --max-samples 3 --max-steps 350 --n-traces 3 --mbt --verbosity 1 --out-itf build\\traces\\bsrule\\a.itf.json",
-  "quint run rules\\bsrule.qnt --no-invariant --max-samples 3 --max-steps 350 --n-traces 3 --mbt --verbosity 1 --out-itf build\\traces\\bsrule\\b.itf.json",
-  "build\\tasks\\_server_linkMingwX64Release\\server.exe check build\\rules\\bsrule.json build\\traces\\bsrule",
+  "quint run rules\\rule.qnt --no-invariant --max-samples 3 --max-steps 350 --n-traces 3 --mbt --verbosity 1 --out-itf build\\traces\\rule\\a.itf.json",
+  "quint run rules\\rule.qnt --no-invariant --max-samples 3 --max-steps 350 --n-traces 3 --mbt --verbosity 1 --out-itf build\\traces\\rule\\b.itf.json",
+  "build\\tasks\\_server_linkMingwX64Release\\server.exe check build\\rules\\rule.json build\\traces\\rule",
 ]
 
 [tasks.bstrain]
-description = "進行 (rules/bsrule.qnt) の PC 同士の対戦で、評価値のパラメータを学習 (build/params/bsrule.json)。所要時間の実測は .agents/skills/bs-ruleengine1/SKILL.md の「実行」"
+description = "進行 (rules/rule.qnt) の PC 同士の対戦で、評価値のパラメータを学習 (build/params/rule.json)。所要時間の実測は .agents/skills/bs-ruleengine1/SKILL.md の「実行」"
 depends = ["bsrules", "server"]
-sources = ["build/rules/bsrule.json", "server/src/*.kt", "engine/src/*.kt"]
-outputs = ["build/params/bsrule.json"]
+sources = ["build/rules/rule.json", "server/src/*.kt", "engine/src/*.kt"]
+outputs = ["build/params/rule.json"]
 run = [
   "if not exist build\\params mkdir build\\params",
-  "build\\tasks\\_server_linkMingwX64Release\\server.exe train --rules build\\rules\\bsrule.json --out build\\params\\bsrule.json --model set --games 3000 --generations 6 --seed 1",
+  "build\\tasks\\_server_linkMingwX64Release\\server.exe train --rules build\\rules\\rule.json --out build\\params\\rule.json --model set --games 3000 --generations 6 --seed 1",
 ]
 
 [tasks.bsduel]
-description = "進行 (rules/bsrule.qnt) で、学習したパラメータで選ぶ側 対 パラメータなしで選ぶ側 の勝敗を数える (400 戦)"
+description = "進行 (rules/rule.qnt) で、学習したパラメータで選ぶ側 対 パラメータなしで選ぶ側 の勝敗を数える (400 戦)"
 depends = ["bstrain"]
-run = "build\\tasks\\_server_linkMingwX64Release\\server.exe duel --rules build\\rules\\bsrule.json --a build\\params\\bsrule.json --b none --games 400 --seed 5"
+run = "build\\tasks\\_server_linkMingwX64Release\\server.exe duel --rules build\\rules\\rule.json --a build\\params\\rule.json --b none --games 400 --seed 5"
 
 [tasks.deck]
 description = "デッキの集計 (コスト分布、色・シンボル・系統の枚数、最初の手札に来る確率) を表示"
@@ -88,18 +96,18 @@ run = [
   "build\\run\\server-8121.exe serve --deck build\\rules\\deck.json --web web\\static --app build\\artifacts\\CompiledWebArtifact\\webjsrelease\\kotlin-output --port 8121",
 ]
 
-[tasks.bswatch]
-description = "進行 (rules/bsrule.qnt) の PC 同士の自動進行の表示を起動 (http://127.0.0.1:8122/)。操作なし、手ごとの評価値つき"
+[tasks.bssv]
+description = "進行 (rules/rule.qnt) の PC 同士の自動進行の表示を起動 (http://127.0.0.1:8122/)。操作なし、手ごとの評価値つき"
 depends = ["bstrain", "web"]
 # 起動中もサーバーをビルドできるように、実行ファイルの写しを起動する (bsdeck と同じ)
 run = [
   "if not exist build\\run mkdir build\\run",
   "copy /y build\\tasks\\_server_linkMingwX64Release\\server.exe build\\run\\server-8122.exe",
-  "build\\run\\server-8122.exe serve --rules build\\rules\\bsrule.json --params build\\params\\bsrule.json --mode watch --web web\\static --app build\\artifacts\\CompiledWebArtifact\\webjsrelease\\kotlin-output --port 8122",
+  "build\\run\\server-8122.exe serve --rules build\\rules\\rule.json --params build\\params\\rule.json --mode watch --web web\\static --app build\\artifacts\\CompiledWebArtifact\\webjsrelease\\kotlin-output --port 8122",
 ]
 
 [tasks.test]
-description = "単体テスト、勾配の計算の確認、公式の Quint 評価器との突き合わせ (評価器・カードのデータ・デッキ)。先に進行の確認 (bscheck) も行う"
+description = "単体テスト、勾配の計算と PC の選び方の確認、公式の Quint 評価器との突き合わせ (評価器・カードのデータ・デッキ)。先に進行の確認 (bscheck) も行う"
 depends = ["bscheck", "deckrules"]
 run = [
   "kotlin.bat test -m engine",

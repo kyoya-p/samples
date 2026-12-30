@@ -65,7 +65,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; ma
 .counter-name { color: var(--sub); margin-right: 6px; }
 .counter-value { font-weight: 700; }
 .zone { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); }
-.zone-name { font-size: 12px; color: var(--sub); }
+.zone-name { font-size: 12px; color: var(--sub); word-break: auto-phrase; }
 .cards { display: flex; flex-wrap: wrap; gap: 6px; min-height: 96px; align-items: center; }
 .empty { font-size: 12px; color: var(--sub); }
 .detail { font-size: 11px; font-weight: 500; color: var(--sub); }
@@ -100,6 +100,9 @@ button.card:hover { transform: translateY(-2px); }
 .hint { margin: 0 0 6px; font-size: 12px; color: var(--sub); }
 .value { font-size: 12px; font-weight: 600; color: var(--sub); font-variant-numeric: tabular-nums; }
 .value.best { color: var(--accent); }
+/* PC が選ばない選択肢の印: 同一局面 (選ぶと、すでに現れた局面と同じになる) / 上がらない (評価値が今の局面より上がらないコアの移動・交換) */
+.repeat, .nogain { font-size: 10px; font-weight: 600; color: var(--sub); border: 1px dashed var(--sub); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.choice-label { flex: 1; }
 .choices .none { font-size: 13px; color: var(--sub); }
 .log { margin: 0; padding-left: 28px; max-height: 320px; overflow: auto; font-size: 13px; color: var(--sub); }
 .log li:last-child { color: var(--text); }
@@ -122,6 +125,7 @@ div.card.option { border: 2px solid var(--accent); background: var(--accent-soft
 .moves { border-collapse: collapse; width: 100%; font-size: 13px; }
 .moves th, .moves td { padding: 2px 6px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); font-weight: 400; }
 .moves thead th { border-top: none; font-size: 12px; color: var(--sub); font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--bg); }
+.moves td:nth-child(2) { white-space: nowrap; }
 .moves .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* デッキ検討ページ (deck.html) */
