@@ -1,8 +1,9 @@
 /* 🤖 AI生成 (Claude Opus 5.6) */
 :root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#15171a);--fg:light-dark(#1b1e23,#e8eaed);--panel:light-dark(#fff,#1f2226);--line:light-dark(#d5d9df,#3a3f46);--sub:light-dark(#5a626d,#a3abb6);--ok:light-dark(#1d7a2c,#6fd07e);--id:light-dark(#1b66b0,#79b8f3);--ng:light-dark(#b3261e,#ff9189);--acc:light-dark(#1b66b0,#79b8f3)}
-*{box-sizing:border-box}
+*{box-sizing:border-box}/* 🤖 AI 追記 (2026-12-31): .view img の display が hidden を打ち消し、カメラ未接続の時に壊れた画像の印が出た */[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Yu Gothic UI","Meiryo",system-ui,sans-serif}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+/* 🤖 AI 追記 (2026-12-31): 幅 768px 以下で、モデルの選択欄が右へはみ出した */header label{max-width:100%}
 h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}
 main{display:grid;grid-template-columns:minmax(0,3fr) minmax(330px,2fr);gap:14px;padding:14px;max-width:1700px;margin:auto}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
@@ -16,7 +17,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 4px;
 .no{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* 🤖 AI 追記 (2026-12-28) */.name{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 .st-verified,.st-confirmed{color:var(--ok)}.st-identified{color:var(--id)}.st-unknown{color:var(--ng)}.st-tentative{color:light-dark(#a05200,#f0ab5c)}.st-pending,.sub{color:var(--sub)}
-.sub{font-size:13px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sub{font-size:13px}/* 🤖 AI 追記 (2026-12-31): 保存先の長いパスがはみ出し、画面が横に動いた */.row .sub{min-width:0;overflow-wrap:anywhere}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.kpi div{border:1px solid var(--line);border-radius:6px;padding:6px 10px}.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 .miss b{color:var(--ng)}ul{margin:0;padding-left:18px}.qr{display:block;width:210px;image-rendering:pixelated;background:#fff}
 .warn{color:var(--ng)}dialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);max-width:min(420px,92vw)}

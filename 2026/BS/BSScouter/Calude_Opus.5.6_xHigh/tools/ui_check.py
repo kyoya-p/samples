@@ -16,7 +16,7 @@ import bench  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 exp = [c[0] for c in json.loads((ROOT / "tests/expected.json").read_text("utf-8"))["cards"]]
-vf = ROOT / "data/verdicts.jsonl"; keep = vf.read_bytes() if vf.exists() else None
+vf = ROOT / "data/verdicts.jsonl"; mark = f"自動試験 {os.getpid()}"
 
 
 def until(page, js, sec=30):
@@ -30,7 +30,7 @@ def until(page, js, sec=30):
 
 
 SAME = f"JSON.stringify([...document.querySelectorAll('#rows .no')].map(e=>e.textContent))==={json.dumps(json.dumps(exp, separators=(',', ':')))}"      # 6枚の No がすべて正しい
-srv = bench.start(8102, 8502); problems = []
+hp, tp = bench.free_ports(); srv = bench.start(hp, tp, "--require-auth"); problems = []      # 🤖 AI 修正 (2026-12-31): ログイン画面も通すため認証あり、ポートは空いている物
 try:
     tok = json.loads((ROOT / "data/secrets.json").read_text())
     with sync_playwright() as pw:
@@ -42,8 +42,8 @@ try:
             for n, p in (("phone", phone), ("pc", pc)):
                 p.on("pageerror", lambda e, n=n: problems.append(f"{n}: {e}"))
                 p.on("console", lambda m, n=n: m.type == "error" and problems.append(f"{n}: {m.text}"))
-            phone.goto("https://127.0.0.1:8502/camera#t=" + tok["camera"]); phone.wait_for_timeout(600); phone.click("#go")
-            pc.goto("http://127.0.0.1:8102/login#t=" + tok["admin"]); pc.wait_for_url("**/")
+            phone.goto(f"https://127.0.0.1:{tp}/camera#t=" + tok["camera"]); phone.wait_for_timeout(600); phone.click("#go")
+            pc.goto(f"http://127.0.0.1:{hp}/login#t=" + tok["admin"]); pc.wait_for_url("**/")
             until(pc, "document.querySelectorAll('#rows .no').length===6 && [...document.querySelectorAll('#rows .no')].every(e=>e.textContent!=='—')")
             time.sleep(6)
             nos = pc.eval_on_selector_all("#rows .no", "e=>e.map(x=>x.textContent)"); msg = phone.inner_text("#msg")
@@ -51,7 +51,7 @@ try:
             phone.screenshot(path=out / "camera.png"); pc.click("#pair"); pc.wait_for_timeout(700); pc.screenshot(path=out / "ui.png", full_page=True)
             until(pc, SAME); pc.click("#rows tr:nth-child(2) button"); pc.wait_for_timeout(3000); pc.fill("#dn", "BS72-063"); pc.screenshot(path=out / "dialog.png"); pc.click("#df button.main"); until(pc, SAME + " && document.querySelector('#rows tr:nth-child(2) td:nth-child(3)').textContent.includes('★')", 8)
             print("訂正後の状態", pc.inner_text("#rows tr:nth-child(2) td:nth-child(3)").replace("\n", " / "))
-            pc.check("input[value=fail]"); pc.fill("#vc", "自動試験"); pc.click("#vf button"); until(pc, "document.getElementById('vm').textContent.includes('記録')"); print("合否記録", pc.inner_text("#vm"))
+            pc.check("input[value=fail]"); pc.fill("#vc", mark); pc.click("#vf button"); until(pc, "document.getElementById('vm').textContent.includes('記録済み')"); print("合否記録", pc.inner_text("#vm"))
             pc.select_option("#model", "visual"); pc.wait_for_timeout(2500); until(pc, SAME, 8); print("切替後", pc.eval_on_selector_all("#rows .no", "e=>e.map(x=>x.textContent)"))
             pc.set_input_files("#file", sys.argv[2]); until(pc, "document.getElementById('fmsg').textContent.includes('検出')"); pc.wait_for_timeout(500)
             print("画像確認", pc.inner_text("#fmsg")); pc.screenshot(path=out / "file.png")
@@ -61,9 +61,8 @@ try:
             b.close()
 finally:
     bench.stop(srv)
-    if keep is None:                                  # 試験で書いた合否記録は残さない
-        vf.unlink(missing_ok=True)
-    else:
-        vf.write_bytes(keep)
+    if vf.exists():                                   # 試験で書いた合否記録は残さない。🤖 AI 修正 (2026-12-31): 試験の最中に人が記録した分まで消していた
+        rest = "\n".join(x for x in vf.read_text("utf-8").split("\n") if mark not in x)
+        vf.write_text(rest, "utf-8", newline="\n") if rest.strip() else vf.unlink()
 print("画面エラー", problems or "なし")
 sys.exit(bool(problems) or nos != exp or not re.search(r"[\d.]+ fps", msg))

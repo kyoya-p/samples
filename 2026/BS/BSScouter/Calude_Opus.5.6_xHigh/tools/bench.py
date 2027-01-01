@@ -4,6 +4,7 @@
 import argparse
 import http.client
 import json
+import socket
 import ssl
 import subprocess
 import sys
@@ -41,8 +42,24 @@ class Client:
         return json.loads(d) if "json" in r.headers["Content-Type"] else d
 
 
-def start(http_port, tls_port):
-    p = subprocess.Popen([sys.executable, "-m", "bscouter", "--host", "127.0.0.1", "--port", str(http_port), "--tls-port", str(tls_port), "--no-learn"],
+# 🤖 AI 追記 (2026-12-31): 既定のポート (8102/8502) では、利用中のサーバがあると計測も試験もできなかった
+def free_ports() -> list[int]:
+    ss = [socket.socket() for _ in range(2)]
+    for s in ss:
+        s.bind(("127.0.0.1", 0))
+    ports = [s.getsockname()[1] for s in ss]
+    for s in ss:
+        s.close()
+    return ports
+
+
+def start(http_port, tls_port, *opts):
+    for port in (http_port, tls_port):               # 🤖 AI 追記 (2026-12-31): 利用中のサーバへつながって成功扱いになり、訂正や合否が本番に入るのを防ぐ
+        with socket.socket() as s:
+            s.settimeout(0.5)
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                raise SystemExit(f"ポート {port} は使用中")
+    p = subprocess.Popen([sys.executable, "-m", "bscouter", "--host", "127.0.0.1", "--port", str(http_port), "--tls-port", str(tls_port), "--no-learn", *opts],
                          cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     for _ in range(120):
         if p.poll() is not None:
@@ -118,8 +135,9 @@ def bench_video(cam, adm, path, exp, seconds, save=None):
 def main():
     a = argparse.ArgumentParser(); a.add_argument("--still"); a.add_argument("--video"); a.add_argument("--profiles", default="hybrid")
     a.add_argument("--seconds", type=float, default=25); a.add_argument("--repeat", type=int, default=5)
-    a.add_argument("--port", type=int, default=8102); a.add_argument("--tls-port", type=int, default=8502); a.add_argument("--out")
+    a.add_argument("--port", type=int); a.add_argument("--tls-port", type=int); a.add_argument("--out")
     a = a.parse_args()
+    hp, tp = free_ports(); a.port, a.tls_port = a.port or hp, a.tls_port or tp      # 🤖 AI 修正 (2026-12-31): 指定が無ければ空きポート
     exp = [c[0] for c in json.loads((ROOT / "tests/expected.json").read_text("utf-8"))["cards"]]
     psutil.cpu_percent(None); time.sleep(1.0)
     res = {"_comment": "tools/bench.py の出力 (実測値)", "at": time.strftime("%Y-%m-%d %H:%M"), "host_cpu_pct_before": psutil.cpu_percent(None),

@@ -1,8 +1,8 @@
 // 🤖 AI 生成: 画面の動作確認 (1 対戦を最後まで操作し、表示内容・評価値の表示・エラーの有無を出力)
 // 使い方: node ui-check.cjs <playwright-core の場所> <スクリーンショットの出力先> [<URL。省略時 http://127.0.0.1:8120>]
 //   (server.exe serve --rules … で、人と PC の対戦サーバーを起動した状態で。手順は ../SKILL.md)
-// 押すもの: 同一局面の印の付いた選択肢があれば、最初の 1 回はそれを押す (人は選べることの確認)。ほかは札か、先頭の選択肢
-// 終了コード: 評価値・最大の値の色付け・同一局面の印が配信と違う、画面のエラー、決着しない、のどれかがあれば 1
+// 押すもの: 「上がらない」の印の付いた選択肢と、同一局面の印の付いた選択肢を、出た時に 1 回ずつ押す (人は選べることの確認)。ほかは札か、先頭の選択肢
+// 終了コード: 評価値・最大の値の色付け・2 種類の印が配信と違う、画面のエラー、決着しない、のどれかがあれば 1
 const { chromium } = require(process.argv[2]);
 (async () => {
   const out = process.argv[3];
@@ -50,11 +50,16 @@ const { chromium } = require(process.argv[2]);
         const f = v => { const h = Math.round(v * 100); return Math.floor(h / 100) + '.' + String(h % 100).padStart(2, '0'); };
         const want = snap.choices.map(c => f(c.value));
         const shown = [...document.querySelectorAll('#choices button')].map(b => b.querySelector('.value') ? b.querySelector('.value').textContent : null);
-        const top = want.filter((w, i) => !snap.choices[i].repeat).sort().pop();   // 同一局面の印が無いものの中で最大 (画面と同じ)
+        // PC が選ぶ候補 (サーバーの bestIndex と同じ): 印の無いもの。無ければ、同一局面でないもの
+        const open = snap.choices.map((c, i) => i).filter(i => !snap.choices[i].repeat), rising = open.filter(i => !snap.choices[i].noGain);
+        const pool = rising.length ? rising : open, top = want.filter((w, i) => pool.includes(i)).sort().pop();
+        const buttons = [...document.querySelectorAll('#choices button')];
         res({
           choices: want.length, same: want.filter((w, i) => w === shown[i]).length,
           bestShown: [...document.querySelectorAll('#choices button')].map(b => !!b.querySelector('.value.best')).join(','),
-          bestWant: want.map((w, i) => !snap.choices[i].repeat && w === top).join(','),
+          bestWant: want.map((w, i) => pool.includes(i) && w === top).join(','),
+          nogainShown: buttons.map(b => !!b.querySelector('.nogain')).join(','),
+          nogainWant: snap.choices.map(c => c.noGain === true).join(','),
           repeatShown: [...document.querySelectorAll('#choices button')].map(b => !!b.querySelector('.repeat')).join(','),
           repeatWant: snap.choices.map(c => c.repeat === true).join(','),
           raw: snap.choices.map(c => c.value).slice(0, 3),
@@ -64,9 +69,10 @@ const { chromium } = require(process.argv[2]);
     }));
     data.checks++; data.choices += r.choices; data.same += r.same; if (r.bestShown !== r.bestWant) data.bestDiffer++;
     data.repeats += r.repeatWant.split(',').filter(x => x === 'true').length; if (r.repeatShown !== r.repeatWant) data.repeatDiffer++;
+    data.nogains += r.nogainWant.split(',').filter(x => x === 'true').length; if (r.nogainShown !== r.nogainWant) data.nogainDiffer++;
     if (label) console.log('DATA ' + label + ' ' + JSON.stringify(r));
   };
-  const data = { checks: 0, choices: 0, same: 0, bestDiffer: 0, repeats: 0, repeatDiffer: 0, repeatClicks: 0 };
+  const data = { checks: 0, choices: 0, same: 0, bestDiffer: 0, repeats: 0, repeatDiffer: 0, repeatClicks: 0, nogains: 0, nogainDiffer: 0, nogainClicks: 0 };
   console.log('START ' + JSON.stringify(await info()));
   let moves = 0, cardClicks = 0, midShot = false;
   const stat = { buttons: 0, values: 0, bad: 0 };
@@ -86,7 +92,8 @@ const { chromium } = require(process.argv[2]);
       await dataCheck(moves === 0 ? 'first' : '');
       const card = await page.$('button.card');
       const marked = data.repeatClicks === 0 ? await page.$('#choices button:has(.repeat)') : null;
-      if (marked) { await marked.click(); data.repeatClicks++; } else if (card && moves % 3 === 0) { await card.click(); cardClicks++; } else { await page.click('#choices button'); }
+      const flat = data.nogainClicks === 0 ? await page.$('#choices button:has(.nogain)') : null;
+      if (flat) { await flat.click(); data.nogainClicks++; } else if (marked) { await marked.click(); data.repeatClicks++; } else if (card && moves % 3 === 0) { await card.click(); cardClicks++; } else { await page.click('#choices button'); }
       moves++;
       await page.waitForFunction(
         n => document.querySelectorAll('#log li').length > n || /勝ち|引き分け/.test(document.querySelector('#turn').textContent),
@@ -111,7 +118,7 @@ const { chromium } = require(process.argv[2]);
   console.log('ERRORS ' + JSON.stringify(errors));
   await browser.close();
   console.log('CLOSED');
-  const ng = data.same !== data.choices || data.bestDiffer || data.repeatDiffer || errors.length || Date.now() >= deadline;
+  const ng = data.same !== data.choices || data.bestDiffer || data.repeatDiffer || data.nogainDiffer || errors.length || Date.now() >= deadline;
   console.log(ng ? 'NG' : 'OK');
   if (ng) process.exit(1);
 })().catch(e => { console.log('FAIL ' + e); process.exit(1); });

@@ -366,6 +366,55 @@ def _inside(a, b) -> bool:
     return cv2.pointPolygonTest(b.reshape(-1, 1, 2), (float(c[0]), float(c[1])), False) >= 0
 
 
+# 🤖 AI 追記 (2026-12-31): 枠に隣のカードが少し入ると、隣のカードの番号がその枠に付いた
+def belongs(card: np.ndarray, quad: np.ndarray) -> bool:
+    """照合で求めたカードの四隅 card が、枠 quad の中身といえるか (枠の半分以上を占める、または 2 枚連結の枠などでカードの大半が枠内にある)。"""
+    card, quad = np.float32(card), np.float32(quad)
+    a = cv2.intersectConvexConvex(card, quad)[0]
+    return a >= 0.5 * cv2.contourArea(quad) or a >= 0.8 * cv2.contourArea(card)
+
+
+# 🤖 AI 修正 (2026-12-31): is_piece でも使うため occlude.py から移動
+def expand_quad(quad: np.ndarray, scale: float = 1.03, sy: float | None = None) -> np.ndarray:
+    """スリーブ余白・輪郭エッジのにじみを除外するため四隅を重心から拡大する (sy 指定時は短辺=scale, 長辺=sy の異方拡大)。"""
+    q = np.asarray(quad, np.float32).reshape(4, 2)
+    c = q.mean(axis=0, keepdims=True)
+    if sy is None:
+        return (c + (q - c) * float(scale)).astype(np.float32)
+    # [0]->[1] を短辺軸 (x), [1]->[2] を長辺軸 (y) として各軸ごとに拡大
+    q = order_quad(q)
+    c = q.mean(axis=0, keepdims=True)
+    ux = (q[1] - q[0]) + (q[2] - q[3])
+    nx = float(np.hypot(*ux))
+    if nx < 1e-3:
+        return (c + (q - c) * float(scale)).astype(np.float32)
+    ux = ux / nx
+    uy = np.float32([-ux[1], ux[0]])
+    d = q - c
+    px = (d @ ux)[:, None] * ux[None, :] * float(scale)
+    py = (d @ uy)[:, None] * uy[None, :] * float(sy)
+    return (c + px + py).astype(np.float32)
+
+
+# 🤖 AI 追記 (2026-12-31): 1 枚のカードの一部 (反射した所・スリーブの縁) に付いた余分な枠を、別のカードとして出していた
+def is_piece(quad: np.ndarray, card: np.ndarray, same: bool = False) -> bool:
+    """quad が、番号の決まったカード card の一部か。内側に 85% 以上入る枠と、カードの 6 割より小さく、スリーブの余白 (左右 11%・上下 7%) まで含めれば 85% 以上入る枠。
+
+    80% 重なって載った別のカードは、大きさがカードと同じで内側に入るのは 0.80 なので含まれない。
+    same: 番号も同じ時。映像が急に動くと断片の枠だけ遅れてずれるため、小さい枠は半分が内側にあれば同じカードとみなす。
+    """
+    quad, card = np.float32(quad), np.float32(card); a = cv2.contourArea(quad); inner = cv2.intersectConvexConvex(quad, card)[0]
+    return inner >= 0.85 * a or a < 0.6 * cv2.contourArea(card) and (
+        same and inner >= 0.5 * a or cv2.intersectConvexConvex(quad, expand_quad(card, 1.22, 1.14))[0] >= 0.85 * a)
+
+
+# 🤖 AI 追記 (2026-12-31): 画面の隅に写った床や物の端を、UNK のカードとして出していた (要求仕様のサンプル動画で 300 フレーム中 33)
+def edge_scrap(quad: np.ndarray, size: tuple, cards: list) -> bool:
+    """番号の無い枠 quad が、画面 (幅・高さ size) の端にかかり、番号の決まったカード cards の 1/3 ほどしか無いか。採取画像の 7 件は、全てカードではなかった"""
+    q, wh = np.float32(quad), np.float32(size)
+    return bool(cards) and bool((q <= 0.01 * wh).any() or (q >= 0.99 * wh).any()) and cv2.contourArea(q) < 0.35 * float(np.median([cv2.contourArea(np.float32(c)) for c in cards]))
+
+
 def quad_iou(a: np.ndarray, b: np.ndarray) -> float:
     ia, _ = cv2.intersectConvexConvex(a.astype(np.float32), b.astype(np.float32))
     u = cv2.contourArea(a) + cv2.contourArea(b) - ia

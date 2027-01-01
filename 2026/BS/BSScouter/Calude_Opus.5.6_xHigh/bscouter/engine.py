@@ -5,8 +5,7 @@ import io
 import json
 import threading
 import time
-import zipfile
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -15,21 +14,24 @@ import numpy as np
 import psutil
 from PIL import Image
 
-from . import __version__, diag, occlude, overlay
-from .catalog import (CARD_H, CARD_W, THUMB_H, THUMB_W, Catalog, card_corners, identify_by_title_readings, similarity)
-from .detect import DEFAULTS, Detector, crop_quad, order_quad, quad_dims, quad_iou
+from . import __version__, diag, occlude, overlay, still
+from .catalog import (CARD_H, CARD_W, Catalog, card_corners, identify_by_title_readings)
+from .detect import DEFAULTS, Detector, belongs, crop_quad, order_quad, quad_dims, quad_iou
 from .llm import LlmReader
 # 🤖 AI 修正 (2026-12-29): UNK を追加
-from .tracker import (CONFIRMED, IDENTIFIED, PENDING, TENTATIVE, UNK, UNKNOWN, VERIFIED, Track, Tracker, look_of, reading_order)
+from .tracker import (CONFIRMED, IDENTIFIED, PENDING, TENTATIVE, UNK, UNKNOWN, VERIFIED, StillPlan, Track, Tracker, look_of, reading_order)      # noqa: F401
 
 TARGETS = {"fps": 10.0, "infer_ms": 100.0}
 MAX_PIXELS = 60_000_000
 PARAMS = {
     "min_hits": 2, "keep_s": 1.2, "occluded_keep_s": 12.0, "swap_corr": 0.45, "swap_frames": 3,
+    # 🤖 AI 追記 (2026-12-31): 見た目の相関が recheck_corr を下回った識別済みカードを recheck_s 秒ごとに照合し直す / 同じカードとみなす相関
+    "recheck_corr": 0.85, "recheck_s": 1.0, "same_corr": 0.80, "recheck_sim": 0.75,      # recheck_sim: 絵柄の類似度がこれを下回った時も照合し直す
     "min_inliers": 12, "min_sim": 0.64, "sure_sim": 0.75,
     "retry_s": [0.4, 0.8, 1.5, 3, 6, 10], "still_interval_s": 4.0, "still_max": 8,
     "auto_learn": True, "learn_conf": 0.55, "ocr_sure": 0.8,
     "title_min_px": 240, "still_sim": 0.55,        # 🤖 AI 追記 (2026-12-28): 題名 OCR の下限カード高さ / 静止画と映像の同一カード判定
+    "still_same": 0.70,                            # 🤖 AI 追記 (2026-12-31): 静止画を撮った後に現れた枠へ、結果を反映してよい類似度
     "target_fps": 12.0, "match_px": 360, "low_mem_mb": 400, "llm_idle_s": 300,
     "queue_ms": 80,                                # 🤖 AI 追記 (2026-12-29): 処理中に届いたフレームを待たせる上限
     "shot_wait_s": 15.0,                           # 🤖 AI 追記 (2026-12-29): PC のスチル撮影で端末の静止画を待つ上限。超えたら押下時の映像フレームで代用
@@ -54,7 +56,7 @@ def decode(data: bytes, max_long: int = 0) -> np.ndarray:
         with Image.open(io.BytesIO(data)) as im:           # ヘッダだけ読んで巨大画像を拒否
             if im.format not in ("JPEG", "PNG", "WEBP"):
                 raise BadImage("JPEG/PNG/WebP のみ対応")
-            if im.width * im.height > MAX_PIXELS or min(im.size) < 32:
+            if im.width * im.height > MAX_PIXELS or min(im.size) < 32 or max(im.size) > 20 * min(im.size):
                 raise BadImage(f"画像サイズ {im.width}x{im.height} は対象外")
             fmt, long_s = im.format, max(im.width, im.height)
     except BadImage:
@@ -100,7 +102,7 @@ class Shot:
 
 class Camera:
     def __init__(self, cid: str, eng: "Engine"):
-        self.id = cid
+        self.id, self.born = cid, time.time()
         self.lock = threading.Lock()              # フレーム処理は1台につき1枚ずつ (溜めずに捨てる)
         self.det = Detector(eng.det_params)
         self.trk = Tracker(eng.params)
@@ -108,18 +110,19 @@ class Camera:
         self.frame_id = 0
         self.cards: list[dict] = []
         self.ts = 0.0
-        self.arrivals: list[float] = []
-        self.done: list[float] = []
+        self.arrivals: deque = deque(maxlen=300)      # 🤖 AI 修正 (2026-12-31): 上限なしのリストで、画面を開いていない間は増え続けていた
+        self.done: deque = deque(maxlen=300)
         self.telemetry: dict = {}
         self.command: dict = {}
         self.last_still = 0.0
         self.still_ok = False
         self.still_for: frozenset = frozenset()
         self.still_n = 0
+        self.plan, self.want_still = StillPlan(), False      # 🤖 AI 追記 (2026-12-30): 自動スチルの時機 / 次の応答で伝える撮影要求
         # 🤖 AI 追記 (2026-12-28): 不合格・未解決時の診断情報採取用に最新12MP静止画と解析結果を保持
         self.still_img: np.ndarray | None = None
         self.still_res: dict | None = None
-        self.still_ts = 0.0
+        self.still_ts = self.still_at = 0.0       # 認識が終わった時刻 / 届いた時刻
         self.last_auto_snap = 0.0
         self.cond = threading.Condition()
         self.decisions: dict[int, dict] = {}      # track id -> 直近の識別の内訳
@@ -129,15 +132,16 @@ class Camera:
         self.shot_seq = 0
         self.waiter = threading.Lock()            # 🤖 AI 追記 (2026-12-29): 処理待ちのフレームは1枚まで
         # 🤖 AI 追記 (2026-12-30): Fable server.py 参考 — スチル優先フラグ・ライブ連続 UNK カウンタ・P2 遮蔽再探索状態
-        self.still_busy = False
+        self.still_busy = 0                       # 処理中の静止画の枚数
         self.unk_run = 0
         self.layout_sig = None
         self.last_occ_search = 0.0
         self.occ_inflight = False
+        self.scene = {"hits": [], "view": None, "n": 0, "at": 0.0}      # 🤖 AI 追記 (2026-12-30): 全画面探索の結果 [(四隅, 見た目)] と実行の記録
 
     @staticmethod
-    def _fps(ts: list[float], now: float) -> float:
-        ts[:] = [t for t in ts if now - t < 5.0]
+    def _fps(ts: deque, now: float) -> float:
+        ts = [t for t in list(ts) if now - t < 5.0]
         return round((len(ts) - 1) / (ts[-1] - ts[0]), 1) if len(ts) > 2 and ts[-1] > ts[0] else 0.0
 
 
@@ -156,6 +160,7 @@ class Engine:
         # 🤖 AI 追記 (2026-12-28): 名称が空・誤読のまま学習済みのカードを公式名で直してから使う
         fixed = self.catalog.repair_names(persist)
         self.catalog.warmup()
+        self.readings = still.Readings()          # 🤖 AI 追記 (2026-12-31): 自動学習の前に、同じ読みが続くかを確かめる
         self.cams: dict[str, Camera] = {}
         self.cams_lock = threading.Lock()
         # 物理コアが少ないPCでは並列化すると1枚あたりが遅くなるため、識別は1枚ずつ。LLM は別枠で待たせる
@@ -173,6 +178,8 @@ class Engine:
         self.low_memory = False
         threading.Thread(target=self._guard, daemon=True, name="guard").start()
         self.log("info", "engine_start", version=__version__, catalog=len(self.catalog), profile=self.profile["id"], names_fixed=fixed)
+        if self.catalog.broken:                   # 🤖 AI 追記 (2026-12-31)
+            self.log("error", "catalog_broken", files=self.catalog.broken)
 
     # ---- モデル構成 ----
     def _profile(self, pid: str) -> dict:
@@ -191,10 +198,10 @@ class Engine:
                 self._llm = None
         for c in list(self.cams.values()):         # 新しいモデルで識別し直す
             with c.lock:
+                c.plan = StillPlan()                 # 🤖 AI 追記 (2026-12-30)
                 for t in c.trk.tracks:
                     if t.status != CONFIRMED:
-                        t.status, t.no, t.name, t.conf, t.sources, t.look = PENDING, None, "", 0.0, [], None
-                        t.attempts, t.next_try, t.gen, t.inflight = 0, 0.0, t.gen + 1, False
+                        t.renew(time.time())         # 🤖 AI 修正 (2026-12-31): 前のモデルの読みの履歴も捨てる
         self.log("info", "profile", id=pid)
 
     def models(self) -> dict:
@@ -290,6 +297,9 @@ class Engine:
                 if match:
                     exact = cv2.perspectiveTransform(card_corners(match.H).reshape(-1, 1, 2).astype(np.float64),
                                                      np.linalg.inv(M)).reshape(4, 2).astype(np.float32)
+                    if not belongs(exact, quad):      # 🤖 AI 追記 (2026-12-31): 枠に少し入った隣のカードに当たった。この枠の番号にはしない
+                        info.update(reason="other_card", other=match.no); match = exact = None
+                if match:
                     # 🤖 AI 修正 (2026-12-28): 名称が空のまま学習されたカードは、照合で当たった時に名称を補完する
                     res.update(no=match.no, name=match.name or self._name(match.no, img, [exact, np.roll(exact, 2, 0)]),
                                conf=match.score, status=IDENTIFIED, sources=["visual"])
@@ -298,21 +308,26 @@ class Engine:
                 res["stages"].append({"stage": "visual", **info, "no": match.no if match else None,
                                       "ms": round((time.perf_counter() - t) * 1e3, 1)})
             elif st == "ocr":
-                if match is not None and match.similarity >= self.params["sure_sim"] and match.inliers >= 20:
+                auto = match is not None and self.catalog.auto_learned(match)      # 🤖 AI 追記 (2026-12-31): 自動学習に当たった時は印字も確かめる
+                if match is not None and match.similarity >= self.params["sure_sim"] and match.inliers >= 20 and not auto:
                     continue
                 o = self.ocr()
                 r = o.read_region(img, exact, sc, expect=match.no if match else None) if exact is not None else o.read_card(img, quad, sc)
                 # 🤖 AI 追記 (2026-12-29): 公式辞書に存在する収録弾の未定義番号(例: チラシ誤読 SD37-897)を除外
-                if r.get("no") and not match and self.catalog.official:
-                    pref = r["no"].split("-", 1)[0]
-                    if pref in self.catalog.official_sets and r["no"] not in self.catalog.official:
-                        r["rejected_no"] = r["no"]
-                        r["no"], r["conf"] = None, 0.0
+                if r.get("no") and not match and not self.catalog.listed(r["no"]):      # 🤖 AI 修正 (2026-12-31): 判定を Catalog.listed へ集約
+                    r["rejected_no"] = r["no"]
+                    r["no"], r["conf"] = None, 0.0
                 res["stages"].append({"stage": "ocr", **r})
                 if r["no"]:
                     if match and r["no"] == match.no:
                         res["status"] = VERIFIED; res["sources"] = ["visual", "ocr"]
                         res["conf"] = min(1.0, max(res["conf"], r["conf"]) + 0.05)
+                    elif auto and r["conf"] >= self.params["ocr_sure"] and self.catalog.listed(r["no"]) and self.catalog.unlearn(match, self.persist):
+                        # 🤖 AI 追記 (2026-12-31): 自動学習の元は 1 回の OCR。確度の高い読み直しと食い違えば、覚えた方を誤りとして取り消す
+                        self.log("warn", "unlearned", no=match.no, read=r["no"], conf=round(r["conf"], 2))
+                        r["flip"] = bool(np.linalg.norm(exact[0] - quad[0]) > np.linalg.norm(exact[0] - quad[2]))
+                        res.update(no=r["no"], name=self._name(r["no"], img, [exact]), conf=r["conf"], status=IDENTIFIED, sources=["ocr"])
+                        res.pop("weak", None); match = None
                     elif match:
                         res["ocr_mismatch"] = r["no"]          # 絵柄を優先し、食い違いを診断に残す
                     else:
@@ -330,8 +345,12 @@ class Engine:
                     nms = round((time.perf_counter() - tn) * 1e3, 1)
                     res["stages"].append({"stage": "ocr_name", "no": hit["no"] if hit else None,
                                           "conf": hit["conf"] if hit else 0.0,
-                                          "text": hit["text"] if hit else "", "cands": len(cands), "ms": nms})
-                    if hit:
+                                          "text": hit["text"] if hit else "", "cands": len(cands), "ms": nms,
+                                          "flip": bool(hit and hit["flip"]), "nos": hit["nos"][:8] if hit else []})      # 🤖 AI 追記 (2026-12-31)
+                    if hit and len(hit["nos"]) > 1:      # 🤖 AI 追記 (2026-12-31): 同じ名称で番号の違うカードがある。題名だけでは番号を決めない
+                        res["stages"][-1]["no"] = None
+                        res.update(name=hit["name"], candidates=hit["nos"])
+                    elif hit:
                         exact = np.roll(quad, 2, 0) if hit["flip"] else quad
                         res.update(no=hit["no"], name=hit["name"], conf=hit["conf"],
                                    status=IDENTIFIED if hit["conf"] >= 0.80 else TENTATIVE, sources=["ocr_name"])
@@ -343,7 +362,7 @@ class Engine:
     # 🤖 AI 修正 (2026-12-29): shot (PC 画面のスチル要求) + チラシ・複雑背景向けタイルSIFT補完を追加
     def recognize(self, img: np.ndarray, profile_id: str | None = None, camera: str | None = None, shot: Shot | None = None) -> dict:
         prof = self._profile(profile_id) if profile_id else self.profile
-        t0 = time.perf_counter()
+        t0, at = time.perf_counter(), time.time()
         det = Detector(self.det_params)
         dets = reading_order(det.detect(img), lambda d: d.quad)
         t1 = time.perf_counter()
@@ -361,6 +380,7 @@ class Engine:
                           "sources": r["sources"], "ms": r["ms"], "card_px": round(quad_dims(d.quad)[1]), "clipped": d.clipped,
                           "quad": [[round(float(x), 1), round(float(y), 1)] for x, y in d.quad],
                           **({"occluded": True} if r.get("occluded") else {}),
+                          **({"candidates": r["candidates"]} if r.get("candidates") else {}),      # 🤖 AI 追記 (2026-12-31): 同じ名称の番号
                           **({"ocr_mismatch": r["ocr_mismatch"]} if "ocr_mismatch" in r else {}), "stages": r["stages"]})
         self.metrics.add("still_detect", (t1 - t0) * 1e3)
         self.metrics.add("still_total", (t2 - t0) * 1e3)
@@ -373,7 +393,7 @@ class Engine:
             shot.res, shot.jpg = out, cv2.imencode(".jpg", overlay.draw(img, cards, 1920), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
             shot.done.set()
         if camera:
-            self._after_still(camera, img, dets, rs, out)
+            self._after_still(camera, img, dets, rs, out, at)
         return out
 
     # 🤖 AI 追記 (2026-12-29): PC 画面のスチル撮影
@@ -415,6 +435,9 @@ class Engine:
     def new_manual_shot(self, cid: str, img: np.ndarray) -> Shot:
         cam = self.cam(cid)
         with cam.shot_lock:
+            s = cam.shot                             # 🤖 AI 追記 (2026-12-31): PC 画面が待っている間なら、その結果として渡す (差し替えると、要求した静止画が届いても捨てられ、PC は上限まで待った)
+            if s is not None and not s.done.is_set() and s.claim("phone_still"):
+                return s
             cam.shot_seq += 1
             s = Shot(cam.shot_seq, img)
             s.claim("phone_still")
@@ -428,88 +451,21 @@ class Engine:
             self.log("error", "identify_error", error=f"{type(e).__name__}: {e}")
             return {**_blank(), "stages": [{"stage": "error", "reason": str(e)}]}
 
-    def _after_still(self, cid: str, img, dets, rs, still_res: dict | None = None):
-        """高解像度静止画の結果を映像側の追跡へ反映する。"""
-        cam = self.cam(cid)
-        now = time.time()
-        cam.last_still = now
-        # 🤖 AI 追記 (2026-12-28): 最新の高解像度静止画と解析内訳を保持し、未検出/未認識時は自動で診断スナップショットを採取
-        with cam.lock:
-            cam.still_img = img.copy()
-            cam.still_res = still_res
-            cam.still_ts = now
-        # 🤖 AI 修正 (2026-12-28): 0枚検出時は静止画リトライ回数を消費しない
-        if not dets:
-            cam.still_n = max(0, cam.still_n - 1)
-            if self.persist and now - cam.last_auto_snap >= 10.0:
-                cam.last_auto_snap = now
-                try:
-                    self.snapshot(cid, "auto_still_zero_det")
-                except Exception:  # noqa: BLE001
-                    pass
-            return
-        for d, r in zip(dets, rs):
-            # 🤖 AI 修正 (2026-12-29/30): 公式収録弾の未定義番号除外 + P0.4 縦横比 1.40 付近かつ非遮蔽枠のみ自動学習
-            pref = r["no"].split("-", 1)[0] if r["no"] and "-" in r["no"] else ""
-            in_official = (pref not in self.catalog.official_sets) or (r["no"] in self.catalog.official)
-            qw, qh = quad_dims(d.quad)
-            asp_ok = 1.22 <= (qh / max(qw, 1.0)) <= 1.62
-            if r["no"] and in_official and asp_ok and not r.get("occluded") and "visual" not in r["sources"] and r["conf"] >= self.params["learn_conf"] and self.params["auto_learn"]:
-                flip = next((s.get("flip") for s in r["stages"] if s.get("no") == r["no"]), False)
-                self._learn(r["no"], r["name"], img, np.roll(d.quad, 2, 0) if flip else d.quad, "auto")
-        # 🤖 AI 修正 (2026-12-28/30): 見た目対応付け + P2.3 静止画だけで見つかった下側カードをライブ追跡へ追加
-        with cam.lock:
-            paired = self._pair_still(cam, img, dets)
-            for i, t in paired:
-                r = rs[i]
-                if r["no"] and t.status in (PENDING, UNKNOWN, TENTATIVE):
-                    t.no, t.name, t.status, t.sources = r["no"], r["name"], r["status"], list(r["sources"])
-                    t.conf = max(t.conf, r["conf"])
-                    s = min(1.0, 320 / max(cam.frame.shape[:2]))      # 差し替えを検知できるよう、今の見た目を控える
-                    t.look, t.look_bad = look_of(cv2.resize(cam.frame, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), t.quad * s), 0
-            occlude.inject_still_occluded_tracks(cam, img, dets, rs, {i for i, _ in paired}, self.params["min_hits"])
-            seen = {r["no"]: r for r in rs if r["status"] == VERIFIED}
-            for t in cam.trk.tracks:
-                if t.no in seen and t.status in (TENTATIVE, IDENTIFIED):
-                    t.status, t.sources, t.conf = VERIFIED, ["visual", "ocr"], max(t.conf, seen[t.no]["conf"])
-                if t.status == UNKNOWN:
-                    t.next_try = 0.0
-            self._sync_names(cam)
-            cam.cards = [t.public() for t in cam.trk.visible()]
-        with cam.cond:
-            cam.cond.notify_all()
-        # 🤖 AI 追記 (2026-12-28): 静止画で未認識カードが残った場合も自動で診断スナップショットを採取(10秒間隔上限)
-        if self.persist and any(not r["no"] for r in rs) and now - cam.last_auto_snap >= 10.0:
-            cam.last_auto_snap = now
-            try:
-                self.snapshot(cid, "auto_still_unresolved")
-            except Exception:  # noqa: BLE001
-                pass
+    def _after_still(self, cid: str, img, dets, rs, still_res: dict | None = None, at: float | None = None):
+        still.after_still(self, cid, img, dets, rs, still_res, at, time.time())
 
-    # 🤖 AI 追記 (2026-12-28)
-    def _pair_still(self, cam: Camera, img, dets) -> list:
-        """静止画の検出番号と映像の追跡カードを、縮小絵柄の類似度で1対1に対応付ける (cam.lock 内で呼ぶ)。"""
-        if cam.frame is None:
-            return []
-
-        def thumb(im, quad):
-            return cv2.resize(crop_quad(im, order_quad(quad), THUMB_W * 5, THUMB_H * 5)[0], (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA)
-        live = [(t, thumb(cam.frame, t.quad)) for t in cam.trk.visible()]
-        cand = []
-        for i, d in enumerate(dets):
-            a = thumb(img, d.quad); b = cv2.rotate(a, cv2.ROTATE_180)
-            cand += [(max(similarity(a, x), similarity(b, x)), i, k) for k, (_, x) in enumerate(live)]
-        out, used_i, used_k = [], set(), set()
-        for v, i, k in sorted(cand, reverse=True):
-            if v >= self.params["still_sim"] and i not in used_i and k not in used_k:
-                used_i.add(i); used_k.add(k); out.append((i, live[k][0]))
-        return out
-
-    def _learn(self, no, name, img, quad, by):
-        crop, _ = crop_quad(img, quad, CARD_W * 2, CARD_H * 2)
-        n = self.catalog.learn(no, name, crop, persist=self.persist, human=by == "human")
+    def _learn(self, no, name, img, quad, by, flip=False):
+        crop, _ = crop_quad(img, order_quad(quad), CARD_W * 2, CARD_H * 2)
+        # 🤖 AI 修正 (2026-12-31): 上下逆・別の絵柄の自動学習を防ぐ
+        turn = self.catalog.learn_turn(no, crop, flip, self.params["min_sim"])
+        if turn is None and by != "human":
+            self.log("info", "learn_skipped", no=no, by=by)
+            return 0
+        n = self.catalog.learn(no, name, cv2.rotate(crop, cv2.ROTATE_180) if turn else crop, persist=self.persist, human=by == "human")
         self.catalog.warmup()
         self.log("info", "learned", no=no, features=n, by=by)
+        if self.catalog.save_error:
+            self.log("warn", "learn_save_failed", error=self.catalog.save_error)
         return n
 
     # ---- 映像 ----
@@ -526,8 +482,8 @@ class Engine:
         now = time.time()
         cam = self.cam(cid)
         cam.arrivals.append(now)
-        # 🤖 AI 追記 (2026-12-30): Fable FrameWorker 参考 — スチル処理中はライブを即間引きしてスチル完了を優先
-        if cam.still_busy:
+        # 🤖 AI 修正 (2026-12-30): 間引くのは利用者が押したスチルの結果を待つ間だけ。自動スチルの処理中 (実機で 1 回 1.5〜20 秒) もライブを続ける
+        if cam.still_busy and cam.shot and cam.shot.claimed.is_set() and not cam.shot.done.is_set():
             self.metrics.inc("frames_dropped")
             return {**self._reply(cam), "dropped": True}
         # 🤖 AI 修正 (2026-12-29): 端末の並行送信で続けて届いた1枚だけは、処理中のフレームが終わるのを短時間待つ (2枚目以降は従来どおり破棄)
@@ -549,16 +505,24 @@ class Engine:
             t2 = time.perf_counter(); self.metrics.add("detect", (t2 - t1) * 1e3)
             s = min(1.0, 320 / max(img.shape[:2]))
             small = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img
-            tracks = cam.trk.update(dets, small, s, now, lambda t, c: self.log("info", "card_swapped", camera=cid, slot=t.slot, was=t.no, corr=round(c, 2)))
+            moved = cam.frame is not None and cam.frame.shape[:2] != img.shape[:2]      # 🤖 AI 追記 (2026-12-31): 端末を回した・送信サイズが変わった
+            if moved:
+                cam.scene["hits"], cam.layout_sig = [], None
+            dets = occlude.scene_dets(cam, dets, small, s)       # 🤖 AI 追記 (2026-12-30): 枠を作れないカードを、全画面探索の位置で補う
+            tracks = cam.trk.update(dets, small, s, now, lambda t, c: self.log("info", "card_swapped", camera=cid, slot=t.slot, was=t.no, corr=round(c, 2)), moved)
             cam.frame, cam.ts = img, now
             cam.frame_id += 1
             for t in tracks:
+                still.compare(t, img, now)
                 if t.status in (PENDING, UNKNOWN) and not t.inflight and now >= t.next_try:
                     t.inflight = True
                     prof = self.profile
                     fast = [x for x in prof["stages"] if x != "llm"]
                     (self.pool if fast else self.llm_pool).submit(
-                        self._identify_track, cam, t, t.gen, img, t.quad.copy(), small, s, prof, fast or ["llm"])
+                        self._identify_track, cam, t, t.gen, img, t.quad.copy(), small, s, prof, fast or ["llm"], now)
+                elif "visual" in self.profile["stages"] and t.recheck_due(now, self.params):      # 🤖 AI 追記 (2026-12-31)
+                    t.checking = True
+                    self.pool.submit(self._recheck_track, cam, t, t.gen, img, t.quad.copy(), small, s, now)
             # 🤖 AI 追記 (2026-12-30): P2.2 全枠の初回識別が落ち着いた配置変化時のみ識別スレッドで局所近傍再探索を非同期実行
             id_tracks = [t for t in tracks if t.no]
             lsig = (len(dets), tuple((t.id, t.no, round(float(t.quad[:, 0].mean()) / 24), round(float(t.quad[:, 1].mean()) / 24)) for t in id_tracks))
@@ -566,9 +530,14 @@ class Engine:
                     and lsig != cam.layout_sig and not cam.occ_inflight and now - cam.last_occ_search >= 1.5):
                 cam.layout_sig, cam.last_occ_search, cam.occ_inflight = lsig, now, True
                 snap_conf = [(t.quad.copy(), t.no or "") for t in tracks]
-                self.pool.submit(self._live_occlude_search, cam, img, small, s, snap_conf)
+                self.pool.submit(occlude.live_neighbor_search, self, cam, img, small, s, snap_conf)
+            # 🤖 AI 追記 (2026-12-30): 枠が無い・番号の出ない枠が残る時だけ、間隔を空けて全画面を探す
+            if "visual" in self.profile["stages"] and occlude.scene_due(cam, tracks, small, now):
+                self.pool.submit(occlude.live_scene_search, self, cam, img, small, s, [(t.quad.copy(), t.no) for t in tracks if t.no])
             self._sync_names(cam)                      # 🤖 AI 追記 (2026-12-28): 後から判明した名称を毎フレーム反映
             cam.cards = [t.public() for t in tracks]
+            # 🤖 AI 修正 (2026-12-30): 自動スチルの判断を _reply から StillPlan へ移動 (撮っても結果が増えない物を撮り続けない)
+            cam.want_still |= cam.plan.ask(cam, tracks, small, s, now, self.params, self.profile["stages"])
             # 🤖 AI 追記 (2026-12-30): Fable Hub 参考 — ライブで連続 UNK が続いた場合も自動スナップショット採取(60秒間隔上限)
             if any(t.status == UNKNOWN for t in tracks):
                 cam.unk_run += 1
@@ -583,6 +552,9 @@ class Engine:
             cam.done.append(now)
         except BadImage as e:
             self.log("warn", "bad_frame", camera=cid, error=str(e))
+            with self.cams_lock:                     # 🤖 AI 追記 (2026-12-31): 1 枚も読めていない端末を一覧に残さない
+                if cam.frame is None and self.cams.get(cid) is cam:
+                    del self.cams[cid]
             raise
         finally:
             cam.lock.release()
@@ -595,24 +567,27 @@ class Engine:
             cam.cond.notify_all()
         return self._reply(cam)
 
-    def _identify_track(self, cam: Camera, t: Track, gen: int, img, quad, small, s, prof, stages):
-        if t.gen != gen or self.stopping.is_set():
+    def _identify_track(self, cam: Camera, t: Track, gen: int, img, quad, small, s, prof, stages, at):
+        if t.gen != gen or self.stopping.is_set() or t not in cam.trk.tracks:      # 🤖 AI 修正 (2026-12-31): 順番待ちの間に消えた枠は識別しない
             return
-        r = self._safe_identify(img, quad, prof, stages)
+        look = look_of(small, quad * s)               # 🤖 AI 修正 (2026-12-30): 映像で読めなかった物に、題名 OCR を繰り返さない
+        r = self._safe_identify(img, quad, prof, cam.plan.trim(stages, look))
+        cam.plan.tried(r, look)
         with cam.lock:
             if t.gen != gen:                         # 識別中にカードが差し替わった / モデルが変わった
                 return
             if not r["no"] and "llm" in prof["stages"] and stages != ["llm"]:
                 t.status = UNKNOWN                    # 速い段で決まらない分だけ LLM の待ち行列へ
                 cam.decisions[t.id] = {"at": time.time(), "attempt": t.attempts, "queued": "llm", **r}
-                self.llm_pool.submit(self._identify_track, cam, t, gen, img, quad, small, s, prof, ["llm"])
+                self.llm_pool.submit(self._identify_track, cam, t, gen, img, quad, small, s, prof, ["llm"], at)
                 return
             t.inflight = False
             t.attempts += 1
             cam.decisions[t.id] = {"at": time.time(), "attempt": t.attempts, "card_px": round(quad_dims(quad)[1]), **r}
             for k in list(cam.decisions)[:-24]:
                 cam.decisions.pop(k)
-            if t.no and not r["no"]:                 # 🤖 AI 追記 (2026-12-28): 識別中に静止画で決まった No・名称を「不明」で消さない
+            # 🤖 AI 修正 (2026-12-31): 識別中に静止画・人の訂正で決まった番号を、それより前のフレームの結果で上書きしない (以前は「不明」の時だけ)
+            if t.no and (not r["no"] or t.still_at > at):
                 return
             if r["no"]:
                 t.history.append(r["no"])
@@ -621,48 +596,36 @@ class Engine:
                     t.next_try = time.time() + 0.2
                     return
                 if top == r["no"]:
-                    t.no, t.name, t.conf, t.status, t.sources = r["no"], r["name"], r["conf"], r["status"], r["sources"]
-                    t.look, t.look_bad = look_of(small, quad * s), 0
+                    t.take(r, look)
+                    if "visual" not in r["sources"] and r["conf"] >= self.params["ocr_sure"]:      # 🤖 AI 追記 (2026-12-31): 静止画でも同じ読みなら学習する
+                        self.readings.again(r["no"], still.thumb_of(img, quad), ("live", cam.frame_id))
                     self.log("info", "identified", camera=cam.id, slot=t.slot, no=t.no, name=t.name, conf=round(t.conf, 2), sources=t.sources, ms=r["ms"])
                     return
-            t.status = UNKNOWN
+            t.status, t.look, t.look_c = UNKNOWN, look, 1.0      # 🤖 AI 修正 (2026-12-31): 番号の出ない枠も見た目を控え、差し替えに気付けるようにする
+            t.name, t.cands = r["name"], list(r.get("candidates") or [])
             back = self.params["retry_s"]
             t.next_try = time.time() + back[min(t.attempts - 1, len(back) - 1)]
 
-    def _live_occlude_search(self, cam: Camera, img: np.ndarray, small: np.ndarray, s: float, confirmed: list):
-        """🤖 AI 追記 (2026-12-30): P2.2 ライブ映像の配置変化時に非同期で上側カード周辺の下側カードを探索。"""
+    # 🤖 AI 追記 (2026-12-31): 差し替え後も前の番号が残る不具合への対策 (絵柄の照合だけ)
+    def _recheck_track(self, cam: Camera, t: Track, gen: int, img, quad, small, s, at):
         try:
-            if self.stopping.is_set():
+            if t.gen != gen or self.stopping.is_set() or t not in cam.trk.tracks:
                 return
-            with self.gate:
-                hits, _ = occlude.search_neighbors(self.catalog, img, confirmed, max_rounds=1, n_patch=900, min_sim=self.params["min_sim"])
-            if not hits:
-                return
-            now = time.time()
+            r = self._safe_identify(img, quad, self.profile, ["visual"])
+            known = t.no in self.catalog.numbers()
+            unlike = not r["no"] and self.catalog.unlike(crop_quad(img, quad, CARD_W, CARD_H)[0], t.no)
             with cam.lock:
-                added = 0
-                for q, m, _meta in hits:
-                    if any(quad_iou(t.quad, q) >= 0.45 for t in cam.trk.tracks):
-                        continue
-                    if not any(t.no and 0.05 <= quad_iou(t.quad, q) < 0.72 for t in cam.trk.tracks):
-                        continue
-                    cam.trk.seq += 1
-                    cam.trk.tracks.append(Track(
-                        cam.trk.seq, q.astype(np.float32), now, now, hits=self.params["min_hits"],
-                        status=TENTATIVE, no=m.no, name=m.name or self.catalog.name_of(m.no), conf=m.score,
-                        sources=["visual"], look=look_of(small, q * s), occluded=True, occluded_since=now,
-                    ))
-                    added += 1
-                if added:
-                    cam.trk._slots()
-                    cam.cards = [t.public() for t in cam.trk.visible()]
-            if added:
-                with cam.cond:
-                    cam.cond.notify_all()
-        except Exception as e:  # noqa: BLE001
-            self.log("warn", "live_occlude_error", camera=cam.id, error=f"{type(e).__name__}: {e}")
+                if t.gen != gen or t.still_at > at:
+                    return
+                was, status, c = t.no, t.status, round(t.look_c, 2)
+                t.broken |= unlike
+                if t.rechecked(r, look_of(small, quad * s), time.time(), self.params, known):
+                    self.log("info", "card_swapped", camera=cam.id, slot=t.slot, was=was, no=t.no, corr=c)
+                elif t.status != status:
+                    cam.plan.again(was)
+                    self.log("info", "doubtful", camera=cam.id, slot=t.slot, no=was, corr=c)
         finally:
-            cam.occ_inflight = False
+            t.checking = False
 
     def _reply(self, cam: Camera) -> dict:
         """カメラ端末への応答。結果に加えて送信間隔と静止画要求を伝える。"""
@@ -676,26 +639,18 @@ class Engine:
             fps, why = min(fps, 5.0), "battery"
         elif self.low_memory:
             fps, why = min(fps, 5.0), "low_memory"
-        # 🤖 AI 修正 (2026-12-28): No は決まったが名称が無いカードも、題名を読むため静止画を要求する
-        nameless = any(c["no"] and not c["name"] for c in cam.cards)
-        need = frozenset(c["track"] for c in cam.cards if c["status"] in (UNKNOWN, TENTATIVE, IDENTIFIED) or (c["no"] and not c["name"]))
-        if need - cam.still_for:                      # 新しいカードが加わったら数え直す
-            cam.still_for, cam.still_n = need, 0
-        # 🤖 AI 修正 (2026-12-28): ocr または llm 段を含む構成で UNKNOWN 時に高解像度静止画を自動要求
-        can_still = nameless or ("ocr" in self.profile["stages"]) or ("llm" in self.profile["stages"])
         # 🤖 AI 修正 (2026-12-29): PC 画面のスチル要求を1度だけ伝える (shot = 番号)。その間は自動撮影を重ねない
         shot = cam.shot if cam.shot and not cam.shot.claimed.is_set() else None
         ask = shot.id if shot and not shot.sent else None
         if ask:
             shot.sent, cam.last_still = True, now
-        still = bool(need and not shot and cam.still_ok and can_still and cam.still_n < self.params["still_max"]
-                     and now - cam.last_still > self.params["still_interval_s"])
-        if still:                                     # 読めない印字のために撮り続けない (電池と発熱)
-            cam.last_still, cam.still_n = now, cam.still_n + 1
         cmd, cam.command = cam.command, {}
+        want, cam.want_still = cam.want_still or bool(ask) or bool(cmd.pop("still", False)), False
+        if want:                                      # 🤖 AI 追記 (2026-12-30): 頼んだ時の映像を控え、後から来たカードへ結果を付けない
+            cam.plan.sent(now)
         return {"frame": cam.frame_id, "cards": cam.cards, "interval_ms": round(1000 / fps), "throttle": why,
                 "size": [cam.frame.shape[1], cam.frame.shape[0]] if cam.frame is not None else None,
-                "want_still": still or bool(ask) or bool(cmd.pop("still", False)), "shot": ask, "command": cmd}      # 🤖 AI 修正 (2026-12-29): shot を追加
+                "want_still": want, "shot": ask, "command": cmd}      # 🤖 AI 修正 (2026-12-29): shot を追加
 
     def overlay_jpeg(self, cid: str, quality=80, max_side=1280) -> bytes | None:
         cam = self.cams.get(cid)
@@ -725,12 +680,14 @@ class Engine:
             for x in cam.trk.tracks:                  # 同じ No の別カードにも、入力された名称を反映
                 if x.no == no:
                     x.name = t.name
-            t.conf, t.status, t.sources, t.gen, t.inflight = 1.0, CONFIRMED, ["human"], t.gen + 1, False
             s = min(1.0, 320 / max(img.shape[:2]))
-            t.look = look_of(cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), quad * s)
+            look = look_of(cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), quad * s)
+            t.take({"no": no, "name": t.name, "conf": 1.0, "status": CONFIRMED, "sources": ["human"]}, look)
+            t.gen, t.inflight, t.still_at = t.gen + 1, False, time.time()
+            partial = t.occluded or t.clipped         # 🤖 AI 追記 (2026-12-31): 一部しか写っていない絵柄を覚えると、上のカードを別の番号と答えた
             cam.cards = [x.public() for x in cam.trk.visible()]
         n = 0
-        if was != no or no not in self.catalog.numbers():      # 上下向きは不明なので両方登録 (照合側は回転に強い)
+        if not partial and (was != no or no not in self.catalog.numbers()):      # 上下向きは不明 (照合側は回転に強い)
             n = self._learn(no, name, img, quad, "human")
         if not t.name:
             self.pool.submit(self._name_later, cam, no, img, quad)
@@ -759,7 +716,8 @@ class Engine:
                 "cameras": cams, "metrics": self.metrics.summary(), "resources": diag.resources(),
                 "llm": {"name": self._llm_name, "loaded": bool(self._llm and self._llm.proc), "rss_mb": self._llm.rss_mb() if self._llm else 0},
                 "catalog": {"cards": len(self.catalog), "numbers": len(self.catalog.numbers()),
-                            "learned": self.catalog.sources.count("learned")}, "low_memory": self.low_memory}
+                            "learned": self.catalog.sources.count("learned"),
+                            "broken": self.catalog.broken, "save_error": self.catalog.save_error}, "low_memory": self.low_memory}      # 🤖 AI 追記 (2026-12-31)
 
     def diagnosis(self) -> dict:
         st = self.state()
@@ -767,63 +725,7 @@ class Engine:
         return st
 
     def snapshot(self, cid: str, note: str = "") -> Path:
-        """再現用の一式 (原画像・重ね画像・マスク・最新静止画・両向き番号ROI・判断内訳) を zip に保存。"""
-        from .ocr import number_strip
-        cam = self.cams[cid]
-        with cam.lock:
-            img = cam.frame.copy() if cam.frame is not None else None
-            cards = list(cam.cards)
-            dec = json.loads(json.dumps(cam.decisions, default=str))
-            s_img = cam.still_img.copy() if cam.still_img is not None else None
-            s_res = json.loads(json.dumps(cam.still_res, default=str)) if cam.still_res is not None else None
-            s_ts = cam.still_ts
-        if img is None and s_img is None:
-            raise ValueError("スナップショット対象の画像が未受信")
-        out = self.root / "data" / "snapshots"
-        out.mkdir(parents=True, exist_ok=True)
-        # 🤖 AI 修正 (2026-12-28): 複数カメラ同時採取時のファイル名衝突防止のため cid を含める
-        p = out / (time.strftime("%Y%m%d-%H%M%S") + f"-{cid}-{cam.frame_id}.zip")
-        enc = lambda x, e: cv2.imencode(e, x)[1].tobytes()  # noqa: E731
-        with zipfile.ZipFile(p, "w", zipfile.ZIP_STORED) as z:
-            if img is not None:
-                d = Detector(self.det_params); d.detect(img, debug=True)
-                z.writestr("frame.jpg", enc(img, ".jpg"))
-                z.writestr("overlay.jpg", enc(overlay.draw(img, cards), ".jpg"))
-                if d.last.get("mask") is not None:
-                    z.writestr("mask.png", enc(d.last["mask"], ".png"))
-                # 🤖 AI 追記 (2026-12-28): ライブ枠の両向きカード切出・番号ROIを自動保存
-                for c in cards[:6]:
-                    q0 = order_quad(np.float32(c["quad"]))
-                    q180 = np.roll(q0, 2, 0)
-                    sl = c.get("slot", 0)
-                    z.writestr(f"cards/live_s{sl}_0.jpg", enc(crop_quad(img, q0, 400, 560)[0], ".jpg"))
-                    z.writestr(f"cards/live_s{sl}_180.jpg", enc(crop_quad(img, q180, 400, 560)[0], ".jpg"))
-                    z.writestr(f"cards/live_s{sl}_num0.jpg", enc(number_strip(img, q0, False), ".jpg"))
-                    z.writestr(f"cards/live_s{sl}_num180.jpg", enc(number_strip(img, q180, False), ".jpg"))
-            if s_img is not None:
-                # 🤖 AI 追記 (2026-12-28): 最新12MP静止画の原画像・マスク・重ね画像・番号ROIを自動保存
-                ds = Detector(self.det_params); ds.detect(s_img, debug=True)
-                z.writestr("still.jpg", enc(s_img, ".jpg"))
-                if ds.last.get("mask") is not None:
-                    z.writestr("still_mask.png", enc(ds.last["mask"], ".png"))
-                s_cards = (s_res or {}).get("cards") or []
-                z.writestr("still_overlay.jpg", enc(overlay.draw(s_img, s_cards, 1600), ".jpg"))
-                for c in s_cards[:6]:
-                    q0 = order_quad(np.float32(c["quad"]))
-                    q180 = np.roll(q0, 2, 0)
-                    sl = c.get("slot", 0)
-                    z.writestr(f"cards/still_s{sl}_num0.jpg", enc(number_strip(s_img, q0, False), ".jpg"))
-                    z.writestr(f"cards/still_s{sl}_num180.jpg", enc(number_strip(s_img, q180, False), ".jpg"))
-            z.writestr("state.json", json.dumps({
-                "note": note, "cards": cards, "decisions": dec,
-                "still_ts": s_ts, "still_result": s_res,
-                "recent_events": self.log.query(limit=60),
-                "diagnosis": self.diagnosis(), "params": self.params, "det_params": self.det_params,
-            }, ensure_ascii=False, indent=1, default=str))
-        for old in sorted(out.glob("*.zip"))[:-20]:
-            old.unlink()
-        self.log("info", "snapshot", file=p.name, note=note)
-        return p
+        return diag.save_snapshot(self, cid, note)      # 🤖 AI 修正 (2026-12-31): 処理を diag.py へ移動
 
     def card_image(self, cid: str, slot: int, view="crop") -> np.ndarray | None:
         cam = self.cams.get(cid)
@@ -854,7 +756,7 @@ class Engine:
                     self._llm.idle_check(self.params["llm_idle_s"])
             now = time.time()
             for cid, c in list(self.cams.items()):    # 切断した端末の画像を保持し続けない
-                if c.ts and now - c.ts > 600:
+                if now - (c.ts or c.born) > 600:      # 🤖 AI 修正 (2026-12-31): 1 枚も受け取らなかったカメラも外す
                     with self.cams_lock:
                         self.cams.pop(cid, None)
                     self.log("info", "camera_expired", camera=cid)

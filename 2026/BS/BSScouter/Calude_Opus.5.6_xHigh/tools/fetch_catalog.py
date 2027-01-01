@@ -72,22 +72,36 @@ def fetch_names(out: Path, pids: dict[str, str]):
     print(f"名称 {len(names)} 件 / 収録弾 {len(pids) - len(failed)}/{len(pids)}", flush=True)
 
 
+# 🤖 AI 追記 (2026-12-31): 一部の画像だけ取得に失敗した弾が、次の実行では「取得済み」になり、欠けたままだった
+def saved(f: Path) -> list[tuple]:
+    """保存済みの弾の中身 (features_from_card と同じ並び)。無い・読めない時は空"""
+    try:
+        with np.load(f, allow_pickle=False) as z:
+            a = {k: z[k] for k in ("ids", "names", "ofs", "xy", "des", "thumb")}
+    except Exception:  # noqa: BLE001
+        return []
+    return [(str(a["ids"][i]), str(a["names"][i]), a["xy"][s:e], a["des"][s:e], a["thumb"][i]) for i, (s, e) in enumerate(zip(a["ofs"], a["ofs"][1:]))]
+
+
 def main(codes, names_only=False):
     out = ROOT / "data" / "catalog"
     out.mkdir(parents=True, exist_ok=True)
     top = get(f"{BASE}/cardlist/").text
     sets = {m[1]: (m[0], html.unescape(m[2]).strip()) for m in
             re.findall(r'data-tags="prodid" data-id="(\d+)"[^>]*>\[([0-9A-Z]+)\]([^<]*)<', top)}
+    if not sets:                                      # 🤖 AI 追記 (2026-12-31): 取得済みの一覧 (274 件) を 0 件で上書きしていた
+        sys.exit("収録弾の一覧を読み取れない (公式サイトの変更か通信の失敗)。取得済みの内容は変更しない")
     (out / "set_codes.json").write_text(json.dumps(
         {"_comment": "AI生成ツールの出力 (出典: 公式カードリスト 収録弾一覧)", "codes": sorted(sets)}, ensure_ascii=False, indent=0), "utf-8")
     print("収録弾", len(sets))
     if names_only:
         return fetch_names(out, {c: sets[c][0] for c in (codes or sorted(sets))})
     for code in codes:
-        if (out / f"{code}.npz").exists():
-            print(code, "取得済み"); continue
         pid, title = sets[code]
-        cards = card_list(pid)
+        cards, old = card_list(pid), saved(out / f"{code}.npz")
+        todo = {k: v for k, v in cards.items() if k not in {i[0] for i in old}}
+        if not todo:
+            print(code, "取得済み" if cards else "一覧を読み取れない"); continue
 
         def one(kv):
             cid, (name, u) = kv
@@ -98,9 +112,11 @@ def main(codes, names_only=False):
                 print("  skip", cid, e)
         t0 = time.time()
         with cf.ThreadPoolExecutor(4) as ex:
-            items = [r for r in ex.map(one, cards.items()) if r and len(r[2])]
-        Catalog.save_npz(out / f"{code}.npz", items)
-        print(f"{code} {title}: {len(items)}/{len(cards)} 件 {time.time()-t0:.0f}s", flush=True)
+            items = old + [r for r in ex.map(one, todo.items()) if r and len(r[2])]
+        if len(items) > len(old):
+            Catalog.save_npz(out / f"{code}.npz", items)
+        lack = len(cards.keys() - {i[0] for i in items})
+        print(f"{code} {title}: {len(items)}/{len(cards)} 件 {time.time()-t0:.0f}s" + (f"。不足 {lack} 件は、もう一度実行すると取得する" if lack else ""), flush=True)
 
 
 if __name__ == "__main__":

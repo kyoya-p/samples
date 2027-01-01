@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import ctypes
 import json
 import os
 import secrets
@@ -14,6 +15,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import weakref
 from pathlib import Path
 
 import cv2
@@ -41,6 +43,21 @@ def find_llama_server(hint: str | None) -> str | None:
         if c and Path(c).exists():
             return str(c)
     return None
+
+
+# 🤖 AI 追記 (2026-12-31): 認識App が強制終了すると、llama-server だけが残ってメモリを使い続けた
+def tie(proc: subprocess.Popen):
+    """子プロセスを、このプロセスが終わる時に一緒に終わらせる (Windows のジョブ)。戻り値を閉じると、子プロセスも終わる。"""
+    if os.name != "nt" or ctypes.sizeof(ctypes.c_void_p) != 8:
+        return None
+    k = ctypes.WinDLL("kernel32", use_last_error=True); H = ctypes.c_void_p
+    k.CreateJobObjectW.restype, k.CreateJobObjectW.argtypes = H, [H, ctypes.c_wchar_p]
+    k.SetInformationJobObject.argtypes, k.AssignProcessToJobObject.argtypes, k.CloseHandle.argtypes = [H, ctypes.c_int, H, ctypes.c_uint32], [H, H], [H]
+    job = k.CreateJobObjectW(None, None)
+    info = (ctypes.c_uint64 * 18)()                  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION (144 バイト)
+    info[2] = 0x2000                                 # LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    ok = job and k.SetInformationJobObject(job, 9, info, ctypes.sizeof(info)) and k.AssignProcessToJobObject(job, int(proc._handle))
+    return weakref.finalize(proc, k.CloseHandle, job) if ok else None
 
 
 class LlmReader:
@@ -88,6 +105,8 @@ class LlmReader:
         self.proc = subprocess.Popen(cmd, stdout=logf, stderr=logf, env={**os.environ, "LLAMA_API_KEY": self.key},
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
                                      | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))   # 映像処理を優先
+        if not tie(self.proc):
+            self.log("warn", "llm_not_tied")
         self.url = f"http://127.0.0.1:{port}"
         while time.time() - t0 < self.cfg.get("load_timeout_s", 120):
             if self.proc.poll() is not None:

@@ -41,14 +41,14 @@ module ruleTest {
 
   // 手札・フィールド・トラッシュ・コアが空の席 (ライフ 5、デッキ 40 枚)
   pure def tBoard(seat: int): Board = {
-    deck: deckCards(seat), hand: [], field: [], trash: [], removed: [],
+    deck: deckCards(seat), hand: [], field: [], trush: [], removed: [],
     life: LIFE, coreReserve: 0, coreReserveSoul: false, coreTrash: 0, coreTrashSoul: false, effects: [], fromVoid: 0,
     fresh: 0, lifeLost: false, awake: false, zeku: false
   }
 
-  // 席 0 (P1) が先攻で、席 0 のターン 3。位置が step の局面 (マリガンは終わっている)
-  pure def tGame(step: int, p0: Board, p1: Board): Game = {
-    ...initial(1), board: [p0, p1], first: 0, player: 0, turn: 3, step: step, ask: A_NONE, askSeat: -1, notes: []
+  // 席 0 (P1) が先攻で、席 0 のターン 3。位置が steps の局面 (マリガンは終わっている)
+  pure def tGame(steps: int, p0: Board, p1: Board): Game = {
+    ...initial(1), board: [p0, p1], first: 0, player: 0, turn: 3, steps: steps, ask: A_NONE, askSeat: -1, notes: []
   }
 
   // マジックを使う選択肢 (eff は 0 [メイン] / 1 [フラッシュ])。tSoul は《ソウルマジック》で支払う使い方
@@ -164,11 +164,11 @@ module ruleTest {
     val s = initial(seed)
     val f = s.first
     and {
-      s.step == STEP_ASK, s.ask == A_MULLIGAN, s.askSeat == f, s.player == f, s.turn == 1, s.winner == -1, actor(s) == f,
+      s.steps == STEP_ASK, s.ask == A_MULLIGAN, s.askSeat == f, s.player == f, s.turn == 1, s.winner == -1, actor(s) == f,
       choices(s) == [Yes, No],
       s.board.foldl(true, (ok, p) => ok and p.hand.length() == 4 and p.deck.length() == DECK_SIZE - 4
         and p.life == 5 and p.coreReserve == 3 and p.coreReserveSoul and p.fromVoid == 0 and p.fresh == 0
-        and p.field == [] and p.trash == [] and p.removed == [] and p.coreTrash == 0 and not(p.coreTrashSoul)),
+        and p.field == [] and p.trush == [] and p.removed == [] and p.coreTrash == 0 and not(p.coreTrashSoul)),
       sameCards(s.board[0].hand.concat(s.board[0].deck), 0),
       sameCards(s.board[1].hand.concat(s.board[1].deck), 1),
     }
@@ -200,20 +200,20 @@ module ruleTest {
       assert(describe(s0, Yes) == { label: { text: "手札を引き直す", nums: [] }, item: -1 }),
       assert(describe(s0, No) == { label: { text: "手札を引き直さない", nums: [] }, item: -1 }),
       // 先攻が選んだら、後攻が選ぶ
-      assert(n1.step == STEP_ASK and n1.ask == A_MULLIGAN and n1.askSeat == 1 - f and actor(n1) == 1 - f and choices(n1) == [Yes, No]),
+      assert(n1.steps == STEP_ASK and n1.ask == A_MULLIGAN and n1.askSeat == 1 - f and actor(n1) == 1 - f and choices(n1) == [Yes, No]),
       // 引き直さない: 手札もデッキもそのまま
       assert(n1.board == s0.board),
       // 後攻が選び終えると、先攻のターン 1 のメインステップ (DRAW で 5 枚。ターン 1 に CORE は無い)
-      assert(n2.step == STEP_MAIN1 and n2.player == f and n2.turn == 1 and n2.ask == A_NONE and n2.askSeat == -1 and actor(n2) == f),
+      assert(n2.steps == STEP_MAIN1 and n2.player == f and n2.turn == 1 and n2.ask == A_NONE and n2.askSeat == -1 and actor(n2) == f),
       assert(n2.board[f].hand.length() == 5 and n2.board[f].coreReserve == 3 and n2.board[f].fromVoid == 0),
       assert(n2.board[1 - f] == s0.board[1 - f]),
       // 引き直す: カードは 40 枚のまま、手札 4 枚。相手の内容は変わらない
       assert(y1.board[f].hand.length() == 4 and y1.board[f].deck.length() == DECK_SIZE - 4),
       assert(sameCards(y1.board[f].hand.concat(y1.board[f].deck), f)),
       assert(y1.board[f].deck != s0.board[f].deck),
-      assert(y1.board[1 - f] == s0.board[1 - f] and y1.askSeat == 1 - f and y1.step == STEP_ASK),
+      assert(y1.board[1 - f] == s0.board[1 - f] and y1.askSeat == 1 - f and y1.steps == STEP_ASK),
       assert(y2.board[1 - f].hand.length() == 4 and sameCards(y2.board[1 - f].hand.concat(y2.board[1 - f].deck), 1 - f)),
-      assert(y2.step == STEP_MAIN1 and y2.player == f and y2.board[f].hand.length() == 5),
+      assert(y2.steps == STEP_MAIN1 and y2.player == f and y2.board[f].hand.length() == 5),
       // 引き直しで手札が変わる seed がある
       assert(range(0, 10).select(seed =>
         nextState(initial(seed), Yes).board[initial(seed).first].hand != initial(seed).board[initial(seed).first].hand).length() > 0),
@@ -237,18 +237,18 @@ module ruleTest {
     val s3 = nextState(s2, EndStep)
     val s4 = nextState(s3, EndStep)
     all {
-      assert(s0.step == STEP_MAIN1 and s0.player == f and s0.turn == 1),
+      assert(s0.steps == STEP_MAIN1 and s0.player == f and s0.turn == 1),
       // ターン 1: メインステップを終えると END。後攻のターン 2: CORE で +1 個、DRAW で +1 枚
-      assert(s1.player == 1 - f and s1.turn == 2 and s1.step == STEP_MAIN1),
+      assert(s1.player == 1 - f and s1.turn == 2 and s1.steps == STEP_MAIN1),
       assert(s1.board[1 - f].coreReserve == 4 and s1.board[1 - f].fromVoid == 1),
       assert(s1.board[1 - f].hand.length() == 5 and s1.board[1 - f].deck.length() == DECK_SIZE - 5),
       assert(s1.board[f].coreReserve == 3 and s1.board[f].fromVoid == 0 and s1.board[f].hand.length() == 5),
       // ターン 2: メインステップを終える → ATTACK (アタックできるスピリットがいないので選ばずに進む) → 2 回目の MAIN
-      assert(s2.player == 1 - f and s2.turn == 2 and s2.step == STEP_MAIN2),
+      assert(s2.player == 1 - f and s2.turn == 2 and s2.steps == STEP_MAIN2),
       // END → 先攻のターン 3 (ここで初めて先攻に CORE がある)
-      assert(s3.player == f and s3.turn == 3 and s3.step == STEP_MAIN1),
+      assert(s3.player == f and s3.turn == 3 and s3.steps == STEP_MAIN1),
       assert(s3.board[f].coreReserve == 4 and s3.board[f].fromVoid == 1 and s3.board[f].hand.length() == 6),
-      assert(s4.player == f and s4.turn == 3 and s4.step == STEP_MAIN2),
+      assert(s4.player == f and s4.turn == 3 and s4.steps == STEP_MAIN2),
     }
   }
 
@@ -262,8 +262,8 @@ module ruleTest {
     all {
       // ターン 1 のメインステップでも、コアの移動は選べる (アタックは選べない)
       assert(choices(s0) == [MoveDown(a.card.id), EndStep]),
-      assert(s1.player == 1 and s1.turn == 2 and s1.step == STEP_MAIN1 and s1.board[1].life == 5 and s1.board[0].field == [a]),
-      assert(t1.step == STEP_ATTACK and t1.player == 0 and t1.turn == 3 and choices(t1) == [Attack(a.card.id), EndStep]),
+      assert(s1.player == 1 and s1.turn == 2 and s1.steps == STEP_MAIN1 and s1.board[1].life == 5 and s1.board[0].field == [a]),
+      assert(t1.steps == STEP_ATTACK and t1.player == 0 and t1.turn == 3 and choices(t1) == [Attack(a.card.id), EndStep]),
     }
   }
 
@@ -273,8 +273,8 @@ module ruleTest {
     val s1 = nextState(tGame(STEP_MAIN1, { ...tBoard(0), field: [a] }, tBoard(1)), EndStep)
     val s2 = nextState(s1, EndStep)
     all {
-      assert(s1.step == STEP_ATTACK and actor(s1) == 0 and choices(s1) == [Attack(a.card.id), EndStep]),
-      assert(s2.step == STEP_MAIN2 and s2.player == 0),
+      assert(s1.steps == STEP_ATTACK and actor(s1) == 0 and choices(s1) == [Attack(a.card.id), EndStep]),
+      assert(s2.steps == STEP_MAIN2 and s2.player == 0),
     }
   }
 
@@ -282,7 +282,7 @@ module ruleTest {
   run deckOutTest = {
     val s1 = nextState(tGame(STEP_MAIN2, tBoard(0), { ...tBoard(1), deck: [] }), EndStep)
     all {
-      assert(s1.step == STEP_OVER and s1.winner == 0 and winner(s1) == 0 and s1.player == 1),
+      assert(s1.steps == STEP_OVER and s1.winner == 0 and winner(s1) == 0 and s1.player == 1),
       assert(actor(s1) == -1 and choices(s1) == []),
     }
   }
@@ -298,7 +298,7 @@ module ruleTest {
                       coreTrash: 2, coreTrashSoul: true, coreReserve: 1, lifeLost: true })
     val s1 = nextState(s0, EndStep)
     all {
-      assert(s1.player == 1 and s1.turn == 4 and s1.step == STEP_MAIN1),
+      assert(s1.player == 1 and s1.turn == 4 and s1.steps == STEP_MAIN1),
       assert(s1.board[1].field == [{ ...b, tired: false }]),
       // リザーブ 1 + CORE の 1 個 + トラッシュのコア 2 個。ソウルコアもリザーブへ
       assert(s1.board[1].coreReserve == 4 and s1.board[1].coreReserveSoul and s1.board[1].coreTrash == 0 and not(s1.board[1].coreTrashSoul)),
@@ -339,11 +339,11 @@ module ruleTest {
       assert(costWith(two, tCard(0, K_VAL, 0), ex2) == 3),      // 7 - (2 + 2)
       assert(costWith(five, tCard(0, K_VAL, 0), ex2) == 3),     // 軽減シンボルは 4 つまで
       // 除外できるだけ除外した時のコスト (除外は軽減シンボルの数まで)。緑の EX シンボルは赤の軽減シンボルに使えない
-      assert(bestCost({ ...none, trash: [tCard(0, K_ROP, 0), tCard(0, K_RIPPER, 0), tCard(0, K_SCUD, 0), tCard(0, K_CLAW, 0)] },
+      assert(bestCost({ ...none, trush: [tCard(0, K_ROP, 0), tCard(0, K_RIPPER, 0), tCard(0, K_SCUD, 0), tCard(0, K_CLAW, 0)] },
                       tCard(0, K_RITE, 0)) == 4),               // 6 - 2
-      assert(bestCost({ ...none, trash: [tCard(0, K_RIPPER, 0)] }, tCard(0, K_RITE, 0)) == 6),
+      assert(bestCost({ ...none, trush: [tCard(0, K_RIPPER, 0)] }, tCard(0, K_RITE, 0)) == 6),
       // 《継召》を持たないカードは、トラッシュに EX シンボルのカードがあっても減らない
-      assert(bestCost({ ...none, trash: ex2 }, tCard(0, K_FAL, 0)) == 3),
+      assert(bestCost({ ...none, trush: ex2 }, tCard(0, K_FAL, 0)) == 3),
     }
   }
 
@@ -360,20 +360,20 @@ module ruleTest {
       assert(choices(s0) == [Play(c.id), EndStep]),
       assert(describe(s0, Play(c.id)) == { label: { text: "召喚: {card} (支払うコスト {0})", nums: [2] }, item: c.id }),
       // コスト 2 の支払い。支払えるのは残りのコストまで (過剰に支払えない [S 11-1-1-5])
-      assert(s1.step == STEP_PAY and s1.payLeft == 2 and s1.pending == [c] and s1.user == 0 and actor(s1) == 0),
+      assert(s1.steps == STEP_PAY and s1.payLeft == 2 and s1.pending == [c] and s1.user == 0 and actor(s1) == 0),
       assert(s1.board[0].hand == []),
       assert(choices(s1) == [CoreReserve(1), CoreReserve(2), SoulReserve]),
       // 支払ったコアはトラッシュへ
-      assert(s2.step == STEP_PLACE and s2.payLeft == 0 and s2.board[0].coreReserve == 1 and s2.board[0].coreTrash == 2),
+      assert(s2.steps == STEP_PLACE and s2.payLeft == 0 and s2.board[0].coreReserve == 1 and s2.board[0].coreTrash == 2),
       // 乗せるコア: Lv1 コスト (1) に届くまでは終われない
       assert(choices(s2) == [CoreReserve(1), SoulReserve]),
-      assert(s3.step == STEP_PLACE and s3.placed == 1 and choices(s3) == [SoulReserve, PutDone]),
+      assert(s3.steps == STEP_PLACE and s3.placed == 1 and choices(s3) == [SoulReserve, PutDone]),
       // フィールドに回復状態で置かれる [S 4-5-3]
-      assert(s4.step == STEP_MAIN1 and s4.pending == [] and s4.user == -1 and s4.askUnit == -1),
+      assert(s4.steps == STEP_MAIN1 and s4.pending == [] and s4.user == -1 and s4.askUnit == -1),
       assert(s4.board[0].field == [{ card: c, cores: 1, soul: false, tired: false }]),
       assert(s4.board[0].coreReserve == 0 and s4.board[0].coreReserveSoul and s4.board[0].coreTrash == 2),
       // ソウルコアでも支払える [SM page07]。残り 1 はリザーブのコアしか無いので選ばずに進み、乗せるコアを選ぶ所に来る
-      assert(t2.step == STEP_PLACE and t2.board[0].coreTrashSoul and not(t2.board[0].coreReserveSoul)),
+      assert(t2.steps == STEP_PLACE and t2.board[0].coreTrashSoul and not(t2.board[0].coreReserveSoul)),
       assert(t2.board[0].coreTrash == 1 and t2.board[0].coreReserve == 2 and choices(t2) == [CoreReserve(1), CoreReserve(2)]),
     }
   }
@@ -384,7 +384,7 @@ module ruleTest {
     val s0 = tGame(STEP_MAIN1, { ...tBoard(0), hand: [c], coreReserve: 3 }, tBoard(1))
     val s2 = nextState(nextState(s0, Play(c.id)), CoreReserve(2))
     all {
-      assert(s2.step == STEP_MAIN1 and s2.board[0].field == [{ card: c, cores: 1, soul: false, tired: false }]),
+      assert(s2.steps == STEP_MAIN1 and s2.board[0].field == [{ card: c, cores: 1, soul: false, tired: false }]),
       assert(s2.board[0].coreReserve == 0 and s2.board[0].coreTrash == 2 and s2.pending == []),
     }
   }
@@ -427,14 +427,14 @@ module ruleTest {
       assert(choices(s0) == [MoveDown(u.card.id), EndStep]),
       assert(describe(s0, MoveDown(u.card.id)) == { label: { text: "移動: {card} #{0} の上のコア 1 個をリザーブへ", nums: [u.card.id] }, item: u.card.id }),
       // 1 個降ろす: コア 1 個で Lv1 (BP 2000)、リザーブ 1。ステップは進まない
-      assert(s1.step == STEP_MAIN1 and actor(s1) == 0 and s1.board[0].field == [{ ...u, cores: 1 }] and s1.board[0].coreReserve == 1),
+      assert(s1.steps == STEP_MAIN1 and actor(s1) == 0 and s1.board[0].field == [{ ...u, cores: 1 }] and s1.board[0].coreReserve == 1),
       assert(unitLevel(s1.board[0].field[0]) == 1 and unitBp(s1, s1.board[0].field[0]) == 2000),
       assert(s1.notes == [{ text: "P{0}: コアの移動 フィールドの #{1} の上のコア 1 個をリザーブに置いた", nums: [1, u.card.id] }]),
       assert(totalCores(s1.board[0]) == 2),
       // 降ろした後は、さらに降ろすことも、リザーブから乗せることもできる
       assert(choices(s1) == [MoveDown(u.card.id), MoveUp(u.card.id), EndStep]),
       // 最後の 1 個も降ろす: 消滅。カードはトラッシュ、コアはリザーブ
-      assert(s2.step == STEP_MAIN1 and s2.board[0].field == [] and s2.board[0].trash == [u.card] and s2.board[0].coreReserve == 2),
+      assert(s2.steps == STEP_MAIN1 and s2.board[0].field == [] and s2.board[0].trush == [u.card] and s2.board[0].coreReserve == 2),
       assert(s2.notes == [{ text: "P{0}: コアの移動 フィールドの #{1} の上のコア 1 個をリザーブに置いた", nums: [1, u.card.id] }, { text: "P{0}: コアが最低の Lv コストより少なくなった #{1} が消滅", nums: [1, u.card.id] }]),
       assert(choices(s2) == [EndStep]),
     }
@@ -450,7 +450,7 @@ module ruleTest {
     all {
       assert(choices(s0) == [MoveDown(u.card.id), MoveUp(u.card.id), EndStep]),
       assert(describe(s0, MoveUp(u.card.id)) == { label: { text: "移動: リザーブのコア 1 個を {card} #{0} へ", nums: [u.card.id] }, item: u.card.id }),
-      assert(s1.step == STEP_MAIN1 and actor(s1) == 0 and s1.board[0].field == [{ ...u, cores: 2 }] and s1.board[0].coreReserve == 2),
+      assert(s1.steps == STEP_MAIN1 and actor(s1) == 0 and s1.board[0].field == [{ ...u, cores: 2 }] and s1.board[0].coreReserve == 2),
       assert(totalCores(s1.board[0]) == 4),
       assert(s1.notes == [{ text: "P{0}: コアの移動 リザーブのコア 1 個をフィールドの #{4} に置いた (コア {1} 個、Lv{2}、BP {3})", nums: [1, 2, 1, 1000, u.card.id] }]),
       // 乗せた後も、降ろすことも、さらに乗せることもできる
@@ -486,10 +486,10 @@ module ruleTest {
       assert(s2.notes == [{ text: "P{0}: コアの移動 リザーブのソウルコアをフィールドの #{4} に置いた (コア {1} 個、Lv{2}、BP {3})", nums: [1, 2, 2, 3000, u.card.id] }]),
       assert(choices(s2) == choices(s0)),
       // コアを降ろしてソウルコアだけにしても、Lv1 を保つ (消滅しない)
-      assert(t1.board[0].field == [{ ...u, cores: 0 }] and t1.board[0].coreReserve == 1 and t1.board[0].trash == []),
+      assert(t1.board[0].field == [{ ...u, cores: 0 }] and t1.board[0].coreReserve == 1 and t1.board[0].trush == []),
       assert(choices(t1) == [MoveDownSoul(u.card.id), MoveUp(u.card.id), Swap(-1), EndStep]),
       // ソウルコアだけのスピリットからソウルコアを降ろすと、消滅
-      assert(t2.board[0].field == [] and t2.board[0].trash == [u.card] and t2.board[0].coreReserve == 1 and t2.board[0].coreReserveSoul),
+      assert(t2.board[0].field == [] and t2.board[0].trush == [u.card] and t2.board[0].coreReserve == 1 and t2.board[0].coreReserveSoul),
       assert(t2.notes == [{ text: "P{0}: コアの移動 フィールドの #{1} の上のソウルコアをリザーブに置いた", nums: [1, u.card.id] }, { text: "P{0}: コアが最低の Lv コストより少なくなった #{1} が消滅", nums: [1, u.card.id] }]),
     }
   }
@@ -512,10 +512,10 @@ module ruleTest {
       assert(choices(s0) == [MoveDown(a.card.id), MoveDown(b.card.id), ab, ba, EndStep]),
       assert(describe(s0, ab) == { label: { text: "移動: {card} #{0} の上のコア 1 個を #{1} へ", nums: [a.card.id, b.card.id] }, item: a.card.id }),
       // 移した先は Lv2 になり、リザーブは変わらない。ステップは進まない
-      assert(s1.step == STEP_MAIN1 and actor(s1) == 0 and s1.board[0].field == [{ ...a, cores: 1 }, { ...b, cores: 2 }] and s1.board[0].coreReserve == 0),
+      assert(s1.steps == STEP_MAIN1 and actor(s1) == 0 and s1.board[0].field == [{ ...a, cores: 1 }, { ...b, cores: 2 }] and s1.board[0].coreReserve == 0),
       assert(s1.notes == [{ text: "P{0}: コアの移動 フィールドの #{4} の上のコア 1 個を #{5} に置いた (コア {1} 個、Lv{2}、BP {3})", nums: [1, 2, 2, 3000, a.card.id, b.card.id] }]),
       // 最後の 1 個を移すと、移した元は消滅してトラッシュへ。コアは移した先にある
-      assert(s2.board[0].field == [{ ...a, cores: 3 }] and s2.board[0].trash == [b.card] and s2.board[0].coreReserve == 0),
+      assert(s2.board[0].field == [{ ...a, cores: 3 }] and s2.board[0].trush == [b.card] and s2.board[0].coreReserve == 0),
       assert(s2.notes == [{ text: "P{0}: コアの移動 フィールドの #{4} の上のコア 1 個を #{5} に置いた (コア {1} 個、Lv{2}、BP {3})", nums: [1, 3, 2, 2000, b.card.id, a.card.id] },
                           { text: "P{0}: コアが最低の Lv コストより少なくなった #{1} が消滅", nums: [1, b.card.id] }]),
       // ソウルコアも同じ
@@ -546,8 +546,8 @@ module ruleTest {
       assert(choices(s0) == [MoveDownSoul(a.card.id), MoveDown(b.card.id), MoveOverSoul({ src: a.card.id, dst: b.card.id }), MoveOver({ src: b.card.id, dst: a.card.id }), Swap(b.card.id), EndStep]),
       assert(describe(s0, Swap(b.card.id)) == { label: { text: "交換: ソウルコアと、{card} #{0} の上のコア 1 個", nums: [b.card.id] }, item: b.card.id }),
       // どちらも消滅せず、コアの数も変わらない。ソウルコアが ロップ＝ヤーラ に、コアが ラライア に移る
-      assert(s1.step == STEP_MAIN1 and s1.board[0].field == [{ ...a, cores: 1, soul: false }, { ...b, cores: 0, soul: true }]),
-      assert(s1.board[0].trash == [] and s1.board[0].coreReserve == 0 and not(s1.board[0].coreReserveSoul)),
+      assert(s1.steps == STEP_MAIN1 and s1.board[0].field == [{ ...a, cores: 1, soul: false }, { ...b, cores: 0, soul: true }]),
+      assert(s1.board[0].trush == [] and s1.board[0].coreReserve == 0 and not(s1.board[0].coreReserveSoul)),
       assert(s1.notes == [{ text: "P{0}: コアの交換 ソウルコアと、フィールドの #{1} の上のコア 1 個を入れ替えた", nums: [1, b.card.id] }]),
       // 交換の後も、続けて交換できる
       assert(choices(s1) == [MoveDown(a.card.id), MoveDownSoul(b.card.id), MoveOver({ src: a.card.id, dst: b.card.id }), MoveOverSoul({ src: b.card.id, dst: a.card.id }), Swap(a.card.id), EndStep]),
@@ -710,15 +710,15 @@ module ruleTest {
     val c = tUnit(0, K_ROP, 0, 1, true, false)
     val x1 = nextState(tGame(STEP_MAIN1, { ...tBoard(0), field: [c], coreReserve: 2 }, tBoard(1)), Swap(-1))
     all {
-      assert(p1.trail.length() == 2 and p2.step == STEP_PLACE and p2.trail == []),
+      assert(p1.trail.length() == 2 and p2.steps == STEP_PLACE and p2.trail == []),
       assert(x1.trail.length() == 2 and not(repeated(x1)) and repeated(nextState(x1, Swap(c.card.id)))),
       assert(s1.trail.length() == 2 and tRepeats(s1).slice(2, 5) == [true, false, false] and choices(s1).slice(2, 5) == [MoveDown(u.card.id), MoveUp(u.card.id), EndStep]),
-      assert(k1.step == STEP_MAIN1 and k1.trail == [] and k1.board[0].field == [{ ...u, cores: 2 }] and k1.board[0].coreReserve == 0),
+      assert(k1.steps == STEP_MAIN1 and k1.trail == [] and k1.board[0].field == [{ ...u, cores: 2 }] and k1.board[0].coreReserve == 0),
       assert(choices(k1) == [MoveDown(u.card.id), EndStep] and tRepeats(k1) == [false, false]),
-      assert(e1.step == STEP_MAIN2 and e1.trail == [] and repeated(e2) == false and e2.trail.length() == 2),
+      assert(e1.steps == STEP_MAIN2 and e1.trail == [] and repeated(e2) == false and e2.trail.length() == 2),
       // 2 回目のメインステップの中では、同じように印が付く
       assert(choices(e2).select(c => c == MoveUp(u.card.id)).length() == 1 and repeated(nextState(e2, MoveUp(u.card.id)))),
-      assert(e3.player == 1 and e3.turn == 4 and e3.step == STEP_MAIN1 and e3.trail == [] and not(repeated(e3))),
+      assert(e3.player == 1 and e3.turn == 4 and e3.steps == STEP_MAIN1 and e3.trail == [] and not(repeated(e3))),
     }
   }
 
@@ -739,7 +739,7 @@ module ruleTest {
         MoveDown(a.card.id), MoveDown(b.card.id), MoveDownSoul(b.card.id), MoveUp(a.card.id), MoveUp(b.card.id),
         MoveOver({ src: a.card.id, dst: b.card.id }), MoveOver({ src: b.card.id, dst: a.card.id }), MoveOverSoul({ src: b.card.id, dst: a.card.id }),
         Swap(a.card.id), Swap(-1)]),
-      assert(at.step == STEP_ATTACK and choices(at).length() == 3 and choices(at).select(c => needsGain(c)) == []),
+      assert(at.steps == STEP_ATTACK and choices(at).length() == 3 and choices(at).select(c => needsGain(c)) == []),
       // 比べる「今の局面」は、引いたカードを見た後の形。盤面は変わらない
       assert(d.board[0].fresh == 2 and seen(d).board[0].fresh == 0 and seen(d).board[0].hand == d.board[0].hand),
       assert(tKinds(encode(d, 0), 0) == [0, 0] and tKinds(encode(seen(d), 0), 0) == [K_RARAIA, K_RARAIA]),
@@ -757,12 +757,12 @@ module ruleTest {
     all {
       // コスト 3、赤のシンボル 1 つで 2 に軽減。コアはリザーブ 1 + フィールド 1
       assert(choices(s0) == [tUse(m.id, 0), tUse(m.id, 1), MoveDown(u.card.id), MoveUp(u.card.id), EndStep]),
-      assert(s1.step == STEP_PAY and s1.payLeft == 2 and s1.useEff == 0 and s1.back == STEP_MAIN1),
+      assert(s1.steps == STEP_PAY and s1.payLeft == 2 and s1.useEff == 0 and s1.back == STEP_MAIN1),
       assert(choices(s1) == [CoreReserve(1), CoreCard({ id: u.card.id, n: 1 })]),
       // ラライアが消滅してトラッシュへ。残りの 1 はリザーブから (選ばずに進む)。
       // [メイン] の効果: ネクサスが無く、疲労状態の赤のスピリットもいない (消滅したラライアは回復状態だった) ので何も起きない。
       // マジックは使った後トラッシュへ [SM page06]
-      assert(s2.step == STEP_MAIN1 and s2.board[0].field == [] and s2.board[0].trash == [u.card, m]),
+      assert(s2.steps == STEP_MAIN1 and s2.board[0].field == [] and s2.board[0].trush == [u.card, m]),
       assert(s2.board[0].coreTrash == 2 and s2.board[0].coreReserve == 0 and s2.pending == [] and s2.user == -1 and s2.useEff == -1),
     }
   }
@@ -773,9 +773,9 @@ module ruleTest {
     val p = takeFromCard({ ...tBoard(0), field: [u, tUnit(0, K_RARAIA, 0, 3, false, false)] }, u.card.id, 0, true)
     val q = takeFromCard({ ...tBoard(0), field: [tUnit(0, K_RARAIA, 0, 3, false, false)] }, tCard(0, K_RARAIA, 0).id, 2, false)
     all {
-      assert(p.field == [tUnit(0, K_RARAIA, 0, 3, false, false)] and p.trash == [u.card] and p.coreReserve == 0 and not(p.coreReserveSoul)),
+      assert(p.field == [tUnit(0, K_RARAIA, 0, 3, false, false)] and p.trush == [u.card] and p.coreReserve == 0 and not(p.coreReserveSoul)),
       // Lv1 コスト以上が残れば消滅しない
-      assert(q.field == [tUnit(0, K_RARAIA, 0, 1, false, false)] and q.trash == []),
+      assert(q.field == [tUnit(0, K_RARAIA, 0, 1, false, false)] and q.trush == []),
     }
   }
 
@@ -813,7 +813,7 @@ module ruleTest {
       assert(s1.board[1].life == 4 and s1.board[1].coreReserve == 1 and s1.board[1].lifeLost and not(s1.board[0].lifeLost)),
       assert(s1.board[0].field == [{ ...a, tired: true }]),
       // もうアタックできるスピリットがいないので、アタックステップは選ばずに終わり、2 回目のメインステップ
-      assert(s1.step == STEP_MAIN2 and s1.attacker == -1 and s1.blocker == -1 and s1.winner == -1),
+      assert(s1.steps == STEP_MAIN2 and s1.attacker == -1 and s1.blocker == -1 and s1.winner == -1),
       // 疲労状態のスピリットはアタックできない
       assert(choices(tGame(STEP_ATTACK, { ...tBoard(0), field: [{ ...a, tired: true }] }, tBoard(1))) == [EndStep]),
       // 1 手の中の出来事は、起きた順に残る。画面の note はその最後
@@ -833,8 +833,8 @@ module ruleTest {
     val s2 = nextState(s1, Attack(a2.card.id))
     all {
       assert(choices(s0) == [Attack(a1.card.id), Attack(a2.card.id), EndStep]),
-      assert(s1.step == STEP_ATTACK and s1.board[1].life == 4 and choices(s1) == [Attack(a2.card.id), EndStep]),
-      assert(s2.step == STEP_MAIN2 and s2.board[1].life == 3 and s2.board[1].coreReserve == 2),
+      assert(s1.steps == STEP_ATTACK and s1.board[1].life == 4 and choices(s1) == [Attack(a2.card.id), EndStep]),
+      assert(s2.steps == STEP_MAIN2 and s2.board[1].life == 3 and s2.board[1].coreReserve == 2),
       assert(choices(tGame(STEP_ATTACK, { ...tBoard(0), field: [a1, a3] }, tBoard(1))) == [Attack(a1.card.id), Attack(a3.card.id), EndStep]),
     }
   }
@@ -844,7 +844,7 @@ module ruleTest {
     val a = tUnit(0, K_SCUD, 0, 1, false, false)
     val s1 = nextState(tGame(STEP_ATTACK, { ...tBoard(0), field: [a] }, { ...tBoard(1), life: 1 }), Attack(a.card.id))
     all {
-      assert(s1.step == STEP_OVER and s1.winner == 0 and s1.board[1].life == 0 and s1.board[1].coreReserve == 1),
+      assert(s1.steps == STEP_OVER and s1.winner == 0 and s1.board[1].life == 0 and s1.board[1].coreReserve == 1),
       assert(actor(s1) == -1 and choices(s1) == [] and s1.attacker == -1),
     }
   }
@@ -858,11 +858,11 @@ module ruleTest {
     val s2 = nextState(s1, BlockWith(b.card.id))
     val t2 = nextState(s1, TakeLife)
     all {
-      assert(s1.step == STEP_BLOCK and actor(s1) == 1 and choices(s1) == [BlockWith(b.card.id), TakeLife]),
+      assert(s1.steps == STEP_BLOCK and actor(s1) == 1 and choices(s1) == [BlockWith(b.card.id), TakeLife]),
       assert(describe(s1, BlockWith(b.card.id)) == { label: { text: "ブロック: {card} #{1} (BP {0})", nums: [4000, b.card.id] }, item: b.card.id }),
       // アタックした側を破壊: カードはトラッシュ、コアはリザーブ [S 5-10-1、10-2-2-5]。ブロックした側は疲労 [S 8-1-3-1]。ライフは減らない
-      assert(s2.board[0].field == [] and s2.board[0].trash == [a.card] and s2.board[0].coreReserve == 1),
-      assert(s2.board[1].field == [{ ...b, tired: true }] and s2.board[1].life == 5 and s2.step == STEP_MAIN2),
+      assert(s2.board[0].field == [] and s2.board[0].trush == [a.card] and s2.board[0].coreReserve == 1),
+      assert(s2.board[1].field == [{ ...b, tired: true }] and s2.board[1].life == 5 and s2.steps == STEP_MAIN2),
       // ブロックしない場合はライフ減少。ブロックしなかったスピリットは回復状態のまま
       assert(t2.board[1].life == 4 and t2.board[1].field == [b] and t2.board[0].field == [{ ...a, tired: true }]),
     }
@@ -874,9 +874,9 @@ module ruleTest {
     val s2 = nextState(nextState(tGame(STEP_ATTACK, { ...tBoard(0), field: [a] }, { ...tBoard(1), field: [b] }),
                                  Attack(a.card.id)), BlockWith(b.card.id))
     all {
-      assert(s2.board[0].field == [] and s2.board[0].trash == [a.card] and s2.board[0].coreReserve == 1),
-      assert(s2.board[1].field == [] and s2.board[1].trash == [b.card] and s2.board[1].coreReserve == 0 and s2.board[1].coreReserveSoul),
-      assert(s2.board[1].life == 5 and s2.step == STEP_MAIN2),
+      assert(s2.board[0].field == [] and s2.board[0].trush == [a.card] and s2.board[0].coreReserve == 1),
+      assert(s2.board[1].field == [] and s2.board[1].trush == [b.card] and s2.board[1].coreReserve == 0 and s2.board[1].coreReserveSoul),
+      assert(s2.board[1].life == 5 and s2.steps == STEP_MAIN2),
     }
   }
 
@@ -888,8 +888,8 @@ module ruleTest {
                                  Attack(a.card.id)), BlockWith(b.card.id))
     val t1 = nextState(tGame(STEP_ATTACK, { ...tBoard(0), field: [a] }, { ...tBoard(1), field: [tiredB] }), Attack(a.card.id))
     all {
-      assert(s2.board[0].field == [{ ...a, tired: true }] and s2.board[0].trash == []),
-      assert(s2.board[1].field == [] and s2.board[1].trash == [b.card] and s2.board[1].coreReserve == 1 and s2.board[1].life == 5),
+      assert(s2.board[0].field == [{ ...a, tired: true }] and s2.board[0].trush == []),
+      assert(s2.board[1].field == [] and s2.board[1].trush == [b.card] and s2.board[1].coreReserve == 1 and s2.board[1].life == 5),
       // 疲労状態のスピリットはブロックできない (ブロックしないしか無いので、選ばずにライフ減少まで進む)
       assert(t1.board[1].life == 4 and t1.board[1].field == [tiredB]),
     }
@@ -911,27 +911,27 @@ module ruleTest {
     val u3 = nextState(u2, CoreReserve(3))
     all {
       // まずアタックされている側 (席 1) [S 8-1-2-1]。フラッシュタイミングで使えるのは [フラッシュ] の効果だけ
-      assert(s1.step == STEP_ATTACK_FLASH and s1.flashSeat == 1 and actor(s1) == 1 and s1.passes == 0),
+      assert(s1.steps == STEP_ATTACK_FLASH and s1.flashSeat == 1 and actor(s1) == 1 and s1.passes == 0),
       assert(choices(s1) == [tUse(m1.id, 1), PassFlash]),
       // パス → もう一方 (席 0)
-      assert(s2.step == STEP_ATTACK_FLASH and s2.flashSeat == 0 and actor(s2) == 0 and s2.passes == 1),
+      assert(s2.steps == STEP_ATTACK_FLASH and s2.flashSeat == 0 and actor(s2) == 0 and s2.passes == 1),
       assert(choices(s2) == [tUse(m0.id, 1), PassFlash]),
       // パスが 2 度続いた → フラッシュタイミングを終える → ブロックできるスピリットがいない → ライフ減少
-      assert(s3.board[1].life == 4 and s3.step == STEP_MAIN2),
+      assert(s3.board[1].life == 4 and s3.steps == STEP_MAIN2),
       // 席 0 が使う: コスト 3、赤のシンボル 1 つで 2
-      assert(t3.step == STEP_PAY and t3.user == 0 and actor(t3) == 0 and t3.payLeft == 2 and t3.back == STEP_ATTACK_FLASH and t3.useEff == 1),
+      assert(t3.steps == STEP_PAY and t3.user == 0 and actor(t3) == 0 and t3.payLeft == 2 and t3.back == STEP_ATTACK_FLASH and t3.useEff == 1),
       assert(choices(t3) == [CoreReserve(1), CoreReserve(2), CoreCard({ id: a.card.id, n: 1 })]),
       // 効果「自分のスピリット1体を指定する。このターン中、それをBP+3000する。」: 1 体だけなので選ばずに進む。
       // マジックはトラッシュへ、権利は席 1 に移り、パスの数は 0 に戻る
-      assert(t4.step == STEP_ATTACK_FLASH and t4.flashSeat == 1 and t4.passes == 0 and t4.user == -1),
+      assert(t4.steps == STEP_ATTACK_FLASH and t4.flashSeat == 1 and t4.passes == 0 and t4.user == -1),
       assert(t4.board[0].field == [{ ...a, tired: true }] and t4.board[0].effects == [tLasting(m0, a, 3000)] and unitBp(t4, a) == 5000),
-      assert(t4.board[0].trash == [m0] and t4.board[0].coreTrash == 2 and t4.board[0].coreReserve == 1),
+      assert(t4.board[0].trush == [m0] and t4.board[0].coreTrash == 2 and t4.board[0].coreReserve == 1),
       assert(choices(t4) == [tUse(m1.id, 1), PassFlash]),
       // 席 1 がパス → 席 0 は手札が無くパスしかない (選ばずに進む) → 2 度続いた → ライフ減少。BP+ はターンの間続く
-      assert(t5.board[1].life == 4 and t5.step == STEP_MAIN2 and t5.board[0].field == [{ ...a, tired: true }] and t5.board[0].effects == [tLasting(m0, a, 3000)]),
+      assert(t5.board[1].life == 4 and t5.steps == STEP_MAIN2 and t5.board[0].field == [{ ...a, tired: true }] and t5.board[0].effects == [tLasting(m0, a, 3000)]),
       // 席 1 が先に使う場合: コスト 3 (フィールドにシンボルなし)。自分のスピリットがいないので効果は何もしない。使った後、権利は席 0 に移る
-      assert(u2.step == STEP_PAY and u2.user == 1 and actor(u2) == 1 and u2.payLeft == 3),
-      assert(u3.step == STEP_ATTACK_FLASH and u3.flashSeat == 0 and u3.passes == 0 and u3.board[1].trash == [m1]),
+      assert(u2.steps == STEP_PAY and u2.user == 1 and actor(u2) == 1 and u2.payLeft == 3),
+      assert(u3.steps == STEP_ATTACK_FLASH and u3.flashSeat == 0 and u3.passes == 0 and u3.board[1].trush == [m1]),
       assert(u3.board[0].field == [{ ...a, tired: true }]),
     }
   }
@@ -947,11 +947,11 @@ module ruleTest {
     val s2 = nextState(nextState(s1, tUse(m1.id, 1)), CoreReserve(2))
     val s3 = nextState(s2, PassFlash)
     all {
-      assert(s1.step == STEP_ATTACK_FLASH and s1.flashSeat == 1),
+      assert(s1.steps == STEP_ATTACK_FLASH and s1.flashSeat == 1),
       // 席 1 が使った (ロップ＝ヤーラ を BP+3000) → 席 0 の番
-      assert(s2.step == STEP_ATTACK_FLASH and s2.flashSeat == 0 and s2.passes == 0 and choices(s2) == [tUse(m0.id, 1), PassFlash]),
+      assert(s2.steps == STEP_ATTACK_FLASH and s2.flashSeat == 0 and s2.passes == 0 and choices(s2) == [tUse(m0.id, 1), PassFlash]),
       // 席 0 がパス → 席 1 は手札が無くパスしかない → 2 回続いたので BLOCK 宣言へ
-      assert(s3.step == STEP_BLOCK and choices(s3) == [BlockWith(b.card.id), TakeLife] and s3.board[0].hand == [m0] and s3.passes == 0),
+      assert(s3.steps == STEP_BLOCK and choices(s3) == [BlockWith(b.card.id), TakeLife] and s3.board[0].hand == [m0] and s3.passes == 0),
     }
   }
 
@@ -977,25 +977,25 @@ module ruleTest {
     // 相手が使う → 自分も使う
     val v2 = nextState(nextState(u1, tUse(m0.id, 1)), CoreReserve(2))
     all {
-      assert(s1.step == STEP_BLOCK and choices(s1) == [BlockWith(b.card.id), TakeLife]),
+      assert(s1.steps == STEP_BLOCK and choices(s1) == [BlockWith(b.card.id), TakeLife]),
       // BLOCK 宣言の後、アタックされている側 (席 1) から [S 8-1-4-1]
-      assert(s2.step == STEP_BLOCK_FLASH and s2.flashSeat == 1 and s2.passes == 0 and s2.blocker == b.card.id),
+      assert(s2.steps == STEP_BLOCK_FLASH and s2.flashSeat == 1 and s2.passes == 0 and s2.blocker == b.card.id),
       assert(choices(s2) == [tUse(m1.id, 1), PassFlash]),
       // 相手がパス → 自分の番。自分もパス → 2 回続いたので終わり、BP 4000 対 2000: ブロックした側を破壊
-      assert(p1.step == STEP_BLOCK_FLASH and p1.flashSeat == 0 and p1.passes == 1 and choices(p1) == [tUse(m0.id, 1), PassFlash]),
-      assert(p2.step == STEP_MAIN2 and p2.board[1].field == [] and p2.board[1].life == 5 and p2.board[0].field == [{ ...a, tired: true }]),
+      assert(p1.steps == STEP_BLOCK_FLASH and p1.flashSeat == 0 and p1.passes == 1 and choices(p1) == [tUse(m0.id, 1), PassFlash]),
+      assert(p2.steps == STEP_MAIN2 and p2.board[1].field == [] and p2.board[1].life == 5 and p2.board[0].field == [{ ...a, tired: true }]),
       // 自分が使うと (スカッドビースト を BP+3000 → 7000)、続けてパスした数は 0 に戻り、もう 1 度相手の番が来る
-      assert(q2.step == STEP_BLOCK_FLASH and q2.flashSeat == 1 and q2.passes == 0 and choices(q2) == [tUse(m1.id, 1), PassFlash]),
+      assert(q2.steps == STEP_BLOCK_FLASH and q2.flashSeat == 1 and q2.passes == 0 and choices(q2) == [tUse(m1.id, 1), PassFlash]),
       // 相手がパス → 自分は手札が無くパスしかない → 2 回続いたので終わり。BP 7000 対 2000: ブロックした側を破壊
-      assert(q3.step == STEP_MAIN2 and q3.board[1].field == [] and q3.board[1].hand == [m1] and q3.board[0].field == [{ ...a, tired: true }]),
+      assert(q3.steps == STEP_MAIN2 and q3.board[1].field == [] and q3.board[1].hand == [m1] and q3.board[0].field == [{ ...a, tired: true }]),
       // 相手が使った (ロップ＝ヤーラ を BP+3000 → 5000) → 自分の番
-      assert(u1.step == STEP_BLOCK_FLASH and u1.flashSeat == 0 and u1.passes == 0 and choices(u1) == [tUse(m0.id, 1), PassFlash]),
+      assert(u1.steps == STEP_BLOCK_FLASH and u1.flashSeat == 0 and u1.passes == 0 and choices(u1) == [tUse(m0.id, 1), PassFlash]),
       // 自分がパス → 相手は手札が無くパスしかない → 2 回続いたので終わり (使えるマジックがあっても、自分にもう 1 度は回らない)。
       // BP 4000 対 5000: アタックした側を破壊
-      assert(u2.step == STEP_MAIN2 and u2.board[0].field == [] and u2.board[0].hand == [m0]),
+      assert(u2.steps == STEP_MAIN2 and u2.board[0].field == [] and u2.board[0].hand == [m0]),
       assert(u2.board[1].field == [{ ...b, tired: true }] and u2.board[1].effects == [tLasting(m1, b, 3000)]),
       // 相手が使い、自分も使う (スカッドビースト を BP+3000 → 7000) → どちらもパスしかない → BP 7000 対 5000: ブロックした側を破壊
-      assert(v2.step == STEP_MAIN2 and v2.board[1].field == [] and v2.board[0].field == [{ ...a, tired: true }]),
+      assert(v2.steps == STEP_MAIN2 and v2.board[1].field == [] and v2.board[0].field == [{ ...a, tired: true }]),
       // 破壊されたスピリットが受けていた効果は無くなり [S 4-1-4]、残ったスピリットの効果は続く
       assert(v2.board[1].effects == [] and v2.board[0].effects == [tLasting(m0, a, 3000)]),
     }
@@ -1025,15 +1025,15 @@ module ruleTest {
     val z2 = nextState(z1, PassFlash)
     val z3 = nextState(z2, PassFlash)
     all {
-      assert(x1.step == STEP_ATTACK_FLASH and x1.flashSeat == 0 and x1.passes == 0),
-      assert(x2.step == STEP_ATTACK_FLASH and x2.flashSeat == 1 and x2.passes == 1 and choices(x2) == [tUse(n1.id, 1), PassFlash]),
-      assert(x3.step == STEP_BLOCK),
-      assert(y1.step == STEP_BLOCK_FLASH and y1.flashSeat == 0 and y1.passes == 0),
-      assert(y2.step == STEP_BLOCK_FLASH and y2.flashSeat == 1 and y2.passes == 1 and choices(y2) == [tUse(n1.id, 1), PassFlash]),
-      assert(y3.step == STEP_MAIN2),
-      assert(z1.step == STEP_BLOCK_FLASH and z1.flashSeat == 1 and z1.passes == 0),
-      assert(z2.step == STEP_BLOCK_FLASH and z2.flashSeat == 0 and z2.passes == 1 and choices(z2) == [tUse(n0.id, 1), PassFlash]),
-      assert(z3.step == STEP_MAIN2),
+      assert(x1.steps == STEP_ATTACK_FLASH and x1.flashSeat == 0 and x1.passes == 0),
+      assert(x2.steps == STEP_ATTACK_FLASH and x2.flashSeat == 1 and x2.passes == 1 and choices(x2) == [tUse(n1.id, 1), PassFlash]),
+      assert(x3.steps == STEP_BLOCK),
+      assert(y1.steps == STEP_BLOCK_FLASH and y1.flashSeat == 0 and y1.passes == 0),
+      assert(y2.steps == STEP_BLOCK_FLASH and y2.flashSeat == 1 and y2.passes == 1 and choices(y2) == [tUse(n1.id, 1), PassFlash]),
+      assert(y3.steps == STEP_MAIN2),
+      assert(z1.steps == STEP_BLOCK_FLASH and z1.flashSeat == 1 and z1.passes == 0),
+      assert(z2.steps == STEP_BLOCK_FLASH and z2.flashSeat == 0 and z2.passes == 1 and choices(z2) == [tUse(n0.id, 1), PassFlash]),
+      assert(z3.steps == STEP_MAIN2),
     }
   }
 
@@ -1049,10 +1049,10 @@ module ruleTest {
     val s3 = nextState(s2, PassFlash)
     val s4 = nextState(s3, BlockWith(b.card.id))
     all {
-      assert(s1.step == STEP_ATTACK_FLASH and s1.flashSeat == 0 and actor(s1) == 0 and choices(s1) == [tUse(m.id, 1), PassFlash]),
-      assert(s2.step == STEP_ATTACK_FLASH and s2.flashSeat == 1 and actor(s2) == 1 and choices(s2) == [tUse(k.id, 1), PassFlash]),
-      assert(s3.step == STEP_BLOCK and actor(s3) == 0),
-      assert(s4.step == STEP_BLOCK_FLASH and s4.flashSeat == 0 and actor(s4) == 0 and choices(s4) == [tUse(m.id, 1), PassFlash]),
+      assert(s1.steps == STEP_ATTACK_FLASH and s1.flashSeat == 0 and actor(s1) == 0 and choices(s1) == [tUse(m.id, 1), PassFlash]),
+      assert(s2.steps == STEP_ATTACK_FLASH and s2.flashSeat == 1 and actor(s2) == 1 and choices(s2) == [tUse(k.id, 1), PassFlash]),
+      assert(s3.steps == STEP_BLOCK and actor(s3) == 0),
+      assert(s4.steps == STEP_BLOCK_FLASH and s4.flashSeat == 0 and actor(s4) == 0 and choices(s4) == [tUse(m.id, 1), PassFlash]),
     }
   }
 
@@ -1066,11 +1066,11 @@ module ruleTest {
     val s3 = nextState(s2, CoreCard({ id: a.card.id, n: 1 }))
     all {
       // 席 1 はパスしかない (選ばずに進む) → 席 0 の番
-      assert(s1.step == STEP_ATTACK_FLASH and s1.flashSeat == 0 and s1.passes == 1 and choices(s1) == [tUse(m0.id, 1), PassFlash]),
-      assert(s2.step == STEP_PAY and s2.payLeft == 2 and choices(s2) == [CoreReserve(1), CoreCard({ id: a.card.id, n: 1 })]),
+      assert(s1.steps == STEP_ATTACK_FLASH and s1.flashSeat == 0 and s1.passes == 1 and choices(s1) == [tUse(m0.id, 1), PassFlash]),
+      assert(s2.steps == STEP_PAY and s2.payLeft == 2 and choices(s2) == [CoreReserve(1), CoreCard({ id: a.card.id, n: 1 })]),
       // アタックしているスピリットのコアで支払う → 消滅 → 解決の時にフィールドにいない
-      assert(s3.board[0].field == [] and s3.board[1].life == 5 and s3.step == STEP_MAIN2 and s3.winner == -1),
-      assert(s3.board[0].trash == [a.card, m0] and not(s3.board[1].lifeLost)),
+      assert(s3.board[0].field == [] and s3.board[1].life == 5 and s3.steps == STEP_MAIN2 and s3.winner == -1),
+      assert(s3.board[0].trush == [a.card, m0] and not(s3.board[1].lifeLost)),
     }
   }
 
@@ -1084,11 +1084,11 @@ module ruleTest {
     val s4 = nextState(s3, tUse(m1.id, 1))
     val s5 = nextState(s4, CoreCard({ id: b.card.id, n: 1 }))
     all {
-      assert(s3.step == STEP_BLOCK_FLASH and s3.flashSeat == 1 and choices(s3) == [tUse(m1.id, 1), PassFlash]),
-      assert(s4.step == STEP_PAY and s4.payLeft == 2),
+      assert(s3.steps == STEP_BLOCK_FLASH and s3.flashSeat == 1 and choices(s3) == [tUse(m1.id, 1), PassFlash]),
+      assert(s4.steps == STEP_PAY and s4.payLeft == 2),
       // ブロックしたスピリットのコアで支払う → 消滅。BP は比べず、アタックした側は残る。ライフも減らない
       assert(s5.board[1].field == [] and s5.board[0].field == [{ ...a, tired: true }] and s5.board[1].life == 5),
-      assert(s5.step == STEP_MAIN2),
+      assert(s5.steps == STEP_MAIN2),
     }
   }
 
@@ -1124,7 +1124,7 @@ module ruleTest {
     val l1 = nextState(tGame(STEP_ATTACK, { ...tBoard(0), field: [f1], hand: h5 }, tBoard(1)), Attack(f1.card.id))
     all {
       // アタックしている間だけ BP+2000。選択肢の表示もアタック中の BP
-      assert(unitBp(z, f1) == 3000 and s1.step == STEP_BLOCK and unitBp(s1, s1.board[0].field[0]) == 5000),
+      assert(unitBp(z, f1) == 3000 and s1.steps == STEP_BLOCK and unitBp(s1, s1.board[0].field[0]) == 5000),
       assert(describe(z, Attack(f1.card.id)) == { label: { text: "アタック: {card} #{1} (BP {0})", nums: [5000, f1.card.id] }, item: f1.card.id }),
       // BP 5000 対 4000: ブロックした側を破壊。バトルが終わると元の BP
       assert(s2.board[1].field == [] and s2.board[0].field == [{ ...f1, tired: true }]),
@@ -1149,7 +1149,7 @@ module ruleTest {
     val rp = tCard(0, K_RIPPER, 0)
     val o1 = tUnit(1, K_SCUD, 0, 2, false, false)    // Lv2 BP 6000
     val o2 = tUnit(1, K_ZEKU, 0, 1, false, false)    // Lv1 BP 8000
-    val p0 = { ...tBoard(0), hand: [c], trash: [r1, rp, r2, cl], coreReserve: 8 }
+    val p0 = { ...tBoard(0), hand: [c], trush: [r1, rp, r2, cl], coreReserve: 8 }
     val p1 = { ...tBoard(1), field: [o1, o2] }
     val s0 = tGame(STEP_MAIN1, p0, p1)
     val s1 = nextState(s0, Play(c.id))
@@ -1175,37 +1175,37 @@ module ruleTest {
       assert(choices(s0) == [Play(c.id), EndStep]),
       assert(describe(s0, Play(c.id)) == { label: { text: "召喚: {card} (継召の前のコスト {0})", nums: [6] }, item: c.id }),
       // 除外できるのは、赤の軽減シンボルに色が合う EX シンボルのカード (緑の ラピッドリッパー は選べない)。同じ種類は 1 つにまとめる
-      assert(s1.step == STEP_ASK and s1.ask == A_KEISHO and actor(s1) == 0 and s1.user == 0 and s1.pending == [c]),
+      assert(s1.steps == STEP_ASK and s1.ask == A_KEISHO and actor(s1) == 0 and s1.user == 0 and s1.pending == [c]),
       assert(choices(s1) == [Pick(r1.id), Pick(cl.id), PickDone]),
       assert(describe(s1, Pick(r1.id)) == { label: { text: "継召: トラッシュの {card} を除外", nums: [] }, item: r1.id }),
       assert(describe(s1, PickDone) == { label: { text: "継召: 除外はここまで (支払うコスト {0})", nums: [6] }, item: -1 }),
-      assert(a1.step == STEP_PAY and a1.payLeft == 6 and a1.board[0].removed == [] and a1.board[0].trash == [r1, rp, r2, cl]),
-      assert(a4.step == STEP_MAIN1 and a4.board[1].field == [o1, o2] and a4.board[0].field == [placed]),
+      assert(a1.steps == STEP_PAY and a1.payLeft == 6 and a1.board[0].removed == [] and a1.board[0].trush == [r1, rp, r2, cl]),
+      assert(a4.steps == STEP_MAIN1 and a4.board[1].field == [o1, o2] and a4.board[0].field == [placed]),
       assert(a4.board[0].coreReserve == 1 and a4.board[0].coreTrash == 6),
       // 除外したカードはトラッシュを出て、除外の置き場へ
-      assert(b1.step == STEP_ASK and b1.exList == [r1] and b1.board[0].removed == [r1] and b1.board[0].trash == [rp, r2, cl]),
+      assert(b1.steps == STEP_ASK and b1.exList == [r1] and b1.board[0].removed == [r1] and b1.board[0].trush == [rp, r2, cl]),
       assert(choices(b1) == [Pick(r2.id), Pick(cl.id), PickDone]),
       assert(describe(b1, PickDone) == { label: { text: "継召: 除外はここまで (支払うコスト {0})", nums: [5] }, item: -1 }),
       // 2 枚目: 軽減シンボルの数 (2) に届いたので、これ以上は除外できない [S 12-2-1-3-2-1] → 選ばずに支払いへ
-      assert(b2.step == STEP_PAY and b2.payLeft == 4 and b2.exList == [r1, r2] and b2.board[0].trash == [rp, cl]),
-      assert(b3.step == STEP_PLACE and choices(b3) == [CoreReserve(1), CoreReserve(2), CoreReserve(3), CoreReserve(4)]),
+      assert(b2.steps == STEP_PAY and b2.payLeft == 4 and b2.exList == [r1, r2] and b2.board[0].trush == [rp, cl]),
+      assert(b3.steps == STEP_PLACE and choices(b3) == [CoreReserve(1), CoreReserve(2), CoreReserve(3), CoreReserve(4)]),
       assert(choices(b4) == [CoreReserve(1), CoreReserve(2), CoreReserve(3), PutDone]),
-      assert(b5.step == STEP_ASK and b5.ask == A_DESTROY and b5.askN == 8000 and actor(b5) == 0),
+      assert(b5.steps == STEP_ASK and b5.ask == A_DESTROY and b5.askN == 8000 and actor(b5) == 0),
       assert(choices(b5) == [Pick(o1.card.id), Pick(o2.card.id)]),
       assert(describe(b5, Pick(o2.card.id)) == { label: { text: "指定: {card} #{1} (BP {0}) を破壊", nums: [8000, o2.card.id] }, item: o2.card.id }),
       // 破壊: カードは持ち主のトラッシュ、コアは持ち主のリザーブ
-      assert(b6.step == STEP_MAIN1 and b6.board[1].field == [o1] and b6.board[1].trash == [o2.card] and b6.board[1].coreReserve == 1),
+      assert(b6.steps == STEP_MAIN1 and b6.board[1].field == [o1] and b6.board[1].trush == [o2.card] and b6.board[1].coreReserve == 1),
       assert(b6.user == -1 and b6.exList == [] and b6.ask == A_NONE and b6.askUnit == -1 and b6.board[0].removed == [r1, r2]),
       assert(b6.board[0].field == [placed] and b6.board[0].coreReserve == 3 and b6.board[0].coreTrash == 4),
       assert(choices(c1) == [Pick(r1.id), PickDone]),
-      assert(c2.step == STEP_PAY and c2.payLeft == 5 and c2.exList == [cl]),
-      assert(c5.step == STEP_MAIN1 and c5.board[1].field == [o1, o2] and c5.board[0].removed == [cl]),
+      assert(c2.steps == STEP_PAY and c2.payLeft == 5 and c2.exList == [cl]),
+      assert(c5.steps == STEP_MAIN1 and c5.board[1].field == [o1, o2] and c5.board[0].removed == [cl]),
       assert(choices(poor) == [Play(c.id), EndStep] and choices(poor1) == [Pick(r1.id), Pick(cl.id)]),
       assert(choices(nextState(poor1, Pick(r1.id))) == [Pick(r2.id), Pick(cl.id), PickDone]),
       // 除外しても足りない時は召喚できない (コア 4 個: コスト 4 + 1 に足りない)
       assert(choices(tGame(STEP_MAIN1, { ...p0, coreReserve: 4 }, p1)) == [EndStep]),
       // トラッシュに除外できるカードが無ければ、選ぶ所は出ない
-      assert(nextState(tGame(STEP_MAIN1, { ...p0, trash: [rp] }, p1), Play(c.id)).step == STEP_PAY),
+      assert(nextState(tGame(STEP_MAIN1, { ...p0, trush: [rp] }, p1), Play(c.id)).steps == STEP_PAY),
       // 画面: 除外の置き場 (5 番目) に出る
       assert(view(b6, 1).sides[0].zones[4].name == "除外" and view(b6, 1).sides[0].zones[4].items.length() == 2),
     }
@@ -1224,20 +1224,20 @@ module ruleTest {
     val two2 = nextState(two1, Yes)
     val opp = tUnit(1, K_RITE, 0, 3, false, false)
     all {
-      assert(s1.step == STEP_ASK and s1.ask == A_RITENIA and actor(s1) == 0 and s1.askUnit == r.card.id and s1.player == 0),
+      assert(s1.steps == STEP_ASK and s1.ask == A_RITENIA and actor(s1) == 0 and s1.askUnit == r.card.id and s1.player == 0),
       assert(choices(s1) == [Yes, No]),
       assert(describe(s1, Yes) == { label: { text: "トラッシュのコア 1 個を {card} #{0} に置く", nums: [r.card.id] }, item: r.card.id }),
       assert(describe(s1, No) == { label: { text: "コアを置かない", nums: [] }, item: -1 }),
       // 置く: トラッシュのコア 1 個がスピリットの上へ。その後、相手のターン
-      assert(y.player == 1 and y.step == STEP_MAIN1 and y.board[0].field == [{ ...r, cores: 4 }] and y.board[0].coreTrash == 1),
-      assert(n.player == 1 and n.step == STEP_MAIN1 and n.board[0].field == [r] and n.board[0].coreTrash == 2),
+      assert(y.player == 1 and y.steps == STEP_MAIN1 and y.board[0].field == [{ ...r, cores: 4 }] and y.board[0].coreTrash == 1),
+      assert(n.player == 1 and n.steps == STEP_MAIN1 and n.board[0].field == [r] and n.board[0].coreTrash == 2),
       // Lv1 では発揮しない。トラッシュにコアが無い時、ソウルコアしか無い時も選ぶ所は出ない
       assert(nextState(tGame(STEP_MAIN2, { ...tBoard(0), field: [lv1], coreTrash: 2 }, tBoard(1)), EndStep).player == 1),
       assert(nextState(tGame(STEP_MAIN2, { ...tBoard(0), field: [r], coreTrashSoul: true }, tBoard(1)), EndStep).player == 1),
       // 相手のエンドステップには発揮しない (『自分のエンドステップ』)
       assert(nextState(tGame(STEP_MAIN2, { ...tBoard(0), coreTrash: 2 }, { ...tBoard(1), field: [opp], coreTrash: 2 }), EndStep).player == 1),
       // 2 体いる時は、フィールドに置いた順に 1 体ずつ選ぶ。1 体目で置かなければ、2 体目に置ける
-      assert(two.askUnit == r.card.id and two1.step == STEP_ASK and two1.askUnit == r2.card.id and two1.player == 0),
+      assert(two.askUnit == r.card.id and two1.steps == STEP_ASK and two1.askUnit == r2.card.id and two1.player == 0),
       assert(two2.player == 1 and two2.board[0].field == [r, { ...r2, cores: 1 }] and two2.board[0].coreTrash == 0),
       // 1 体目で置いてトラッシュのコアが無くなれば、2 体目は選ばない
       assert(nextState(two, Yes).player == 1 and nextState(two, Yes).board[0].field == [{ ...r, cores: 4 }, r2]),
@@ -1260,19 +1260,19 @@ module ruleTest {
     val u3 = nextState(u1, BlockWith(big.card.id))
     all {
       // 【激突】「相手のスピリットすべては、可能ならブロックする。」: ブロックできるスピリットがいれば「ブロックしない」は選べない
-      assert(s1.step == STEP_BLOCK and choices(s1) == [BlockWith(b.card.id), BlockWith(big.card.id)]),
+      assert(s1.steps == STEP_BLOCK and choices(s1) == [BlockWith(b.card.id), BlockWith(big.card.id)]),
       // 1 体だけなら、選ばずにブロックへ進む (BP 7000 対 2000)
       assert(one.board[1].field == [] and one.board[1].life == 5 and one.board[0].field == [{ ...v1, tired: true }]),
       // ブロックできるスピリットがいなければ、ライフが減る
       assert(t1.board[1].life == 4 and t1.board[1].field == [tiredB]),
       // Lv1: BP 5000 以下にブロックされても回復しない
-      assert(s2.board[0].field == [{ ...v1, tired: true }] and s2.board[1].field == [big] and s2.step == STEP_MAIN2),
+      assert(s2.board[0].field == [{ ...v1, tired: true }] and s2.board[1].field == [big] and s2.steps == STEP_MAIN2),
       // Lv2: BP 5000 以下にブロックされた時に回復 → バトルの後、続けてアタックできる
-      assert(u1.step == STEP_BLOCK and choices(u1) == [BlockWith(b.card.id), BlockWith(big.card.id)]),
-      assert(u2.board[0].field == [v2] and u2.board[1].field == [big] and u2.step == STEP_ATTACK),
+      assert(u1.steps == STEP_BLOCK and choices(u1) == [BlockWith(b.card.id), BlockWith(big.card.id)]),
+      assert(u2.board[0].field == [v2] and u2.board[1].field == [big] and u2.steps == STEP_ATTACK),
       assert(choices(u2) == [Attack(v2.card.id), EndStep]),
       // Lv2 でも、BP 5000 を超えるスピリットにブロックされた時は回復しない
-      assert(u3.board[0].field == [{ ...v2, tired: true }] and u3.board[1].field == [b] and u3.step == STEP_MAIN2),
+      assert(u3.board[0].field == [{ ...v2, tired: true }] and u3.board[1].field == [b] and u3.steps == STEP_MAIN2),
     }
   }
 
@@ -1304,30 +1304,30 @@ module ruleTest {
                        BlockWith(weak.card.id))
     all {
       // 「置ける」: 使うかを選ぶ
-      assert(s1.step == STEP_ASK and s1.ask == A_AWAKE and actor(s1) == 0 and s1.attacker == z1.card.id and choices(s1) == [Yes, No]),
+      assert(s1.steps == STEP_ASK and s1.ask == A_AWAKE and actor(s1) == 0 and s1.attacker == z1.card.id and choices(s1) == [Yes, No]),
       assert(describe(s1, Yes) == { label: { text: "【ソウル覚醒】: ソウルコアを {card} #{0} に置いて回復させる", nums: [z1.card.id] }, item: z1.card.id }),
       assert(describe(s1, No) == { label: { text: "【ソウル覚醒】を使わない", nums: [] }, item: -1 }),
       // 使う: ソウルコアがトラッシュからこのスピリットへ → Lv2 (真界放)、回復。
       // ブロックされずライフ 5 → 4、バトル終了時の効果で 4 → 3 (減ったコアは相手のリザーブへ)。回復しているので続けてアタックできる
-      assert(y.step == STEP_ATTACK and y.board[0].field == [{ ...z1, soul: true }] and not(y.board[0].coreTrashSoul)),
+      assert(y.steps == STEP_ATTACK and y.board[0].field == [{ ...z1, soul: true }] and not(y.board[0].coreTrashSoul)),
       assert(y.board[0].awake and y.board[0].zeku and y.board[1].life == 3 and y.board[1].coreReserve == 2 and y.board[1].lifeLost),
       assert(choices(y) == [Attack(z1.card.id), EndStep]),
       // 2 回目のアタック: 【ソウル覚醒】は選ばない (ターンに 1 回。ソウルコアもこのスピリットの上)。バトル終了時の効果もターンに 1 回
-      assert(y2.step == STEP_MAIN2 and y2.board[1].life == 2 and y2.board[0].field == [{ ...z1, soul: true, tired: true }]),
+      assert(y2.steps == STEP_MAIN2 and y2.board[1].life == 2 and y2.board[0].field == [{ ...z1, soul: true, tired: true }]),
       // 使わない: 疲労のまま Lv1。バトル終了時の効果 (Lv2) も発揮しない。使っていないので awake は付かない
-      assert(n.step == STEP_MAIN2 and n.board[0].field == [{ ...z1, tired: true }] and n.board[0].coreTrashSoul),
+      assert(n.steps == STEP_MAIN2 and n.board[0].field == [{ ...z1, tired: true }] and n.board[0].coreTrashSoul),
       assert(not(n.board[0].awake) and not(n.board[0].zeku) and n.board[1].life == 4),
       // ほかのスピリットの上のソウルコアを置く: 取られた ラライア はコアが最低の Lv コストより少なくなり消滅
       assert(choices(f0) == [Attack(ra.card.id), Attack(z1.card.id), EndStep]),
-      assert(f2.board[0].field == [{ ...z1, soul: true }] and f2.board[0].trash == [ra.card] and f2.board[1].life == 3),
+      assert(f2.board[0].field == [{ ...z1, soul: true }] and f2.board[0].trush == [ra.card] and f2.board[1].life == 3),
       // リザーブのソウルコアは置けない (フィールド/トラッシュ): 選ぶ所は出ない
-      assert(g1.step == STEP_MAIN2 and g1.board[1].life == 4 and g1.board[0].coreReserveSoul),
+      assert(g1.steps == STEP_MAIN2 and g1.board[1].life == 4 and g1.board[0].coreReserveSoul),
       // このスピリットの上にある時も出ない。Lv2 なのでバトル終了時の効果は発揮する
-      assert(h1.step == STEP_MAIN2 and h1.board[1].life == 3 and h1.board[0].zeku and not(h1.board[0].awake)),
+      assert(h1.steps == STEP_MAIN2 and h1.board[1].life == 3 and h1.board[0].zeku and not(h1.board[0].awake)),
       // バトル終了時の効果でライフが 0 → 勝ち
-      assert(k1.step == STEP_OVER and k1.winner == 0 and k1.board[1].life == 0 and k1.attacker == -1),
+      assert(k1.steps == STEP_OVER and k1.winner == 0 and k1.board[1].life == 0 and k1.attacker == -1),
       // 【ソウル覚醒】はターンに 1 回: 使った後は、ソウルコアがトラッシュにあっても選ぶ所は出ない
-      assert(aw.step == STEP_MAIN2 and aw.board[0].coreTrashSoul and aw.board[1].life == 4 and aw.board[0].field == [{ ...z1, tired: true }]),
+      assert(aw.steps == STEP_MAIN2 and aw.board[0].coreTrashSoul and aw.board[1].life == 4 and aw.board[0].field == [{ ...z1, tired: true }]),
       // ブロックされ、BP が同じで両方破壊: フィールドにいないので、バトル終了時の効果は発揮しない
       assert(q2.board[0].field == [] and q2.board[1].field == [] and q2.board[1].life == 5 and not(q2.board[0].zeku)),
       // ブロックされても、フィールドに残っていれば発揮する
@@ -1360,23 +1360,23 @@ module ruleTest {
     val lv2 = tUnit(0, K_LEON, 0, 5, false, false)
     val z = tGame(STEP_ATTACK, { ...tBoard(0), field: [lv2, leon] }, tBoard(1))
     all {
-      assert(s3.step == STEP_MAIN1 and s3.board[0].field == [leon] and s3.board[0].trash == [own1.card, own2.card]),
-      assert(s3.board[1].field == [o3] and s3.board[1].trash == [o1.card, o2.card] and s3.board[1].coreReserve == 2),
+      assert(s3.steps == STEP_MAIN1 and s3.board[0].field == [leon] and s3.board[0].trush == [own1.card, own2.card]),
+      assert(s3.board[1].field == [o3] and s3.board[1].trush == [o1.card, o2.card] and s3.board[1].coreReserve == 2),
       // 破壊した 4 体ぶん、4 枚ドロー。引いたカードは、その選択の評価値の入力では伏せる
       assert(s3.board[0].hand == deckCards(0).slice(0, 4) and s3.board[0].deck.length() == DECK_SIZE - 4 and s3.board[0].fresh == 4),
       assert(tKinds(encode(s3, 0), 0) == [0, 0, 0, 0]),
       // コア: 12 - 支払い 6 - 乗せた 1 + 破壊された 2 体の上の 2 個
       assert(s3.board[0].coreReserve == 7 and s3.board[0].coreTrash == 6),
       // 6 体いる時: 自分のスピリットと相手のスピリットから、1 体ずつ 5 回選ぶ
-      assert(t3.step == STEP_ASK and t3.ask == A_LEON and t3.askN == 4000 and actor(t3) == 0),
+      assert(t3.steps == STEP_ASK and t3.ask == A_LEON and t3.askN == 4000 and actor(t3) == 0),
       assert(choices(t3) == [Pick(own1.card.id), Pick(own3.card.id), Pick(own2.card.id), Pick(o1.card.id), Pick(o2.card.id), Pick(o4.card.id)]),
       assert(t4.picked == [own1.card.id]),
       assert(choices(t4) == [Pick(own3.card.id), Pick(own2.card.id), Pick(o1.card.id), Pick(o2.card.id), Pick(o4.card.id)]),
       assert(t7.picked.length() == 4 and choices(t7) == [Pick(own2.card.id), Pick(o4.card.id)]),
       // 5 体目を選ぶと、まとめて破壊し、5 枚ドロー
-      assert(t8.step == STEP_MAIN1 and t8.board[0].field == [own2, leon] and t8.board[1].field == []),
+      assert(t8.steps == STEP_MAIN1 and t8.board[0].field == [own2, leon] and t8.board[1].field == []),
       assert(t8.board[0].hand.length() == 5 and t8.board[0].fresh == 5 and t8.picked == [] and t8.ask == A_NONE),
-      assert(t8.board[1].trash == [o1.card, o2.card, o4.card] and t8.board[0].trash == [own1.card, own3.card]),
+      assert(t8.board[1].trush == [o1.card, o2.card, o4.card] and t8.board[0].trush == [own1.card, own3.card]),
       // [Lv2]『アタック中』BP+4000 (Lv1 は増えない)
       assert(unitBp(z, lv2) == 10000 and unitBp({ ...z, attacker: lv2.card.id }, lv2) == 14000),
       assert(unitBp({ ...z, attacker: leon.card.id }, leon) == 7000),
@@ -1398,13 +1398,13 @@ module ruleTest {
       // 軽減シンボルは緑 (フィールドの赤のシンボルでは減らない)。《ソウルマジック：緑》は、緑のシンボルがフィールドに無いので使えない
       assert(choices(s0) == [tUse(m.id, 1), EndStep]),
       // 指定するのは相手 (席 1)。回復状態のスピリットだけ
-      assert(s2.step == STEP_ASK and s2.ask == A_TIRE and actor(s2) == 1 and s2.user == 0),
+      assert(s2.steps == STEP_ASK and s2.ask == A_TIRE and actor(s2) == 1 and s2.user == 0),
       assert(choices(s2) == [Pick(o1.card.id), Pick(o2.card.id)]),
       assert(describe(s2, Pick(o2.card.id)) == { label: { text: "指定: {card} #{0} を疲労させる", nums: [o2.card.id] }, item: o2.card.id }),
-      assert(s3.step == STEP_MAIN1 and actor(s3) == 0 and s3.board[1].field == [o1, { ...o2, tired: true }, o3]),
-      assert(s3.board[0].trash == [m] and s3.board[0].coreTrash == 3),
+      assert(s3.steps == STEP_MAIN1 and actor(s3) == 0 and s3.board[1].field == [o1, { ...o2, tired: true }, o3]),
+      assert(s3.board[0].trush == [m] and s3.board[0].coreTrash == 3),
       // 回復状態のスピリットがいなければ、何も起きない
-      assert(none.step == STEP_MAIN1 and none.board[1].field == [o3] and none.board[0].trash == [m]),
+      assert(none.steps == STEP_MAIN1 and none.board[1].field == [o3] and none.board[0].trush == [m]),
     }
   }
 
@@ -1428,8 +1428,8 @@ module ruleTest {
       assert(describe(s0, tSoul(m.id, 1))
         == { label: { text: "使用 [フラッシュ]: {card} (ソウルマジック。ソウルコア 1 個)", nums: [5] }, item: m.id }),
       // ソウルコア 1 個がトラッシュへ。BP 7000 以下は 1 体だけなので選ばずに破壊。マジックはトラッシュへ
-      assert(s1.step == STEP_MAIN1 and s1.board[1].field == [o2] and s1.board[1].trash == [o1.card] and s1.board[1].coreReserve == 1),
-      assert(s1.board[0].coreTrashSoul and not(s1.board[0].coreReserveSoul) and s1.board[0].coreTrash == 0 and s1.board[0].trash == [m]),
+      assert(s1.steps == STEP_MAIN1 and s1.board[1].field == [o2] and s1.board[1].trush == [o1.card] and s1.board[1].coreReserve == 1),
+      assert(s1.board[0].coreTrashSoul and not(s1.board[0].coreReserveSoul) and s1.board[0].coreTrash == 0 and s1.board[0].trush == [m]),
       assert(s1.board[0].field == [r] and s1.user == -1),
       // コアでも支払えるなら、両方の使い方が選べる
       assert(choices(tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], field: [r], coreReserveSoul: true, coreReserve: 4 }, p1))
@@ -1439,9 +1439,9 @@ module ruleTest {
       assert(choices(tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], field: [r], coreTrashSoul: true }, p1)) == [MoveDown(r.card.id), EndStep]),
       // ソウルコアが、赤のシンボルを持つただ 1 体の上にある: 使える。支払いでそのスピリットは消滅する [SM page11 コスト Q4]
       assert(choices(q0) == [tSoul(m.id, 1), MoveDownSoul(rs.card.id), EndStep]),
-      assert(q1.board[0].field == [] and q1.board[0].trash == [rs.card, m] and q1.board[0].coreTrashSoul and q1.board[1].field == [o2]),
+      assert(q1.board[0].field == [] and q1.board[0].trush == [rs.card, m] and q1.board[0].coreTrashSoul and q1.board[1].field == [o2]),
       // このターンに自分のライフが減っていたなら BP 10000 以下: 2 体から選ぶ
-      assert(l1.step == STEP_ASK and l1.ask == A_DESTROY and l1.askN == 10000 and choices(l1) == [Pick(o1.card.id), Pick(o2.card.id)]),
+      assert(l1.steps == STEP_ASK and l1.ask == A_DESTROY and l1.askN == 10000 and choices(l1) == [Pick(o1.card.id), Pick(o2.card.id)]),
     }
   }
 
@@ -1469,21 +1469,21 @@ module ruleTest {
     val three3 = nextState(three2, Pick(o5.card.id))
     all {
       // BP 8000 のスピリットは合計 7000 に入らない。同じ内容の 2 体も、1 体ずつ選択肢に出る
-      assert(s1.step == STEP_ASK and s1.ask == A_STORM and s1.askN == 7000 and actor(s1) == 0),
+      assert(s1.steps == STEP_ASK and s1.ask == A_STORM and s1.askN == 7000 and actor(s1) == 0),
       assert(choices(s1) == [Pick(o1.card.id), Pick(o2.card.id), Pick(o3.card.id), PickDone]),
       assert(describe(s1, PickDone) == { label: { text: "指定はここまで ({0} 体を破壊)", nums: [0] }, item: -1 }),
       // 4000 を選んだ残りは 3000
       assert(s2.picked == [o3.card.id] and choices(s2) == [Pick(o1.card.id), Pick(o2.card.id), PickDone]),
       // 2000 を選んだ残りは 1000。もう 1 体の 2000 は入らないので、選ばずに進んで 2 体を破壊
-      assert(s3.step == STEP_MAIN1 and s3.board[1].field == [o2, o4] and s3.board[1].trash == [o3.card, o1.card]),
-      assert(s3.board[1].coreReserve == 2 and s3.board[0].trash == [m] and s3.picked == []),
+      assert(s3.steps == STEP_MAIN1 and s3.board[1].field == [o2, o4] and s3.board[1].trush == [o3.card, o1.card]),
+      assert(s3.board[1].coreReserve == 2 and s3.board[0].trush == [m] and s3.picked == []),
       // 「まで」なので 0 体でもよい [S 9-3-2-1]
-      assert(z1.step == STEP_MAIN1 and z1.board[1].field == [o1, o2, o3, o4] and z1.board[0].trash == [m]),
+      assert(z1.steps == STEP_MAIN1 and z1.board[1].field == [o1, o2, o3, o4] and z1.board[0].trush == [m]),
       // このターンに自分のライフが減っていたなら合計 10000 まで
       assert(l1.askN == 10000 and choices(l1) == [Pick(o1.card.id), Pick(o2.card.id), Pick(o3.card.id), Pick(o4.card.id), PickDone]),
       assert(choices(three) == [Pick(o1.card.id), Pick(o2.card.id), Pick(o5.card.id), Pick(o6.card.id), PickDone]),
       assert(three2.picked == [o1.card.id, o2.card.id] and choices(three2) == [Pick(o5.card.id), Pick(o6.card.id), PickDone]),
-      assert(three3.step == STEP_MAIN1 and three3.board[1].field == [o6] and three3.board[1].trash == [o1.card, o2.card, o5.card]),
+      assert(three3.steps == STEP_MAIN1 and three3.board[1].field == [o6] and three3.board[1].trush == [o1.card, o2.card, o5.card]),
     }
   }
 
@@ -1507,15 +1507,15 @@ module ruleTest {
     all {
       // ネクサスは無いので前半は何もしない。「その後」の後ろは解決する [S 5-19-1]:
       // 支払った 2 個のうち 1 個がトラッシュからリザーブへ
-      assert(s2.step == STEP_MAIN1 and s2.board[0].coreTrash == 1 and s2.board[0].coreReserve == 2 and s2.board[0].trash == [m]),
+      assert(s2.steps == STEP_MAIN1 and s2.board[0].coreTrash == 1 and s2.board[0].coreReserve == 2 and s2.board[0].trush == [m]),
       // 疲労状態の赤のスピリットがいなければ、コアは動かない
-      assert(n2.step == STEP_MAIN1 and n2.board[0].coreTrash == 2 and n2.board[0].coreReserve == 1),
+      assert(n2.steps == STEP_MAIN1 and n2.board[0].coreTrash == 2 and n2.board[0].coreReserve == 1),
       // 支払いで消滅した疲労状態の赤のスピリットも参照できる [L Q31547]
-      assert(v2.step == STEP_MAIN1 and v2.board[0].field == [] and v2.board[0].trash == [tiredRa.card, m]),
+      assert(v2.steps == STEP_MAIN1 and v2.board[0].field == [] and v2.board[0].trush == [tiredRa.card, m]),
       assert(v2.board[0].coreTrash == 1 and v2.board[0].coreReserve == 1 and not(v2.vanRed)),
       // トラッシュにソウルコアしか無ければ、コアは動かない (コスト 3 - 2 = 1 をリザーブのソウルコアで支払った)
-      assert(soulOnly.step == STEP_MAIN1 and soulOnly.board[0].coreTrashSoul and soulOnly.board[0].coreTrash == 0),
-      assert(soulOnly.board[0].coreReserve == 0 and soulOnly.board[0].field.length() == 2 and soulOnly.board[0].trash == [m]),
+      assert(soulOnly.steps == STEP_MAIN1 and soulOnly.board[0].coreTrashSoul and soulOnly.board[0].coreTrash == 0),
+      assert(soulOnly.board[0].coreReserve == 0 and soulOnly.board[0].field.length() == 2 and soulOnly.board[0].trush == [m]),
     }
   }
 
@@ -1527,7 +1527,7 @@ module ruleTest {
     val s1 = nextState(nextState(s0, tUse(m.id, 0)), CoreReserve(2))
     all {
       assert(choices(s0) == [tUse(m.id, 0), tUse(m.id, 1), MoveDown(t.card.id), MoveUp(t.card.id), EndStep]),
-      assert(s1.step == STEP_MAIN1 and s1.board[0].trash == [m] and s1.board[0].coreTrash == 2 and s1.board[0].coreReserve == 0),
+      assert(s1.steps == STEP_MAIN1 and s1.board[0].trush == [m] and s1.board[0].coreTrash == 2 and s1.board[0].coreReserve == 0),
       assert(s1.board[0].field == [t]),
     }
   }
@@ -1540,7 +1540,7 @@ module ruleTest {
     val s1 = nextState(nextState(s0, tUse(m.id, 0)), CoreReserve(4))
     val one1 = nextState(nextState(tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], coreReserve: 4, deck: [ex] }, tBoard(1)), tUse(m.id, 0)),
                          CoreReserve(4))
-    val k0 = tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], coreReserve: 4, trash: [ex] }, tBoard(1))
+    val k0 = tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], coreReserve: 4, trush: [ex] }, tBoard(1))
     val k1 = nextState(k0, tUse(m.id, 0))
     val k2 = nextState(k1, Pick(ex.id))
     // [フラッシュ]「自分のスピリット1体を指定する。このターン中、それをBP+2000する。」: 2 体から選ぶ
@@ -1551,8 +1551,8 @@ module ruleTest {
     val b2 = nextState(b1, Pick(u2.card.id))
     all {
       assert(choices(s0) == [tUse(m.id, 0), tUse(m.id, 1), EndStep]),
-      assert(s1.step == STEP_MAIN1 and s1.board[0].hand == [deckCards(0)[0], deckCards(0)[1]] and s1.board[0].deck.length() == DECK_SIZE - 2),
-      assert(s1.board[0].trash == [m] and s1.board[0].coreTrash == 4),
+      assert(s1.steps == STEP_MAIN1 and s1.board[0].hand == [deckCards(0)[0], deckCards(0)[1]] and s1.board[0].deck.length() == DECK_SIZE - 2),
+      assert(s1.board[0].trush == [m] and s1.board[0].coreTrash == 4),
       // 引いた 2 枚は、その選択の評価値の入力では伏せる。次に自分が選ぶ時には見えている
       assert(s1.board[0].fresh == 2 and tKinds(encode(s1, 0), 0) == [0, 0] and encode(s1, 0).globals[GLOBALS - 7] == 2),
       assert(nextState(s1, EndStep).board[0].fresh == 0 and tKinds(encode(nextState(s1, EndStep), 0), 0).select(k => k == 0) == []),
@@ -1560,12 +1560,12 @@ module ruleTest {
       assert(one1.board[0].hand == [ex] and one1.board[0].deck == [] and one1.board[0].fresh == 1),
       // 《継召》: トラッシュの赤の EX シンボルのカードを除外して軽減
       assert(describe(k0, tUse(m.id, 0)) == { label: { text: "使用 [メイン]: {card} (継召の前のコスト {0})", nums: [4] }, item: m.id }),
-      assert(k1.step == STEP_ASK and k1.ask == A_KEISHO and k1.useEff == 0 and choices(k1) == [Pick(ex.id), PickDone]),
-      assert(k2.step == STEP_PAY and k2.payLeft == 3 and k2.board[0].removed == [ex] and k2.board[0].trash == []),
+      assert(k1.steps == STEP_ASK and k1.ask == A_KEISHO and k1.useEff == 0 and choices(k1) == [Pick(ex.id), PickDone]),
+      assert(k2.steps == STEP_PAY and k2.payLeft == 3 and k2.board[0].removed == [ex] and k2.board[0].trush == []),
       // [フラッシュ] の BP+2000
-      assert(b1.step == STEP_ASK and b1.ask == A_BPUP and b1.askN == 2000 and choices(b1) == [Pick(u1.card.id), Pick(u2.card.id)]),
+      assert(b1.steps == STEP_ASK and b1.ask == A_BPUP and b1.askN == 2000 and choices(b1) == [Pick(u1.card.id), Pick(u2.card.id)]),
       assert(describe(b1, Pick(u2.card.id)) == { label: { text: "指定: {card} #{1} を BP+{0}", nums: [2000, u2.card.id] }, item: u2.card.id }),
-      assert(b2.step == STEP_MAIN1 and b2.board[0].field == [u1, u2] and b2.board[0].effects == [tLasting(m, u2, 2000)]
+      assert(b2.steps == STEP_MAIN1 and b2.board[0].field == [u1, u2] and b2.board[0].effects == [tLasting(m, u2, 2000)]
              and unitBp(b2, u2) == 6000),
     }
   }
@@ -1588,7 +1588,7 @@ module ruleTest {
     val few = nextState(nextState(tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], coreReserve: 4, deck: [t2, t4] }, tBoard(1)), tUse(m.id, 0)),
                         CoreReserve(4))
     all {
-      assert(s1.step == STEP_ASK and s1.ask == A_GATE_PICK and actor(s1) == 0 and s1.opened == [t1, t2, t3, t4]),
+      assert(s1.steps == STEP_ASK and s1.ask == A_GATE_PICK and actor(s1) == 0 and s1.opened == [t1, t2, t3, t4]),
       assert(s1.board[0].deck == [rest]),
       assert(choices(s1) == [Pick(t1.id), Pick(t3.id), PickDone]),
       assert(describe(s1, Pick(t1.id)) == { label: { text: "手札に加える: {card}", nums: [] }, item: t1.id }),
@@ -1602,16 +1602,16 @@ module ruleTest {
       assert(s2.board[0].hand == [t1] and s2.opened == [t2, t3, t4] and s2.board[0].fresh == 0),
       assert(choices(s2) == [Pick(t3.id), PickDone]),
       // 2 枚目 → 残りをデッキの下に戻す順を選ぶ
-      assert(s3.step == STEP_ASK and s3.ask == A_GATE_BOTTOM and s3.board[0].hand == [t1, t3] and s3.picked == []),
+      assert(s3.steps == STEP_ASK and s3.ask == A_GATE_BOTTOM and s3.board[0].hand == [t1, t3] and s3.picked == []),
       assert(choices(s3) == [Pick(t2.id), Pick(t4.id)]),
       assert(describe(s3, Pick(t4.id)) == { label: { text: "デッキの下に戻す: {card}", nums: [] }, item: t4.id }),
       // 先に選んだカードが先に下へ。残り 1 枚は選ばずに進む
-      assert(s4.step == STEP_MAIN1 and s4.opened == [] and s4.board[0].deck == [rest, t4, t2] and s4.board[0].trash == [m]),
+      assert(s4.steps == STEP_MAIN1 and s4.opened == [] and s4.board[0].deck == [rest, t4, t2] and s4.board[0].trush == [m]),
       assert(s4.user == -1 and s4.ask == A_NONE),
       // 手札に加えない (「まで」): 4 枚とも下に戻す
       assert(n2.ask == A_GATE_BOTTOM and n2.board[0].hand == [] and choices(n2) == [Pick(t1.id), Pick(t2.id), Pick(t3.id), Pick(t4.id)]),
       // デッキが 4 枚より少ない時は、ある分だけオープン。継召を持つスピリットが無ければ、戻す順だけを選ぶ
-      assert(few.step == STEP_ASK and few.ask == A_GATE_BOTTOM and few.opened == [t2, t4] and few.board[0].deck == []),
+      assert(few.steps == STEP_ASK and few.ask == A_GATE_BOTTOM and few.opened == [t2, t4] and few.board[0].deck == []),
     }
   }
 
@@ -1623,8 +1623,8 @@ module ruleTest {
     val h1 = tCard(1, K_LEON, 0)
     val u1 = tUnit(1, K_ROP, 0, 1, false, false)
     val s0 = tGame(STEP_MAIN1,
-      { ...tBoard(0), hand: [h0], field: [u0], trash: [tCard(0, K_SCUD, 0), tCard(0, K_CLAW, 0)], removed: [tCard(0, K_ROP, 0)], coreReserve: 2 },
-      { ...tBoard(1), hand: [h1], field: [u1], trash: [tCard(1, K_STORM, 0)], removed: [tCard(1, K_FAL, 0)] })
+      { ...tBoard(0), hand: [h0], field: [u0], trush: [tCard(0, K_SCUD, 0), tCard(0, K_CLAW, 0)], removed: [tCard(0, K_ROP, 0)], coreReserve: 2 },
+      { ...tBoard(1), hand: [h1], field: [u1], trush: [tCard(1, K_STORM, 0)], removed: [tCard(1, K_FAL, 0)] })
     val noted = { ...s0, notes: [{ text: "出来事", nums: [] }] }
     // 相手の手札とデッキの並びを替えた局面
     val other = { ...s0, board: s0.board.replaceAt(1, { ...s0.board[1], hand: [tCard(1, K_HURR, 0)],
@@ -1651,7 +1651,7 @@ module ruleTest {
     val s0 = { ...tGame(STEP_BLOCK_FLASH, { ...tBoard(0), field: [a1, a2] }, { ...tBoard(1), field: [b] }), attacker: a2.card.id, blocker: b.card.id, flashSeat: 1 }
     val e0 = encode(s0, 0)
     val e1 = encode(s0, 1)
-    val f0 = encode({ ...s0, step: STEP_BLOCK, blocker: -1 }, 0)
+    val f0 = encode({ ...s0, steps: STEP_BLOCK, blocker: -1 }, 0)
     all {
       assert(tZones(e0) == [[], [K_FAL, K_SCUD], [K_ROP], [], [], [], [], [], [], [K_SCUD], [K_ROP], [], []]),
       assert(tZones(e1) == [[], [K_ROP], [K_FAL, K_SCUD], [], [], [], [], [], [], [K_SCUD], [K_ROP], [], []]),
@@ -1699,11 +1699,11 @@ module ruleTest {
     val c = tCard(0, K_RITE, 0)
     val rop = tCard(0, K_ROP, 0)      // 紅雲/煉翼、EX (赤)
     val claw = tCard(0, K_CLAW, 0)    // 紅雲/煉翼を持たない、EX (赤)
-    val s0 = tGame(STEP_MAIN1, { ...tBoard(0), hand: [c], trash: [rop, claw], coreReserve: 7 }, tBoard(1))
+    val s0 = tGame(STEP_MAIN1, { ...tBoard(0), hand: [c], trush: [rop, claw], coreReserve: 7 }, tBoard(1))
     val s1 = nextState(s0, Play(c.id))
     val x1 = encode(nextState(s1, Pick(rop.id)), 0)
     val x2 = encode(nextState(s1, Pick(claw.id)), 0)
-    val y1 = encode(nextState(nextState({ ...s0, step: STEP_MAIN2 }, Play(c.id)), Pick(rop.id)), 0)
+    val y1 = encode(nextState(nextState({ ...s0, steps: STEP_MAIN2 }, Play(c.id)), Pick(rop.id)), 0)
     pure def last5(e: Encoding): List[int] = e.globals.slice(GLOBALS - 5, GLOBALS)
     // ブレイククロー [メイン] を、疲労状態の赤のスピリットの上のコアで支払う (コスト 3 - 1 = 2)
     val tiredRed = tUnit(0, K_SCUD, 0, 1, false, true)
@@ -1717,11 +1717,11 @@ module ruleTest {
       assert(tKinds(x2, 5) == [K_ROP] and tKinds(x2, 7) == [K_CLAW] and last5(x2) == [1, 0, 0, 0, 0]),
       assert(last5(y1) == [0, 1, 0, 0, 1]),
       // 支払いの途中 (残り 1): スピリットの上のコアで支払った時だけ、消滅の記録が付く
-      assert(v1.step == STEP_PAY and v1.payLeft == 1 and v1.board[0].field == [] and last5(encode(v1, 0)) == [1, 0, 1, 0, 0]),
-      assert(v2.step == STEP_PAY and v2.payLeft == 1 and v2.board[0].field == [tiredRed] and last5(encode(v2, 0)) == [1, 0, 0, 0, 0]),
+      assert(v1.steps == STEP_PAY and v1.payLeft == 1 and v1.board[0].field == [] and last5(encode(v1, 0)) == [1, 0, 1, 0, 0]),
+      assert(v2.steps == STEP_PAY and v2.payLeft == 1 and v2.board[0].field == [tiredRed] and last5(encode(v2, 0)) == [1, 0, 0, 0, 0]),
       // 画面: 使っているカードの印 (使ったステップと、マジックの使う効果)
       assert(tTags(view(s1, 0), 0, "使っているカード") == [["メイン"]] and tTags(view(v2, 0), 0, "使っているカード") == [["メイン", "[メイン]"]]),
-      assert(tTags(view(nextState({ ...v0, step: STEP_MAIN2 }, tUse(claw.id, 1)), 0), 0, "使っているカード") == [["メイン 2 回目", "[フラッシュ]"]]),
+      assert(tTags(view(nextState({ ...v0, steps: STEP_MAIN2 }, tUse(claw.id, 1)), 0), 0, "使っているカード") == [["メイン 2 回目", "[フラッシュ]"]]),
     }
   }
 
@@ -1761,10 +1761,10 @@ module ruleTest {
     val s4 = nextState(s2, Pick(u2.card.id))
     // エンドステップ: 真紅の刀華リテニア (Lv2) の効果で選ぶ時には、「このターン中」の効果は終わっている [S 7-9-1-1]
     val rite = tUnit(0, K_RITE, 0, 0, true, false)
-    val w = nextState(tGame(STEP_MAIN2, { ...tBoard(0), field: [rite], coreTrash: 1, trash: [m1], effects: [tLasting(m1, rite, 3000)] }, tBoard(1)), EndStep)
+    val w = nextState(tGame(STEP_MAIN2, { ...tBoard(0), field: [rite], coreTrash: 1, trush: [m1], effects: [tLasting(m1, rite, 3000)] }, tBoard(1)), EndStep)
     all {
       assert(s01.ask == A_BPUP and choices(s01) == [Pick(u1.card.id), Pick(u2.card.id)]),
-      assert(s1.step == STEP_MAIN1 and s1.board[0].effects == [e1] and s1.board[0].trash == [m1]),
+      assert(s1.steps == STEP_MAIN1 and s1.board[0].effects == [e1] and s1.board[0].trush == [m1]),
       assert(unitBp(s1, u1) == 7000 and unitBp(s1, u2) == 4000 and s1.board[1].effects == []),
       // 発揮したカードがトラッシュから除外エリアへ移っても、効果は続く [S 9-3-1-4-1]
       assert(s2.ask == A_BPUP and choices(s2) == [Pick(u1.card.id), Pick(u2.card.id)] and s2.board[0].effects == [e1] and s2.board[0].removed == [m1]),
@@ -1813,7 +1813,7 @@ module ruleTest {
       assert(messageOf(s1) == { text: "ターン {0} (P{1}): メインステップ", nums: [4, 2] }),
       assert([view(s0, 0).sides[0].name, view(s0, 0).sides[1].name] == ["P1 (先攻)", "P2 (後攻)"]),
       assert([view(s1, 0).sides[0].name, view(s1, 0).sides[1].name] == ["P1 (後攻)", "P2 (先攻)"]),
-      assert(messageOf({ ...s0, step: STEP_OVER, winner: 1 }) == { text: "P{0} の勝ち (ターン {1})", nums: [2, 3] }),
+      assert(messageOf({ ...s0, steps: STEP_OVER, winner: 1 }) == { text: "P{0} の勝ち (ターン {1})", nums: [2, 3] }),
     }
   }
 
@@ -1832,8 +1832,8 @@ module ruleTest {
     val t1 = nextState(nextState(t0, tUse(tCard(0, K_HURR, 0).id, 1)), CoreReserve(6))
     all {
       assert(choices(s0) == [tUse(m.id, 1), PassFlash]),
-      assert(s1.step == STEP_ASK and s1.ask == A_DESTROY and actor(s1) == 1 and choices(s1) == [Pick(a1.card.id), Pick(a2.card.id)]),
-      assert(t1.step == STEP_ASK and t1.ask == A_DESTROY and choices(t1) == [Pick(b1.card.id), Pick(b2.card.id)]),
+      assert(s1.steps == STEP_ASK and s1.ask == A_DESTROY and actor(s1) == 1 and choices(s1) == [Pick(a1.card.id), Pick(a2.card.id)]),
+      assert(t1.steps == STEP_ASK and t1.ask == A_DESTROY and choices(t1) == [Pick(b1.card.id), Pick(b2.card.id)]),
       assert(nextState(t1, Pick(b2.card.id)).board[1].field == [b1]),
     }
   }
@@ -1849,14 +1849,14 @@ module ruleTest {
     val b1 = tUnit(1, K_ROP, 0, 1, false, false)
     val b2 = tUnit(1, K_ROP, 1, 1, false, false)
     val s = tGame(STEP_MAIN1, { ...tBoard(0), field: [a1, a2], coreReserveSoul: true }, { ...tBoard(1), field: [b1, b2] })
-    val ask = { ...s, step: STEP_ASK, user: 0, askSeat: 0, askN: 4000 }
+    val ask = { ...s, steps: STEP_ASK, user: 0, askSeat: 0, askN: 4000 }
     all {
       assert([MoveDown(a1.card.id), MoveDown(a2.card.id), MoveUpSoul(a1.card.id), MoveUpSoul(a2.card.id), Swap(a1.card.id), Swap(a2.card.id),
               MoveOver({ src: a1.card.id, dst: a2.card.id }), MoveOver({ src: a2.card.id, dst: a1.card.id })]
                .foldl(true, (ok, c) => ok and choices(s).select(x => x == c).length() == 1)),
-      assert(choices({ ...s, step: STEP_ATTACK }) == [Attack(a1.card.id), Attack(a2.card.id), EndStep]),
-      assert(choices({ ...s, step: STEP_BLOCK, attacker: a1.card.id }) == [BlockWith(b1.card.id), BlockWith(b2.card.id), TakeLife]),
-      assert(choices({ ...s, step: STEP_PAY, user: 0, payLeft: 1 })
+      assert(choices({ ...s, steps: STEP_ATTACK }) == [Attack(a1.card.id), Attack(a2.card.id), EndStep]),
+      assert(choices({ ...s, steps: STEP_BLOCK, attacker: a1.card.id }) == [BlockWith(b1.card.id), BlockWith(b2.card.id), TakeLife]),
+      assert(choices({ ...s, steps: STEP_PAY, user: 0, payLeft: 1 })
              == [SoulReserve, CoreCard({ id: a1.card.id, n: 1 }), CoreCard({ id: a2.card.id, n: 1 })]),
       assert(choices({ ...ask, ask: A_BPUP }) == [Pick(a1.card.id), Pick(a2.card.id)]),
       assert(choices({ ...ask, ask: A_DESTROY }) == [Pick(b1.card.id), Pick(b2.card.id)]),
@@ -1877,11 +1877,11 @@ module ruleTest {
     val m = tCard(0, K_CLAW, 0)
     val s = tGame(STEP_MAIN1, { ...tBoard(0), field: [a1, a2, a3], coreReserve: 1, coreTrash: 1 }, { ...tBoard(1), field: [b1, b2] })
     val r = tGame(STEP_MAIN1, { ...tBoard(0), field: [a1, a2], coreReserveSoul: true }, tBoard(1))
-    val atk = { ...s, step: STEP_ATTACK }
-    val blk = { ...s, step: STEP_BLOCK, attacker: a1.card.id }
-    val pay = { ...s, step: STEP_PAY, user: 0, payLeft: 2 }
-    val place = { ...s, step: STEP_PLACE, user: 0, pending: [c], placed: 1 }
-    val ask = { ...s, step: STEP_ASK, user: 0, askSeat: 0, askN: 4000, askUnit: a2.card.id, pending: [m] }
+    val atk = { ...s, steps: STEP_ATTACK }
+    val blk = { ...s, steps: STEP_BLOCK, attacker: a1.card.id }
+    val pay = { ...s, steps: STEP_PAY, user: 0, payLeft: 2 }
+    val place = { ...s, steps: STEP_PLACE, user: 0, pending: [c], placed: 1 }
+    val ask = { ...s, steps: STEP_ASK, user: 0, askSeat: 0, askN: 4000, askUnit: a2.card.id, pending: [m] }
     val tire = { ...ask, ask: A_TIRE, askSeat: 1 }
     val awake = { ...ask, ask: A_AWAKE, attacker: a2.card.id }
     val no1 = a1.card.id

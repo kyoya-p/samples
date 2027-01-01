@@ -4,6 +4,7 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -13,10 +14,20 @@ sys.path.insert(0, str(ROOT))
 
 from bscouter import engine as E  # noqa: E402
 from bscouter.catalog import Catalog, THUMB_H, THUMB_W, features_from_card  # noqa: E402
-from bscouter.detect import Detection  # noqa: E402
-from bscouter.occlude import inject_still_occluded_tracks, masked_similarity_norm  # noqa: E402
+from bscouter.detect import Detection, order_quad, quad_iou  # noqa: E402
+from bscouter.occlude import inject_still_occluded_tracks, masked_similarity_norm, rescue_still  # noqa: E402
 from bscouter.tracker import IDENTIFIED, TENTATIVE, UNKNOWN, VERIFIED, Tracker  # noqa: E402
 from tests.test_core import GRID, card, scene  # noqa: E402
+
+
+def with_text(top: np.ndarray, seed: int) -> np.ndarray:
+    """🤖 AI 追記 (2026-12-31): 下半分が文章の欄のカード。欄の体裁は全て同じで、文字 (seed) だけが違う"""
+    im, r = top.copy(), np.random.default_rng(seed)
+    im[252:484, 16:344] = (205, 222, 232); cv2.rectangle(im, (16, 252), (343, 283), (70, 60, 150), -1); cv2.rectangle(im, (16, 456), (343, 483), (60, 60, 60), -1)
+    for y in range(300, 450, 22):
+        for x in range(26, 330, 17):
+            cv2.polylines(im, [(r.integers(0, 14, (4, 2)) + [x, y]).astype(np.int32)], False, (40, 40, 40), 2)
+    return im
 
 
 class OccludeP0P1P2(unittest.TestCase):
@@ -141,6 +152,44 @@ class OccludeP0P1P2(unittest.TestCase):
         unks = [c for c in r["cards"] if c["cardNo"] == "UNK"]
         self.assertGreaterEqual(len(unks), 1, r["cards"])
 
+    def test_uncatalogued_card_showing_only_its_text_gets_no_wrong_number(self):
+        """未登録のカードの文章の欄だけが見えていると、文章の似た別の番号を付けた (実物のカードで発生)。印字を読めた時は、その番号にする。"""
+        cat = self.eng.catalog
+        for i in range(1, 9):                        # 401: 未登録のカードと文章が同じ。他は体裁だけが同じ
+            cat._append(f"BS01-{400 + i}", f"text{i}", "official", *features_from_card(with_text(card(400 + i), i)))
+        cat._flat = None
+        im = np.full((1000, 1200, 3), (96, 104, 88), np.uint8); im[236:740, 420:780] = with_text(card(777), 1); im[60:564, 410:770] = card(7)
+
+        def nos():
+            cs = self.eng.recognize(im)["cards"]
+            for c in cs:
+                if not c["no"]:                      # 番号を決められない時も、カードの場所は UNK で示す
+                    self.assertGreater(quad_iou(np.float32(c["quad"]), np.float32([[420, 236], [780, 236], [780, 740], [420, 740]])), 0.9)
+            return sorted(c["cardNo"] for c in cs)
+        self.assertEqual(nos(), ["BS01-007", "UNK"])
+        read = {"no": None}
+
+        class Reader:
+            min_card_h = 300
+            read_region = lambda s, *a, **k: {"no": read["no"], "conf": 0.95, "texts": [], "ms": 1.0}  # noqa: E731
+            read_card = lambda s, *a, **k: {"no": None, "conf": 0.0, "texts": [], "ms": 1.0, "flip": False}  # noqa: E731
+            read_title_candidates = lambda s, *a, **k: []  # noqa: E731
+        self.eng.set_profile("hybrid"); self.eng._ocr = Reader()
+        self.assertEqual(nos(), ["BS01-007", "UNK"])
+        for read["no"] in ("BS01-401", "BS01-499"):
+            self.assertEqual(nos(), ["BS01-007", read["no"]])
+        # 同じカードの 2 枚目なら、文章の欄だけでも番号を付ける
+        self.eng.set_profile("visual"); im[236:740, 420:780] = with_text(card(401), 1); im[60:564, 410:770] = with_text(card(401), 1)
+        self.assertEqual([c["no"] for c in self.eng.recognize(im)["cards"]], ["BS01-401"] * 2)
+
+    def test_uncatalogued_card_between_two_known_cards_is_unk(self):
+        """登録済みのカードの上に載り、下半分も別のカードに隠れた未登録のカードが、下のカードの断片とみなされて消えた。"""
+        im = np.full((1100, 1000, 3), (96, 104, 88), np.uint8)
+        for k, i in enumerate((3, 777, 7)):
+            im[60 + 252 * k:564 + 252 * k, 300:660] = card(i)
+        cs = self.eng.recognize(im)["cards"]
+        self.assertEqual([c["no"] for c in cs], ["BS01-003", None, "BS01-007"], cs)
+
     def test_p2_tracker_occluded_persistence_and_uncover_expiry(self):
         """P2.1: 識別済みカードが他カードで覆われても keep_s を超えて保持され、上側除去後に下側が無ければ失効すること。"""
         trk = Tracker({"min_hits": 2, "keep_s": 1.2, "occluded_keep_s": 10.0, "swap_corr": 0.45, "swap_frames": 3})
@@ -174,7 +223,7 @@ class OccludeP0P1P2(unittest.TestCase):
         self.eng.submit_frame("c", b)
         self.eng.submit_frame("c", b)
         cam = self.eng.cam("c")
-        q_bot = np.float32([[120, 140], [320, 140], [320, 420], [120, 420]])
+        q_bot = np.float32([[40, 140], [240, 140], [240, 420], [40, 420]])      # 🤖 AI 修正 (2026-12-31): 上側カードと同じ位置だった (同じ位置の未識別の枠には、新しい枠を作らず番号を付ける)
         dets = [Detection(q_bot, 0.8, "visual_neighbor", False)]
         rs = [{"no": "BS01-003", "name": "card3", "conf": 0.85, "status": TENTATIVE, "sources": ["visual"], "occluded": True}]
         with cam.lock:
@@ -201,6 +250,91 @@ class OccludeP0P1P2(unittest.TestCase):
         ndets, nrs, _ = rescue_still(self.eng, im, dets, rs, self.eng.profile, {"bg_ratio": 0.4})
         nos = [x["no"] for x in nrs if x["no"]]
         self.assertEqual(nos.count("BS01-003"), 1, nrs)
+
+    # 🤖 AI 追記 (2026-12-30): 「スチルで同じカードが何件も出力される」の再発防止 (画像認識を通す確認)
+    def recognize_pieces(self, im, quad, cells):
+        """検出器が 1 枚のカードを断片 (u0, v0, u1, v1) に分けて返した状況 (detect._split_even で発生) で recognize() を通す。"""
+        p0, p1, p2, p3 = quad
+
+        def at(u, v):
+            return (p0 * (1 - u) + p1 * u) * (1 - v) + (p3 * (1 - u) + p2 * u) * v
+
+        class Pieces(E.Detector):
+            def detect(self, img, debug=False):
+                super().detect(img)                       # 背景色などの診断値は本物を使う
+                return [Detection(order_quad(np.float32([at(a, b), at(c, b), at(c, d), at(a, d)])), 0.65, "split", False) for a, b, c, d in cells]
+
+        orig, E.Detector = E.Detector, Pieces
+        try:
+            return self.eng.recognize(im)["cards"]
+        finally:
+            E.Detector = orig
+
+    def test_pieces_of_one_card_are_output_once(self):
+        """等分された断片が同じカード全体の四隅へ合わされても 1 件だけ出力し、照合できない小片の UNK も残さないこと。"""
+        im, (q,) = scene([card(3)], [(620, 480)], angle=8, scale=1.2)
+        cs = self.recognize_pieces(im, q, [(0, 0, .5, 1), (.5, 0, 1, 1), (0, 0, 1, .5), (.42, .62, .6, .74)])
+        self.assertEqual([c["cardNo"] for c in cs], ["BS01-003"])
+
+
+# 🤖 AI 追記 (2026-12-30): スチルの多重出力の整理 (rescue_still) だけを、検出・識別を省いて短時間で確かめる
+class StillSameCard(unittest.TestCase):
+    # 実機の記録 (2026-12-30 21:21:53)。4 枚の重なりのうち一番上の 013 が 3 件になり、002 と 013 の内側に UNK 断片が 1 件ずつ付いた
+    TOP = [[[966, 347], [1261, 320], [1313, 740], [1012, 771]], [[965, 345], [1260, 322], [1317, 749], [1012, 781]],
+           [[969, 345], [1262, 315], [1313, 742], [1014, 771]]]
+    RECORD = [("26RSD03-007", [[570, 358], [869, 368], [855, 801], [556, 791]]), (None, [[844, 529], [720, 551], [682, 334], [821, 326]]),
+              ("26RSD03-002", [[685, 335], [979, 307], [1020, 733], [726, 761]]), ("26RSD03-001", [[828, 265], [1123, 232], [1171, 660], [876, 692]]),
+              *(("26RSD03-013", q) for q in TOP), (None, [[1281, 525], [1136, 545], [1114, 345], [1256, 334]])]
+
+    def rescue(self, cards, img=None, cat=None, **over):
+        """cards: [(No, 四隅)]。絵柄で確定した枠として渡す。over: {"r番目": 上書きする項目}。cat を省くと新しいカードは見つからない"""
+        cat = cat or SimpleNamespace(_index=lambda: None, locate_in_scene=lambda *a, **k: [], last_locate_diag={})
+        img = np.zeros((1800, 2400, 3), np.uint8) if img is None else img
+        dets = [Detection(np.float32(q), 0.65, "split", False) for _, q in cards]
+        rs = [{"no": no, "name": "", "conf": 0.9, "status": IDENTIFIED if no else UNKNOWN, "sources": ["visual"] if no else [], "ms": 1.0,
+               "stages": [], "exact": q if no else None, **over.get(f"r{i}", {})} for i, (no, q) in enumerate(cards)]
+        _, out, _ = rescue_still(SimpleNamespace(catalog=cat, params={"min_sim": 0.64}), img, dets, rs, {"stages": ["visual"]}, {"bg_ratio": 0.9})
+        return out
+
+    def test_recorded_four_cards_are_output_once_each(self):
+        """実機の記録の 8 枠が、実物どおり 4 枚になること。"""
+        self.assertEqual(sorted(r["no"] or "UNK" for r in self.rescue(self.RECORD)), ["26RSD03-001", "26RSD03-002", "26RSD03-007", "26RSD03-013"])
+
+    def test_most_certain_result_is_kept(self):
+        """まとめる時は、番号の読取まで一致した枠 (verified) を残すこと。"""
+        out = self.rescue([("26RSD03-013", q) for q in self.TOP], r1={"status": VERIFIED, "conf": 0.8, "sources": ["visual", "ocr"]})
+        self.assertEqual([r["status"] for r in out], [VERIFIED])
+
+    def test_number_read_from_a_piece_is_not_a_second_card(self):
+        """絵柄で確定したカードの内側の断片から、OCR が同じ No を読んでも 2 件目にしないこと。"""
+        q = np.float32(self.TOP[0])
+        low = order_quad(np.float32([(q[0] + q[3]) / 2, (q[1] + q[2]) / 2, q[2], q[3]]))
+        out = self.rescue([("26RSD03-013", q), ("26RSD03-013", low)], r1={"sources": ["ocr"], "exact": None, "conf": 0.95})
+        self.assertEqual([r["sources"] for r in out], [["visual"]])
+
+    def test_staircase_is_followed_to_the_bottom_from_one_anchor(self):
+        """階段状に重なった 5 枚のうち一番上だけが確定した時、重複した起点が無くても一番下の 1 枚までたどれること。"""
+        im = np.full((1500, 2100, 3), (96, 104, 88), np.uint8)
+        ids, dx = [3, 7, 11, 19, 23], round(360 * 0.40)       # 60% 重なり
+        for i, k in enumerate(ids):
+            im[400 + 20 * i:904 + 20 * i, 500 + i * dx:860 + i * dx] = card(k)
+        x, y = 500 + 4 * dx, 480
+        with TemporaryDirectory() as d:
+            Catalog.save_npz(Path(d) / "T.npz", [(f"BS01-{k:03d}", f"card{k}", *features_from_card(card(k))) for k in ids])
+            out = self.rescue([("BS01-023", [[x, y], [x + 360, y], [x + 360, y + 504], [x, y + 504]])], im, Catalog(Path(d)).load())
+        self.assertEqual([r["no"] for r in out], [f"BS01-{k:03d}" for k in ids])
+
+    def test_real_cards_overlapping_up_to_80pct_are_kept(self):
+        """実物が 2 枚ある場合は、50〜80% 重なっていても消さないこと (同じカード 2 枚、確定カードの上に載った未登録カード)。"""
+        q = np.float32([[0, 0], [300, 0], [300, 425], [0, 425]]) + 700
+        for ov in (0.5, 0.65, 0.8):
+            for d in ((300 * (1 - ov), 0), (300 * (ov - 1), 0), (0, 425 * (1 - ov)), (0, 425 * (ov - 1))):
+                for err in (-4, 0, 4):                    # 四隅の推定誤差
+                    c = q.mean(0)
+                    top = (q - c) * (1 + err / 212) + c + np.float32(d)
+                    with self.subTest(ov=ov, d=d, err=err):
+                        self.assertEqual([r["no"] for r in self.rescue([("26RSD03-013", q), ("26RSD03-013", top)])], ["26RSD03-013"] * 2)
+                        self.assertEqual(sorted(r["no"] or "UNK" for r in self.rescue([("26RSD03-013", q), (None, top)])), ["26RSD03-013", "UNK"])
 
 
 if __name__ == "__main__":

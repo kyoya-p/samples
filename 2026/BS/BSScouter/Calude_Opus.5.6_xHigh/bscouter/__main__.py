@@ -1,5 +1,6 @@
 # 🤖 AI生成 (Claude Opus 5.6): 起動口  python -m bscouter [--host 0.0.0.0] [--port 8102] [--tls-port 8502]
 import argparse
+import json
 import signal
 import sys
 import threading
@@ -23,6 +24,13 @@ def main():
     a = ap.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    # 🤖 AI 修正 (2026-12-31): 設定の書き間違いを、内部エラーの表示ではなく直す場所で示す
+    try:
+        ids = [p["id"] for p in json.loads((root / "config/models.json").read_text("utf-8"))["profiles"]]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"config/models.json を読めない: {type(e).__name__}: {e}")
+    if a.profile and a.profile not in ids:
+        sys.exit(f"--profile {a.profile} は無い。使えるのは {' / '.join(ids)}")
     eng = Engine(root, persist=not a.no_learn)
     if a.profile:
         eng.set_profile(a.profile)

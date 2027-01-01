@@ -29,18 +29,18 @@ module nexusTest {
   pure def tUnit(seat: int, kind: int, i: int, cores: int, soul: bool, tired: bool): Unit =
     { card: tCard(seat, kind, i), cores: cores, soul: soul, tired: tired }
   pure def tBoard(seat: int): Board = {
-    deck: deckCards(seat), hand: [], field: [], trash: [], removed: [],
+    deck: deckCards(seat), hand: [], field: [], trush: [], removed: [],
     life: LIFE, coreReserve: 0, coreReserveSoul: false, coreTrash: 0, coreTrashSoul: false, effects: [], fromVoid: 0,
     fresh: 0, lifeLost: false, awake: false, zeku: false
   }
-  pure def tGame(step: int, p0: Board, p1: Board): Game = {
-    ...initial(1), board: [p0, p1], first: 0, player: 0, turn: 3, step: step, ask: A_NONE, askSeat: -1, notes: []
+  pure def tGame(steps: int, p0: Board, p1: Board): Game = {
+    ...initial(1), board: [p0, p1], first: 0, player: 0, turn: 3, steps: steps, ask: A_NONE, askSeat: -1, notes: []
   }
   pure def tMain(id: int): Choice = Use({ id: id, eff: 0, soul: false })
   // 局面 s でマジック c の [メイン] を使い、支払い pay を順に選んだ局面 (選べるものが 1 つだけの支払いは自動で進むので、pay に書かない)。
   // 選べない支払いを書いた時は、位置を -99 にして、下の確認が通らないようにする
   pure def tCast(s: Game, c: DeckCard, pay: List[Choice]): Game =
-    pay.foldl(nextState(s, tMain(c.id)), (a, x) => if (choices(a).select(y => y == x).length() == 1) nextState(a, x) else { ...a, step: -99 })
+    pay.foldl(nextState(s, tMain(c.id)), (a, x) => if (choices(a).select(y => y == x).length() == 1) nextState(a, x) else { ...a, steps: -99 })
   // 局面 s の直前の 1 手の出来事の中に、文 t があるか
   pure def tHas(s: Game, t: Text): bool = s.notes.select(x => x == t).length() > 0
 
@@ -81,18 +81,18 @@ module nexusTest {
     val a = nextState(s1, Pick(lv2.card.id))
     val c = nextState(s1, Pick(costly.card.id))
     all {
-      assert(s1.step == STEP_ASK and s1.ask == A_NEXUS and s1.askSeat == 0 and actor(s1) == 0 and s1.user == 0 and s1.pending == [m]),
+      assert(s1.steps == STEP_ASK and s1.ask == A_NEXUS and s1.askSeat == 0 and actor(s1) == 0 and s1.user == 0 and s1.pending == [m]),
       assert(choices(s1) == [Pick(lv2.card.id), Pick(shin1.card.id), Pick(costly.card.id)]),
       assert(describe(s1, Pick(lv2.card.id)) == { label: { text: "指定: {card} #{0} を破壊", nums: [lv2.card.id] }, item: lv2.card.id }),
       assert(view(s1, 0).message == { text: "ターン {0}: P{1} が、破壊する相手のネクサスを指定する", nums: [3, 1] }),
       // 破壊されたネクサスは持ち主のトラッシュへ、上のコアは持ち主のリザーブへ [S 4-5-4、5-10-1、10-2-2-5]
-      assert(a.board[1].field == [sp, shin1, shin2, shinS, costly] and a.board[1].trash == [lv2.card] and a.board[1].coreReserve == 2),
+      assert(a.board[1].field == [sp, shin1, shin2, shinS, costly] and a.board[1].trush == [lv2.card] and a.board[1].coreReserve == 2),
       assert(not(a.board[1].coreReserveSoul) and a.board[1].life == LIFE and a.board[1].coreTrash == 0),
       assert(tHas(a, { text: "P{0}: 相手のネクサス #{1} を破壊", nums: [1, lv2.card.id] })),
       // 使い終えたら 1 回目のメインステップに戻る。疲労状態の自分の赤のスピリットがいないので、トラッシュのコアは動かない
-      assert(a.step == STEP_MAIN1 and a.ask == A_NONE and a.askSeat == -1 and a.user == -1 and a.board[0].trash == [m]),
+      assert(a.steps == STEP_MAIN1 and a.ask == A_NONE and a.askSeat == -1 and a.user == -1 and a.board[0].trush == [m]),
       assert(a.board[0].field == [own] and a.board[0].coreTrash == 2 and a.board[0].coreReserve == 1),
-      assert(c.board[1].field == [lv2, sp, shin1, shin2, shinS] and c.board[1].trash == [costly.card] and c.board[1].coreReserve == 0),
+      assert(c.board[1].field == [lv2, sp, shin1, shin2, shinS] and c.board[1].trush == [costly.card] and c.board[1].coreReserve == 0),
     }
   }
 
@@ -114,20 +114,20 @@ module nexusTest {
     val gone = cast([red], 1, [CoreCard({ id: red.card.id, n: 1 })], [n1, tUnit(1, K_COSTLY, 0, 0, false, false)])
     val gone2 = nextState(gone, Pick(n1.card.id))
     all {
-      assert(one.step == STEP_MAIN1 and one.board[1].field == [n2] and one.board[1].trash == [n1.card]),
+      assert(one.steps == STEP_MAIN1 and one.board[1].field == [n2] and one.board[1].trush == [n1.card]),
       // ネクサスの上のソウルコアも、持ち主のリザーブへ
       assert(one.board[1].coreReserve == 1 and one.board[1].coreReserveSoul),
-      assert(one.board[0].coreTrash == 1 and one.board[0].coreReserve == 1 and one.board[0].trash == [m]),
+      assert(one.board[0].coreTrash == 1 and one.board[0].coreReserve == 1 and one.board[0].trush == [m]),
       assert(tHas(one, { text: "P{0}: トラッシュのコア 1 個をリザーブに置いた", nums: [1] })),
-      assert(none.step == STEP_MAIN1 and none.board[1].field == [n2] and none.board[1].trash == []),
+      assert(none.steps == STEP_MAIN1 and none.board[1].field == [n2] and none.board[1].trush == []),
       assert(none.board[0].coreTrash == 1 and none.board[0].coreReserve == 1),
       // 回復状態の赤のスピリット、疲労状態の青のスピリット、疲労状態の赤のネクサスは数えない。ネクサスの破壊は行う
-      assert(fresh.board[1].trash == [n1.card] and fresh.board[0].coreTrash == 2 and fresh.board[0].coreReserve == 0),
-      assert(blue.board[1].trash == [n1.card] and blue.board[0].coreTrash == 3 and blue.board[0].coreReserve == 0),
-      assert(nexus.board[1].trash == [n1.card] and nexus.board[0].coreTrash == 2 and nexus.board[0].coreReserve == 0),
+      assert(fresh.board[1].trush == [n1.card] and fresh.board[0].coreTrash == 2 and fresh.board[0].coreReserve == 0),
+      assert(blue.board[1].trush == [n1.card] and blue.board[0].coreTrash == 3 and blue.board[0].coreReserve == 0),
+      assert(nexus.board[1].trush == [n1.card] and nexus.board[0].coreTrash == 2 and nexus.board[0].coreReserve == 0),
       // 支払いで消滅した疲労状態の赤のスピリットを参照できる [L ブレイククロー Q31547]。選んでいる間も、その記録は残る
       assert(gone.ask == A_NEXUS and gone.vanRed and not(gone.vanStella) and gone.board[0].field == []),
-      assert(gone2.board[1].trash == [n1.card] and gone2.board[0].coreTrash == 1 and gone2.board[0].coreReserve == 1 and not(gone2.vanRed)),
+      assert(gone2.board[1].trush == [n1.card] and gone2.board[0].coreTrash == 1 and gone2.board[0].coreReserve == 1 and not(gone2.vanRed)),
     }
   }
 
@@ -147,14 +147,14 @@ module nexusTest {
                      m, [CoreReserve(3)])
     val only5 = tCast(tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], field: [st], coreReserve: 2 }, { ...op, field: [n5] }), m, [CoreReserve(2)])
     all {
-      assert(s1.step == STEP_ASK and s1.ask == A_NEXUS and s1.askSeat == 0 and choices(s1) == [Pick(n4.card.id), Pick(n3.card.id)]),
-      assert(a.step == STEP_MAIN1 and a.board[1].field == [n5, n4, tUnit(1, K_ROP, 0, 1, false, false)] and a.board[1].trash == [n3.card]),
+      assert(s1.steps == STEP_ASK and s1.ask == A_NEXUS and s1.askSeat == 0 and choices(s1) == [Pick(n4.card.id), Pick(n3.card.id)]),
+      assert(a.steps == STEP_MAIN1 and a.board[1].field == [n5, n4, tUnit(1, K_ROP, 0, 1, false, false)] and a.board[1].trush == [n3.card]),
       assert(a.board[1].coreReserveSoul and a.board[1].coreReserve == 0),
       // ブレイククローと違い、トラッシュのコアは動かない (st は疲労状態の赤のスピリット)
-      assert(a.board[0].coreTrash == 2 and a.board[0].coreReserve == 0 and a.board[0].trash == [m]),
-      assert(b.board[1].trash == [n4.card] and b.board[1].coreReserve == 1 and not(b.board[1].coreReserveSoul)),
-      assert(blue.step == STEP_MAIN1 and blue.board[1].field == [n5] and blue.board[1].trash == [n4.card]),
-      assert(only5.step == STEP_MAIN1 and only5.board[1].field == [n5] and only5.board[1].trash == [] and only5.board[0].trash == [m]),
+      assert(a.board[0].coreTrash == 2 and a.board[0].coreReserve == 0 and a.board[0].trush == [m]),
+      assert(b.board[1].trush == [n4.card] and b.board[1].coreReserve == 1 and not(b.board[1].coreReserveSoul)),
+      assert(blue.steps == STEP_MAIN1 and blue.board[1].field == [n5] and blue.board[1].trush == [n4.card]),
+      assert(only5.steps == STEP_MAIN1 and only5.board[1].field == [n5] and only5.board[1].trush == [] and only5.board[0].trush == [m]),
       assert(tHas(only5, { text: "P{0}: 指定できるネクサスが無い", nums: [1] })),
     }
   }
@@ -182,11 +182,11 @@ module nexusTest {
     val o1 = tUnit(0, K_OTHER, 0, 1, false, true)
     val goneOther = cast([o1], 1, [CoreCard({ id: o1.card.id, n: 1 })], [n4])
     all {
-      assert(fresh.step == STEP_MAIN1 and fresh.board[1].field == [n4] and fresh.board[0].coreTrash == 2 and tHas(fresh, no)),
-      assert(other.step == STEP_MAIN1 and other.board[1].field == [n4] and tHas(other, no)),
-      assert(theirs.step == STEP_MAIN1 and theirs.board[1].field.length() == 2 and tHas(theirs, no)),
-      assert(gone.ask == A_NEXUS and gone.vanStella and gone.vanRed and gone.board[0].field == [] and gone.board[0].trash == [st.card]),
-      assert(gone2.board[1].trash == [n4.card] and gone2.board[0].trash == [st.card, m] and gone2.board[0].coreTrash == 2),
+      assert(fresh.steps == STEP_MAIN1 and fresh.board[1].field == [n4] and fresh.board[0].coreTrash == 2 and tHas(fresh, no)),
+      assert(other.steps == STEP_MAIN1 and other.board[1].field == [n4] and tHas(other, no)),
+      assert(theirs.steps == STEP_MAIN1 and theirs.board[1].field.length() == 2 and tHas(theirs, no)),
+      assert(gone.ask == A_NEXUS and gone.vanStella and gone.vanRed and gone.board[0].field == [] and gone.board[0].trush == [st.card]),
+      assert(gone2.board[1].trush == [n4.card] and gone2.board[0].trush == [st.card, m] and gone2.board[0].coreTrash == 2),
       assert(not(gone2.vanStella) and not(gone2.vanRed)),
       assert(gone3.ask == A_NEXUS and gone3.vanStella and not(gone3.vanRed)),
       assert(goneFresh.board[1].field == [n4] and goneFresh.board[0].field == [] and tHas(goneFresh, no) and not(goneFresh.vanStella)),
@@ -222,11 +222,11 @@ module nexusTest {
     all {
       assert(choices(s0) == [Play(n.id), EndStep]),
       assert(describe(s0, Play(n.id)) == { label: { text: "配置: {card} (支払うコスト {0})", nums: [4] }, item: n.id }),
-      assert(s1.step == STEP_PLACE and choices(s1) == [CoreReserve(1), CoreReserve(2), PutDone]),
-      assert(e.step == STEP_MAIN1 and e.board[0].field == [{ card: n, cores: 0, soul: false, tired: false }] and e.board[0].coreReserve == 2),
+      assert(s1.steps == STEP_PLACE and choices(s1) == [CoreReserve(1), CoreReserve(2), PutDone]),
+      assert(e.steps == STEP_MAIN1 and e.board[0].field == [{ card: n, cores: 0, soul: false, tired: false }] and e.board[0].coreReserve == 2),
       assert(tHas(e, { text: "P{0}: フィールドに #{4} を置いた (コア {1} 個、Lv{2})", nums: [1, 0, 1, 0, n.id] })),
-      assert(t.step == STEP_MAIN1 and unitLevel(t.board[0].field[0]) == 2 and t.board[0].coreReserve == 0),
-      assert(c1.step == STEP_MAIN1 and c1.board[0].coreTrash == 4 + 1 and c1.board[0].coreReserve == 0 and unitCores(c1.board[0].field[1]) == 1),
+      assert(t.steps == STEP_MAIN1 and unitLevel(t.board[0].field[0]) == 2 and t.board[0].coreReserve == 0),
+      assert(c1.steps == STEP_MAIN1 and c1.board[0].coreTrash == 4 + 1 and c1.board[0].coreReserve == 0 and unitCores(c1.board[0].field[1]) == 1),
       // 画面: ネクサスが持つのは Lv で、BP は出さない [S 3-3-3]
       assert(view(e, 0).sides[0].zones[0].items[0].detail == { text: "#{5} / コスト {0} / コア {1} / Lv{2}", nums: [4, 0, 1, 0, 0, n.id] }),
     }
@@ -251,13 +251,13 @@ module nexusTest {
     val q = nextState(nextState(tGame(STEP_MAIN1, { ...tBoard(0), hand: [m], coreReserve: 6 }, { ...tBoard(1), field: w }), Use({ id: m.id, eff: 1, soul: false })),
                       CoreReserve(6))
     all {
-      assert(d.board[0].field == [{ ...n, cores: 0 }, u] and d.board[0].coreReserve == 2 and d.board[0].trash == []),
-      assert(o.board[0].field == [{ ...n, cores: 0 }, { ...u, cores: 2 }] and o.board[0].trash == []),
-      assert(i.board[0].field == [{ ...n, cores: 2 }] and i.board[0].trash == [u.card]),
+      assert(d.board[0].field == [{ ...n, cores: 0 }, u] and d.board[0].coreReserve == 2 and d.board[0].trush == []),
+      assert(o.board[0].field == [{ ...n, cores: 0 }, { ...u, cores: 2 }] and o.board[0].trush == []),
+      assert(i.board[0].field == [{ ...n, cores: 2 }] and i.board[0].trush == [u.card]),
       assert(tHas(i, { text: "P{0}: コアの移動 フィールドの #{4} の上のコア 1 個を #{5} に置いた (コア {1} 個、Lv{2})",
                        nums: [1, 2, 2, 0, u.card.id, n.card.id] })),
       assert(tHas(up, { text: "P{0}: コアの移動 リザーブのコア 1 個をフィールドの #{4} に置いた (コア {1} 個、Lv{2})", nums: [1, 2, 2, 0, n.card.id] })),
-      assert(at.step == STEP_ATTACK and choices(at) == [Attack(u.card.id), EndStep]),
+      assert(at.steps == STEP_ATTACK and choices(at) == [Attack(u.card.id), EndStep]),
       assert(b1.board[1].life == LIFE - 1 and b1.board[1].field.length() == 1 and b1.attacker == -1),
       assert(q.ask == A_STORM and choices(q) == [Pick(w[1].card.id), PickDone]),
     }

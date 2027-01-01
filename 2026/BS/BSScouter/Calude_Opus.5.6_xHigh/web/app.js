@@ -27,13 +27,22 @@ function showStream() {
 }
 $('ov').addEventListener('error', () => { if (mode === 'live') { stream = ''; } });      // 🤖 AI 修正 (2026-12-29)
 
+// 🤖 AI 追記 (2026-12-31): 一覧を 0.5 秒ごとに作り直していたため、押している間に更新が入ると「訂正」が反応しなかった。押している間と、内容が同じ時は作り直さない
+let hold = 0, shown = '';
+$('rows').addEventListener('pointerdown', () => { hold = performance.now() + 3000; });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (hold) hold = performance.now() + 300; });
 // 🤖 AI 修正 (2026-12-28): 訂正ボタンにフォーカスがある間も一覧を更新し (後から判明したカード名が出ない原因)、フォーカスは同じカードへ戻す。名称が無い時は空欄にせず明示
 function rows(cards, editable) {
+  const key = JSON.stringify([editable, cards.map((c) => [c.slot, c.track, c.gen, c.no, c.name, c.status, c.sources, c.candidates])]);
+  if (editable && (key === shown || performance.now() < hold)) return;
+  shown = key;
   const at = document.activeElement?.dataset?.track;
   $('rows').replaceChildren(...cards.map((c) => {
     const tr = el('tr'); tr.append(el('td', c.slot));
     // 🤖 AI 修正 (2026-12-29): 識別不可は UNK
-    const n = el('td'); n.append(el('div', c.no || (c.status === 'pending' ? '—' : 'UNK'), 'no'), el('div', c.name || (c.no ? 'カード名 未取得' : ''), c.name ? 'name' : 'sub')); tr.append(n);
+    const n = el('td'); n.append(el('div', c.no || (c.status === 'pending' ? '—' : 'UNK'), 'no'), el('div', c.name || (c.no ? 'カード名 未取得' : ''), c.name ? 'name' : 'sub'));
+    if (c.candidates) n.append(el('div', '同名の候補: ' + c.candidates.join(' / '), 'sub'));      // 🤖 AI 追記 (2026-12-31): 題名だけ読めて No が決まらない時
+    tr.append(n);
     const s = el('td', null, 'st-' + c.status); s.append(el('div', MARK[c.status]), el('div', c.sources.join(' + '), 'sub')); tr.append(s);
     const b = el('td');
     if (editable) { const x = el('button', '訂正'); x.setAttribute('aria-label', `画像${c.slot} の No を訂正`); x.dataset.track = c.track; x.onclick = () => edit(c); b.append(x); }
@@ -46,22 +55,28 @@ function kpi(items) {
   $('kpi').replaceChildren(...items.map(([k, v, ok, goal]) => { const d = el('div', null, ok === false ? 'miss' : ''); d.append(el('span', k, 'sub'), el('b', v), el('span', goal ? (ok ? '目標内 ' : '目標外 ') + goal : '', 'sub')); return d; }));
 }
 
+// 🤖 AI 追記 (2026-12-31): 受信が止まっていたか。サーバは 60 秒の途絶や、画面側の凍結 (背景のタブ・スリープ) で映像を閉じ、画面側には通知が来ないため、再開時に映像をつなぎ直す
+let silent = false, last = Date.now();
 async function tick() {
+  if (Date.now() - last > 10000) stream = '';
+  last = Date.now();
   try {
     const s = await (await api('/api/state')).json();
     const ids = Object.keys(s.cameras);
     if ([...$('cam').options].map((o) => o.value).join() !== ids.join()) { $('cam').replaceChildren(...ids.map((i) => new Option(i, i))); if (ids.includes(cam)) $('cam').value = cam; }
-    cam = $('cam').value; $('shot').disabled = !cam || busy; showStream();      // 🤖 AI 修正 (2026-12-29)
-    const c = s.cameras[cam];
+    cam = $('cam').value; $('shot').disabled = !cam || busy;      // 🤖 AI 修正 (2026-12-29)
+    const c = s.cameras[cam], off = !c || c.age_s > 5;
+    if (silent && !off) stream = '';
+    silent = off; showStream();
     $('conn').textContent = !c ? 'カメラ待機中' : c.age_s > 5 ? `受信停止 ${Math.round(c.age_s)}秒` : '受信中';
     // 🤖 AI 追記 (2026-12-29): スマホ側の「スチル」ボタン押下結果がサーバへ届いたら PC Web 画面にも自動表示する
     if (c && c.shot && !busy) {
       const prev = seenShot[cam];
       if (prev === undefined) {
-        seenShot[cam] = c.shot.id;
+        seenShot[cam] = c.shot.at;      // 🤖 AI 修正 (2026-12-31): 番号はサーバの再起動で 1 に戻り、以後のスチルが表示されなかったため時刻で比べる
         if (Date.now() / 1000 - c.shot.at < 15) showRemoteShot(c.shot);
-      } else if (c.shot.id > prev) {
-        seenShot[cam] = c.shot.id;
+      } else if (c.shot.at > prev) {
+        seenShot[cam] = c.shot.at;
         showRemoteShot(c.shot);
       }
     } else if (c && seenShot[cam] === undefined) {
@@ -77,7 +92,7 @@ async function tick() {
         ['推論 / カード1枚', g('identify') == null ? '—' : g('identify') + ' ms', g('identify') == null ? undefined : g('identify') <= T.infer_ms, g('identify') != null && `≤ ${T.infer_ms} ms`],
         ['サーバ使用メモリ', s.resources.rss_mb + ' MB'], ['LLM', s.llm.loaded ? `稼働 ${s.llm.rss_mb} MB` : '停止']]);
     }
-  } catch (e) { $('conn').textContent = 'サーバ応答なし: ' + e.message; }
+  } catch (e) { silent = true; $('conn').textContent = 'サーバ応答なし: ' + e.message; }
 }
 async function findings() {
   try {
@@ -90,6 +105,7 @@ async function models() {
   $('model').replaceChildren(...m.profiles.map((p) => { const o = new Option(p.label + (p.available ? '' : ` — ${p.note}`), p.id, false, p.active); o.disabled = !p.available; return o; }));
 }
 $('model').onchange = async () => { try { await api('/api/model', { id: $('model').value }); } catch (e) { $('conn').textContent = e.message; } models(); };
+const FROM = { phone_still: 'スマホのスチル撮影', still: '端末の高解像度静止画' };      // 🤖 AI 追記 (2026-12-31): スチルの出所の表示名
 // 🤖 AI 追記 (2026-12-29): スマホ側スチル結果を PC Web 画面へ固定表示
 async function showRemoteShot(sh) {
   const my = setMode('still');
@@ -97,8 +113,7 @@ async function showRemoteShot(sh) {
   try {
     const b = await (await api(sh.image)).blob();
     if (my === view) {
-      const srcLabel = sh.source === 'phone_still' ? 'スマホのスチル撮影' : (sh.source === 'still' ? '端末の高解像度静止画' : '直近の映像フレーム');
-      pin(b, sh.cards, `${srcLabel} ${sh.size.join('×')} / ${speed(sh)}`);
+      pin(b, sh.cards, `${FROM[sh.source] || '直近の映像フレーム'} ${sh.size.join('×')} / ${speed(sh)}`);
     }
   } catch (e) { if (my === view) $('fmsg').textContent = 'スチル取得失敗: ' + e.message; }
 }
@@ -109,8 +124,8 @@ $('shot').onclick = async () => {
   setSrc(`/api/overlay.jpg?cam=${c}&_=${Date.now()}`); $('fmsg').textContent = '撮影・認識中…';
   try {
     const r = await (await api('/api/shot', { cam: c })).json(), b = await (await api(r.image)).blob();
-    seenShot[c] = Math.max(seenShot[c] || 0, r.id || 0);
-    if (my === view) pin(b, r.cards, `${r.source === 'still' ? '端末の高解像度静止画' : '直近の映像フレーム (端末の静止画なし)'} ${r.size.join('×')} / ${speed(r)}`);
+    seenShot[c] = Math.max(seenShot[c] || 0, r.at || 0);
+    if (my === view) pin(b, r.cards, `${FROM[r.source] || '直近の映像フレーム (端末の静止画なし)'} ${r.size.join('×')} / ${speed(r)}`);
   } catch (e) { if (my === view) $('fmsg').textContent = 'スチル失敗: ' + e.message; }
   busy = false; $('shot').disabled = !cam;
 };
@@ -125,7 +140,7 @@ $('file').onchange = async () => {
     if (my === view) pin(o, r.cards, speed(r));      // 🤖 AI 修正 (2026-12-29)
   } catch (e) { if (my === view) $('fmsg').textContent = '失敗: ' + e.message; }
 };
-function edit(c) { editing = { ...c, cam }; $('dt').textContent = `画像${c.slot} の No を訂正`; $('dn').value = c.no || ''; $('dname').value = c.name || ''; $('dm').textContent = ''; $('dlg').showModal(); $('dn').select(); lookup(); }
+function edit(c) { editing = { ...c, cam }; $('dt').textContent = `画像${c.slot} の No を訂正`; $('dn').value = c.no || ''; $('dname').value = c.name || ''; $('dm').textContent = ''; $('nos').replaceChildren(...(c.candidates || []).map((n) => new Option(c.name, n))); $('dlg').showModal(); $('dn').select(); lookup(); }
 // 🤖 AI 修正 (2026-12-28): No から公式名を自動表示。公式名が無い No だけ手入力を受け付け、訂正と一緒に保存する
 async function lookup() {
   const no = $('dn').value.trim().toUpperCase(); if (no.length < 3) return;
@@ -142,7 +157,9 @@ $('df').onsubmit = async (e) => {
 };
 $('vf').onsubmit = async (e) => {
   e.preventDefault();
+  const b = $('vf').querySelector('button'); b.disabled = true; $('vm').textContent = '記録中…';      // 🤖 AI 追記 (2026-12-31): 「不合格」は画像の保存で時間がかかり、もう一度押すと 2 件記録された
   try { const r = await (await api('/api/verdict', { result: new FormData($('vf')).get('v'), comment: $('vc').value })).json(); $('vm').textContent = `${r.t} 記録済み`; $('vf').reset(); } catch (x) { $('vm').textContent = x.message; }
+  b.disabled = false;
 };
 async function pair() {
   try {

@@ -19,7 +19,7 @@
 //             デッキをシャッフル / 4 枚ドロー)                                  initial、newBoard
 //   Game   局面。この情報だけで状況を判断できる (過去の履歴は不要)              Game。選択肢・次の局面・評価値の入力・表示は、どれも Game だけから決まる
 //     Board[Player]  FIELD (公開) / LIFE / DECK (非公開) / HAND (自分のみ公開)   Board の field / life / deck / hand
-//                    TRUSH (公開) / CORE_RESERVE / CORE_TRASH                    Board の trash (bs.md の TRUSH) / coreReserve と coreReserveSoul / coreTrash と coreTrashSoul
+//                    TRUSH (公開) / CORE_RESERVE / CORE_TRASH                    Board の trush / coreReserve と coreReserveSoul / coreTrash と coreTrashSoul
 //                    FIELD の UNIT                                               Unit。id (連番) は card.id。選択肢・効果・同一局面の判定は id で区別し、
 //                                                                                選択肢の表示名とフィールドのカードに「#番号」と表示する (describe、unitItem)
 //                      SPIRITS はアタック・ブロックできる / NEXUS はできない      attackChoices、blockChoices
@@ -27,7 +27,7 @@
 //                    EFFECTS (期間中発揮し続ける効果)                            Board の effects
 //                    公開・非公開は、表示と評価値の入力に出すかどうか            sideView、encode
 //     Turn (最初は 1、ターンごとに +1) / Player (P1、P2)                        Game の turn / player (ターンを進めている席)
-//     Steps  今いる所                                                          Game の step
+//     Steps  今いる所                                                          Game の steps
 //   交互にターンを実行し、相手のライフのコアが 0 個になれば勝利                 turnEndStep、resolveStep、battleEndStep
 //   先攻後攻を乱数で決める                                                      initial
 //   先攻後攻の順で [必要なら] マリガン (再初期化)                               A_MULLIGAN (引き直すかを選ぶ)、redraw、mulliganNext
@@ -292,13 +292,13 @@ module rule {
   // card は効果を発揮したカード、unit は指定したスピリットのカードの id、bp は N
   type Lasting = { card: DeckCard, unit: int, bp: int }
 
-  // [bs] Board: 席ごとの内容。field は FIELD (UNIT の一覧)、deck はデッキ (先頭が一番上)、trash はトラッシュのカード、removed は除外したカード、
+  // [bs] Board: 席ごとの内容。field は FIELD (UNIT の一覧)、deck はデッキ (先頭が一番上)、trush はトラッシュのカード、removed は除外したカード、
   // coreReserve (CORE_RESERVE) と coreTrash (CORE_TRASH) はソウルコアを除いたコアの数、fromVoid はボイドからリザーブに置いたコアの数 (確認用)
   type Board = {
     deck: List[DeckCard],
     hand: List[DeckCard],
     field: List[Unit],
-    trash: List[DeckCard],
+    trush: List[DeckCard],
     removed: List[DeckCard],
     life: int,
     coreReserve: int,
@@ -313,7 +313,7 @@ module rule {
     zeku: bool          // このターンに 煉凰ゼクーガ の「バトル終了時」の効果を使ったか
   }
 
-  // [bs] Steps: 進行の位置 (step)。bs.md に名前がある所は、その名前 (MAIN は 2 回あるので MAIN1 と MAIN2)
+  // [bs] Steps: 進行の位置 (steps)。bs.md に名前がある所は、その名前 (MAIN は 2 回あるので MAIN1 と MAIN2)
   pure val STEP_OVER = 0      // 終了
   pure val STEP_MAIN1 = 1     // メインステップ
   pure val STEP_ATTACK = 2    // アタックステップ (アタックするかを選ぶ)
@@ -364,7 +364,7 @@ module rule {
     first: int,                // 先攻の席
     player: int,               // [bs] Player: ターンを進めている席
     turn: int,                 // [bs] Turn: ターンの番号 (先攻の最初のターンが 1)
-    step: int,                 // [bs] Steps: 進行の位置 (上の STEP_*)
+    steps: int,                 // [bs] Steps: 進行の位置 (上の STEP_*)
     rng: int,                  // 乱数の状態 (マリガンの並べ替えに使う)
     // カードを使っている途中 (継召 → コストの支払い → 乗せるコア / 効果)
     user: int,                 // 使っている席 (途中でなければ -1)
@@ -616,7 +616,7 @@ module rule {
   pure def keishoPool(p: Board, c: DeckCard): List[DeckCard] = {
     val k = info(c)
     if (not(k.keisho)) []
-    else p.trash.select(x => info(x).exColors.select(col => k.cutColors.select(y => y == col).length() > 0).length() > 0)
+    else p.trush.select(x => info(x).exColors.select(col => k.cutColors.select(y => y == col).length() > 0).length() > 0)
   }
 
   // 《継召》を使い切った時 (除外できるだけ除外した時) のコスト。除外は軽減シンボルの数まで [S 12-2-1-3-2-1]
@@ -809,22 +809,22 @@ module rule {
 
   // 局面 s で選べる選択肢の一覧 (終了後は空)
   pure def choices(s: Game): List[Choice] =
-    if (s.step == STEP_MAIN1 or s.step == STEP_MAIN2) mainChoices(s)
-    else if (s.step == STEP_ATTACK) attackChoices(s)
-    else if (s.step == STEP_PAY) coreChoices(s.board[s.user], s.payLeft)
-    else if (s.step == STEP_PLACE) placeChoices(s)
-    else if (s.step == STEP_ATTACK_FLASH or s.step == STEP_BLOCK_FLASH) flashChoices(s)
-    else if (s.step == STEP_BLOCK) blockChoices(s)
-    else if (s.step == STEP_ASK) askChoices(s)
+    if (s.steps == STEP_MAIN1 or s.steps == STEP_MAIN2) mainChoices(s)
+    else if (s.steps == STEP_ATTACK) attackChoices(s)
+    else if (s.steps == STEP_PAY) coreChoices(s.board[s.user], s.payLeft)
+    else if (s.steps == STEP_PLACE) placeChoices(s)
+    else if (s.steps == STEP_ATTACK_FLASH or s.steps == STEP_BLOCK_FLASH) flashChoices(s)
+    else if (s.steps == STEP_BLOCK) blockChoices(s)
+    else if (s.steps == STEP_ASK) askChoices(s)
     else []
 
   // 選ぶ番の席 (終了後は -1)
   pure def actor(s: Game): int =
-    if (s.step == STEP_MAIN1 or s.step == STEP_ATTACK or s.step == STEP_MAIN2) s.player
-    else if (s.step == STEP_PAY or s.step == STEP_PLACE) s.user
-    else if (s.step == STEP_ATTACK_FLASH or s.step == STEP_BLOCK_FLASH) s.flashSeat
-    else if (s.step == STEP_BLOCK) 1 - s.player
-    else if (s.step == STEP_ASK) s.askSeat
+    if (s.steps == STEP_MAIN1 or s.steps == STEP_ATTACK or s.steps == STEP_MAIN2) s.player
+    else if (s.steps == STEP_PAY or s.steps == STEP_PLACE) s.user
+    else if (s.steps == STEP_ATTACK_FLASH or s.steps == STEP_BLOCK_FLASH) s.flashSeat
+    else if (s.steps == STEP_BLOCK) 1 - s.player
+    else if (s.steps == STEP_ASK) s.askSeat
     else -1
 
   // 勝った席 (未決着は -1)
@@ -834,20 +834,20 @@ module rule {
   // [bs] START: デッキが 0 枚ならば敗北 ([S 1-3-2-2、7-2-1] 相手の勝ち)
   pure def startStep(s: Game): Game =
     if (s.board[s.player].deck.length() == 0)
-      say({ ...s, step: STEP_OVER, winner: 1 - s.player },
+      say({ ...s, steps: STEP_OVER, winner: 1 - s.player },
           { text: "P{0} のデッキが 0 枚。P{1} の勝ち", nums: [playerNo(s.player), playerNo(1 - s.player)] })
-    else say({ ...s, step: STEP_CORE }, { text: "ターン {0}: P{1} の番", nums: [s.turn, playerNo(s.player)] })
+    else say({ ...s, steps: STEP_CORE }, { text: "ターン {0}: P{1} の番", nums: [s.turn, playerNo(s.player)] })
 
   // [bs] [第1ターンを除く] CORE: ボイドからコアを 1 個、リザーブに移動。ターン 1 (先攻の最初のターン) には行わない [S 7-3-3]
   pure def coreStep(s: Game): Game =
-    if (s.turn == 1) { ...s, step: STEP_DRAW }
+    if (s.turn == 1) { ...s, steps: STEP_DRAW }
     else {
       val p = s.board[s.player]
-      { ...withBoard(s, s.player, { ...p, coreReserve: p.coreReserve + 1, fromVoid: p.fromVoid + 1 }), step: STEP_DRAW }
+      { ...withBoard(s, s.player, { ...p, coreReserve: p.coreReserve + 1, fromVoid: p.fromVoid + 1 }), steps: STEP_DRAW }
     }
 
   // [bs] DRAW: デッキから 1 枚ドロー (デッキの一番上を手札に加える [S 5-6-2])
-  pure def drawStep(s: Game): Game = { ...withBoard(s, s.player, drawCards(s.board[s.player], 1)), step: STEP_REFRESH }
+  pure def drawStep(s: Game): Game = { ...withBoard(s, s.player, drawCards(s.board[s.player], 1)), steps: STEP_REFRESH }
 
   // [bs] REFRESH: 全 UNIT を回復状態にする / トラッシュのコアをすべてリザーブに置く。
   // ターンを進めている席のフィールドのカードすべてと、その席のトラッシュのコア (ソウルコアを含む) [S 7-1-1、7-5-2]
@@ -859,12 +859,12 @@ module rule {
       coreReserve: p.coreReserve + p.coreTrash, coreTrash: 0,
       coreReserveSoul: p.coreReserveSoul or p.coreTrashSoul, coreTrashSoul: false
     }
-    { ...withBoard(s, s.player, p2), step: STEP_MAIN1 }
+    { ...withBoard(s, s.player, p2), steps: STEP_MAIN1 }
   }
 
   // [bs] END。「このターン中」を期限とする効果が無効になり、その後で『エンドステップ』の効果が発揮する [S 7-9-1-1]
   pure def endStep(s: Game): Game =
-    { ...s, board: [{ ...s.board[0], effects: [] }, { ...s.board[1], effects: [] }], scan: 0, step: STEP_END_FX }
+    { ...s, board: [{ ...s.board[0], effects: [] }, { ...s.board[1], effects: [] }], scan: 0, steps: STEP_END_FX }
 
   // 『エンドステップ』の効果。
   // 真紅の刀華リテニア [Lv2]《真界放》『自分のエンドステップ』「自分のトラッシュの（ソウルコア）以外のコア1個をこのスピリットに置ける。」
@@ -873,8 +873,8 @@ module rule {
     val p = s.board[s.player]
     val i = range(s.scan, p.field.length()).foldl(-1, (found, j) =>
       if (found < 0 and info(p.field[j].card).fx == FX_RITENIA and unitLevel(p.field[j]) == 2) j else found)
-    if (i < 0 or p.coreTrash == 0) { ...s, step: STEP_TURN_END }
-    else { ...s, scan: i + 1, step: STEP_ASK, ask: A_RITENIA, askSeat: s.player, askUnit: p.field[i].card.id, askN: 0, picked: [] }
+    if (i < 0 or p.coreTrash == 0) { ...s, steps: STEP_TURN_END }
+    else { ...s, scan: i + 1, steps: STEP_ASK, ask: A_RITENIA, askSeat: s.player, askUnit: p.field[i].card.id, askN: 0, picked: [] }
   }
 
   pure def resetTurn(p: Board): Board = { ...p, lifeLost: false, awake: false, zeku: false }
@@ -883,7 +883,7 @@ module rule {
   pure def turnEndStep(s: Game): Game = {
     ...s,
     board: [resetTurn(s.board[0]), resetTurn(s.board[1])],
-    player: 1 - s.player, turn: s.turn + 1, scan: 0, askUnit: -1, step: STEP_START
+    player: 1 - s.player, turn: s.turn + 1, scan: 0, askUnit: -1, steps: STEP_START
   }
 
   // フィールドを離れたカード id が受けていた効果を除く: 領域を移ったカードは新しいカードとみなされ、
@@ -900,7 +900,7 @@ module rule {
       else {
         val u2 = { ...u, cores: u.cores - n, soul: u.soul and not(soul) }
         if (unitCores(u2) < info(u.card).lv1)
-          { ...acc, trash: acc.trash.append(u.card), coreReserve: acc.coreReserve + u2.cores, coreReserveSoul: acc.coreReserveSoul or u2.soul,
+          { ...acc, trush: acc.trush.append(u.card), coreReserve: acc.coreReserve + u2.cores, coreReserveSoul: acc.coreReserveSoul or u2.soul,
                     effects: withoutUnit(acc.effects, id) }
         else { ...acc, field: acc.field.append(u2) }
       })
@@ -988,7 +988,7 @@ module rule {
   pure def destroyUnit(p: Board, id: int): Board =
     p.field.foldl({ ...p, field: [] }, (acc, u) =>
       if (u.card.id != id) { ...acc, field: acc.field.append(u) }
-      else { ...acc, trash: acc.trash.append(u.card), coreReserve: acc.coreReserve + u.cores, coreReserveSoul: acc.coreReserveSoul or u.soul,
+      else { ...acc, trush: acc.trush.append(u.card), coreReserve: acc.coreReserve + u.cores, coreReserveSoul: acc.coreReserveSoul or u.soul,
                      effects: withoutUnit(acc.effects, id) })
 
   // idList のうち、p のフィールドにあるカードをすべて破壊する
@@ -1003,11 +1003,11 @@ module rule {
     val s2 = {
       ...withBoard(s, seat, { ...p, hand: p.hand.select(x => x.id != id) }),
       user: seat, pending: c, useEff: eff, exList: [], vanRed: false, vanStella: false,
-      payLeft: 0, placed: 0, placedSoul: false, back: s.step
+      payLeft: 0, placed: 0, placedSoul: false, back: s.steps
     }
     if (c.foldl(false, (a, x) => keishoCands(p, x, []).length() > 0))
-      { ...s2, step: STEP_ASK, ask: A_KEISHO, askSeat: seat, askN: 0, picked: [] }
-    else { ...s2, step: STEP_COST }
+      { ...s2, steps: STEP_ASK, ask: A_KEISHO, askSeat: seat, askN: 0, picked: [] }
+    else { ...s2, steps: STEP_COST }
   }
 
   // 手札のマジック id を《ソウルマジック》で使い始める: ソウルコア 1 個で使用コストすべてを支払う [S 12-2-1-2-1、L フレイムハリケーン Q31417]。
@@ -1020,7 +1020,7 @@ module rule {
     val s2 = {
       ...withBoard(s, seat, { ...p2, coreTrashSoul: true }),
       user: seat, pending: p.hand.select(x => x.id == id), useEff: eff, exList: [], vanRed: false, vanStella: false,
-      payLeft: 0, placed: 0, placedSoul: false, back: s.step, step: STEP_EFFECT
+      payLeft: 0, placed: 0, placedSoul: false, back: s.steps, steps: STEP_EFFECT
     }
     say(s2, { text: "P{0}: 《ソウルマジック》 ソウルコア 1 個で支払った", nums: [playerNo(seat)] })
   }
@@ -1028,17 +1028,17 @@ module rule {
   // 支払うコストを決める。軽減後の数が 0 なら、支払いは無い。決めた後は、支払いでシンボルが減っても変わらない [SM page11 コスト Q1]
   pure def costStep(s: Game): Game = {
     val cost = s.pending.foldl(0, (a, c) => costWith(s.board[s.user], c, s.exList))
-    { ...s, payLeft: cost, step: if (cost == 0) STEP_PAID else STEP_PAY }
+    { ...s, payLeft: cost, steps: if (cost == 0) STEP_PAID else STEP_PAY }
   }
 
   // 取ったコア (n 個と、soul が true ならソウルコア) の行き先。p は取った後の Board。
   // 支払い: トラッシュに移動する [S 11-1-1-5]。乗せるコア: 置くカードの上 [S 11-1-1-6]
   pure def moved(s: Game, p: Board, n: int, soul: bool): Game =
-    if (s.step == STEP_PAY) {
+    if (s.steps == STEP_PAY) {
       val left = s.payLeft - n - bit(soul)
       {
         ...withBoard(s, s.user, { ...p, coreTrash: p.coreTrash + n, coreTrashSoul: p.coreTrashSoul or soul }),
-        payLeft: left, step: if (left == 0) STEP_PAID else STEP_PAY
+        payLeft: left, steps: if (left == 0) STEP_PAID else STEP_PAY
       }
     } else { ...withBoard(s, s.user, p), placed: s.placed + n, placedSoul: s.placedSoul or soul }
 
@@ -1049,7 +1049,7 @@ module rule {
     val p = s.board[s.user]
     val p2 = takeFromCard(p, id, n, soul)
     val s2 = moved(s, p2, n, soul)
-    val lost = if (s.step == STEP_PAY) findUnit(p, id).select(u => u.tired and info(u.card).spirit) else []
+    val lost = if (s.steps == STEP_PAY) findUnit(p, id).select(u => u.tired and info(u.card).spirit) else []
     if (p2.field.length() < p.field.length())
       say({ ...s2, vanRed: s2.vanRed or lost.select(u => info(u.card).red).length() > 0,
                    vanStella: s2.vanStella or lost.select(u => info(u.card).stella).length() > 0 },
@@ -1059,7 +1059,7 @@ module rule {
 
   // コストを支払い終えた所。マジックは効果を発揮する。スピリットとネクサスはフィールドに置き、コアを乗せる [S 11-1-1-6、11-2-1-6]
   pure def paidStep(s: Game): Game =
-    { ...s, step: if (s.pending.foldl(false, (a, c) => info(c).magic)) STEP_EFFECT else STEP_PLACE }
+    { ...s, steps: if (s.pending.foldl(false, (a, c) => info(c).magic)) STEP_EFFECT else STEP_PLACE }
 
   // 乗せるコアを終え、カードをフィールドに置く (回復状態で置く [S 4-5-3])。置いたカードの id は askUnit に残す
   pure def putDone(s: Game): Game = {
@@ -1069,7 +1069,7 @@ module rule {
     val shown = us.foldl([0, 0], (acc, u) => [unitLevel(u), unitBp(s, u)])
     say({
           ...withBoard(s, seat, { ...p, field: p.field.concat(us) }),
-          askUnit: s.pending.foldl(-1, (a, c) => c.id), pending: [], placed: 0, placedSoul: false, step: STEP_SUMMONED
+          askUnit: s.pending.foldl(-1, (a, c) => c.id), pending: [], placed: 0, placedSoul: false, steps: STEP_SUMMONED
         },
         { text: if (us.select(u => info(u.card).nexus).length() > 0) "P{0}: フィールドに #{4} を置いた (コア {1} 個、Lv{2})"
                 else "P{0}: フィールドに #{4} を置いた (コア {1} 個、Lv{2}、BP {3})",
@@ -1077,7 +1077,7 @@ module rule {
   }
 
   // STEP_ASK を終えて、位置 ph へ進む
-  pure def endAsk(s: Game, ph: int): Game = { ...s, ask: A_NONE, askSeat: -1, askN: 0, picked: [], step: ph }
+  pure def endAsk(s: Game, ph: int): Game = { ...s, ask: A_NONE, askSeat: -1, askN: 0, picked: [], steps: ph }
 
   // 獅龍王レオン・ハウル の『召喚時』の後半: 指定したスピリット (idList) を破壊し、破壊した 1 体につき 1 枚ドローする
   pure def leonResolve(s: Game, idList: List[int]): Game = {
@@ -1107,13 +1107,13 @@ module rule {
     if (fx == FX_RITENIA) {
       val limit = 4000 + 2000 * kumoRenEx(s.exList)
       if (spiritsUpTo(s, op, limit).length() == 0)
-        say({ ...s, step: STEP_USED }, { text: "P{0}: 『召喚時』 BP {1} 以下の相手のスピリットがいない", nums: [playerNo(seat), limit] })
-      else { ...s, step: STEP_ASK, ask: A_DESTROY, askSeat: seat, askN: limit, picked: [] }
+        say({ ...s, steps: STEP_USED }, { text: "P{0}: 『召喚時』 BP {1} 以下の相手のスピリットがいない", nums: [playerNo(seat), limit] })
+      else { ...s, steps: STEP_ASK, ask: A_DESTROY, askSeat: seat, askN: limit, picked: [] }
     } else if (fx == FX_LEON) {
       val targets = spiritsUpTo(s, me, 4000).concat(spiritsUpTo(s, op, 4000))
       if (targets.length() <= 5) leonResolve(s, targets.foldl([], (acc, u) => acc.append(u.card.id)))
-      else { ...s, step: STEP_ASK, ask: A_LEON, askSeat: seat, askN: 4000, picked: [] }
-    } else { ...s, step: STEP_USED }
+      else { ...s, steps: STEP_ASK, ask: A_LEON, askSeat: seat, askN: 4000, picked: [] }
+    } else { ...s, steps: STEP_USED }
   }
 
   // ブレイククロー [メイン] の後半:「その後、疲労状態の自分の赤のスピリットがいるなら、自分のトラッシュの（ソウルコア）以外のコア1個をリザーブに置く。」
@@ -1122,7 +1122,7 @@ module rule {
   pure def clawRest(s: Game, none: bool): Game = {
     val seat = s.user
     val me = s.board[seat]
-    val done = { ...s, step: STEP_USED }
+    val done = { ...s, steps: STEP_USED }
     val tiredRed = s.vanRed or me.field.select(u => u.tired and info(u.card).spirit and info(u.card).red).length() > 0
     if (tiredRed and me.coreTrash > 0)
       say(withBoard(done, seat, { ...me, coreTrash: me.coreTrash - 1, coreReserve: me.coreReserve + 1 }),
@@ -1137,31 +1137,31 @@ module rule {
     val me = s.board[seat]
     val op = s.board[1 - seat]
     val fx = usingFx(s)
-    val done = { ...s, step: STEP_USED }
-    val askNexus = { ...s, step: STEP_ASK, ask: A_NEXUS, askSeat: seat, askN: 0, picked: [] }
+    val done = { ...s, steps: STEP_USED }
+    val askNexus = { ...s, steps: STEP_ASK, ask: A_NEXUS, askSeat: seat, askN: 0, picked: [] }
     if (s.useEff == 1) {
       if (fx == FX_RIPPER) {
         // ラピッドリッパー [フラッシュ]「回復状態の相手のスピリット1体を、相手が指定する。それを疲労させる。」
         if (op.field.select(u => info(u.card).spirit and not(u.tired)).length() == 0)
           say(done, { text: "P{0}: 回復状態の相手のスピリットがいない", nums: [playerNo(seat)] })
-        else { ...s, step: STEP_ASK, ask: A_TIRE, askSeat: 1 - seat, askN: 0, picked: [] }
+        else { ...s, steps: STEP_ASK, ask: A_TIRE, askSeat: 1 - seat, askN: 0, picked: [] }
       } else if (bpUpOf(fx) > 0) {
         // ブレイククロー・ハートアロー・ブレイズドロー・ゲートオープン、界放 [フラッシュ]
         // 「自分のスピリット1体を指定する。このターン中、それをBP+Nする。」
         if (me.field.select(u => info(u.card).spirit).length() == 0)
           say(done, { text: "P{0}: 指定できる自分のスピリットがいない", nums: [playerNo(seat)] })
-        else { ...s, step: STEP_ASK, ask: A_BPUP, askSeat: seat, askN: bpUpOf(fx), picked: [] }
+        else { ...s, steps: STEP_ASK, ask: A_BPUP, askSeat: seat, askN: bpUpOf(fx), picked: [] }
       } else if (fx == FX_STORM) {
         // フレイムストーム [フラッシュ]「BP合計7000まで相手のスピリット3体までを指定する。それらを破壊する。
         //   このターンに自分のライフが減っていたなら、かわりに指定するBPを合計10000までにする。」
-        { ...s, step: STEP_ASK, ask: A_STORM, askSeat: seat, askN: if (me.lifeLost) 10000 else 7000, picked: [] }
+        { ...s, steps: STEP_ASK, ask: A_STORM, askSeat: seat, askN: if (me.lifeLost) 10000 else 7000, picked: [] }
       } else if (fx == FX_HURRICANE) {
         // フレイムハリケーン [フラッシュ]「BP7000以下の相手のスピリット1体を指定する。それを破壊する。
         //   このターンに自分のライフが減っていたなら、かわりに指定するBPを10000以下にする。」
         val limit = if (me.lifeLost) 10000 else 7000
         if (spiritsUpTo(s, op, limit).length() == 0)
           say(done, { text: "P{0}: BP {1} 以下の相手のスピリットがいない", nums: [playerNo(seat), limit] })
-        else { ...s, step: STEP_ASK, ask: A_DESTROY, askSeat: seat, askN: limit, picked: [] }
+        else { ...s, steps: STEP_ASK, ask: A_DESTROY, askSeat: seat, askN: limit, picked: [] }
       } else done
     } else if (fx == FX_CLAW) {
       // ブレイククロー [メイン]「真界放していない相手のネクサス1つを指定する。それを破壊する。その後、…」。指定できるものが無ければ、後半だけ (clawRest)
@@ -1176,7 +1176,7 @@ module rule {
       say({
             ...withBoard(s, seat, { ...me, deck: me.deck.slice(n, me.deck.length()) }),
             opened: me.deck.slice(0, n), openFresh: true,
-            step: STEP_ASK, ask: A_GATE_PICK, askSeat: seat, askN: 0, picked: []
+            steps: STEP_ASK, ask: A_GATE_PICK, askSeat: seat, askN: 0, picked: []
           },
           { text: "P{0}: デッキの上から {1} 枚をオープン", nums: [playerNo(seat), n] })
     } else {
@@ -1195,21 +1195,21 @@ module rule {
     val seat = s.user
     val p = s.board[seat]
     val s2 = {
-      ...withBoard(s, seat, { ...p, trash: p.trash.concat(s.pending) }),
-      user: -1, pending: [], useEff: -1, exList: [], vanRed: false, vanStella: false, askUnit: -1, step: s.back
+      ...withBoard(s, seat, { ...p, trush: p.trush.concat(s.pending) }),
+      user: -1, pending: [], useEff: -1, exList: [], vanRed: false, vanStella: false, askUnit: -1, steps: s.back
     }
     if (s.back == STEP_ATTACK_FLASH or s.back == STEP_BLOCK_FLASH) { ...s2, flashSeat: 1 - seat, passes: 0 } else s2
   }
 
   // ---- バトル ----
   // ATTACK_FLASH タイミングを始める。フラッシュの権利は、アタックされている側から [S 8-1-2-1]
-  pure def toAttackFlash(s: Game): Game = { ...s, flashSeat: 1 - s.player, passes: 0, step: STEP_ATTACK_FLASH }
+  pure def toAttackFlash(s: Game): Game = { ...s, flashSeat: 1 - s.player, passes: 0, steps: STEP_ATTACK_FLASH }
 
   // [bs] ATTACK 宣言。スピリット 1 体を疲労させる [S 8-1-1-1]
   pure def declareAttack(s: Game, id: int): Game = {
     val p = s.board[s.player]
     val p2 = { ...p, field: p.field.foldl([], (acc, u) => acc.append(if (u.card.id == id) { ...u, tired: true } else u)) }
-    val s2 = { ...withBoard(s, s.player, p2), attacker: id, blocker: -1, step: STEP_ATTACKED }
+    val s2 = { ...withBoard(s, s.player, p2), attacker: id, blocker: -1, steps: STEP_ATTACKED }
     say(s2, { text: "P{0}: #{2} でアタック (BP {1})", nums: [playerNo(s.player), findUnit(p2, id).foldl(0, (a, u) => unitBp(s2, u)), id] })
   }
 
@@ -1243,7 +1243,7 @@ module rule {
       toAttackFlash(say(withBoard(s, s.player, drawCards(p, 1)), { text: "P{0}: 『アタック時』 1 枚ドロー", nums: [playerNo(s.player)] }))
     else if (fx == FX_ZEKU and not(p.awake)
              and (p.coreTrashSoul or p.field.select(u => u.soul and u.card.id != s.attacker).length() > 0))
-      { ...s, step: STEP_ASK, ask: A_AWAKE, askSeat: s.player, askUnit: s.attacker, askN: 0, picked: [] }
+      { ...s, steps: STEP_ASK, ask: A_AWAKE, askSeat: s.player, askUnit: s.attacker, askN: 0, picked: [] }
     else toAttackFlash(s)
   }
 
@@ -1252,7 +1252,7 @@ module rule {
     val seat = 1 - s.player
     val p = s.board[seat]
     val p2 = { ...p, field: p.field.foldl([], (acc, u) => acc.append(if (u.card.id == id) { ...u, tired: true } else u)) }
-    say({ ...withBoard(s, seat, p2), blocker: id, step: STEP_BLOCKED },
+    say({ ...withBoard(s, seat, p2), blocker: id, steps: STEP_BLOCKED },
         { text: "P{0}: #{2} でブロック (BP {1})", nums: [playerNo(seat), findUnit(p2, id).foldl(0, (a, u) => unitBp(s, u)), id] })
   }
 
@@ -1262,7 +1262,7 @@ module rule {
     val pa = s.board[s.player]
     val a = findUnit(pa, s.attacker).select(u => info(u.card).fx == FX_VALDI and unitLevel(u) == 2 and u.tired)
     val low = findUnit(s.board[1 - s.player], s.blocker).foldl(false, (x, u) => unitBp(s, u) <= 5000)
-    val s2 = { ...s, flashSeat: 1 - s.player, passes: 0, step: STEP_BLOCK_FLASH }
+    val s2 = { ...s, flashSeat: 1 - s.player, passes: 0, steps: STEP_BLOCK_FLASH }
     if (low and a.length() > 0)
       say(withBoard(s2, s.player, a.foldl(pa, (x, u) => setUnit(x, { ...u, tired: false }))),
           { text: "P{0}: BP 5000 以下にブロックされたので回復", nums: [playerNo(s.player)] })
@@ -1277,7 +1277,7 @@ module rule {
     val pd = s.board[dfn]
     val a = findUnit(pa, s.attacker)
     val b = findUnit(pd, s.blocker)
-    val base = { ...s, step: STEP_BATTLE_END }
+    val base = { ...s, steps: STEP_BATTLE_END }
     if (s.blocker < 0) {
       // [bs] ブロックしない場合、ライフ減少。アタックしているスピリットのシンボルと同じ数 [S 8-1-5-1]。
       // 減ったライフのコアはリザーブに移動 [bs、SM page08]。ライフが 0 になったら相手の勝ち [bs、S 1-3-2-1]
@@ -1287,7 +1287,7 @@ module rule {
       val s2 = withBoard(base, dfn, { ...pd, life: left, coreReserve: pd.coreReserve + hit, lifeLost: pd.lifeLost or hit > 0 })
       if (a.length() == 0) say(s2, txt("アタックしたスピリットがフィールドにいない (ライフは減らない)"))
       else if (left == 0)
-        say({ ...s2, step: STEP_OVER, winner: atk, attacker: -1, blocker: -1 },
+        say({ ...s2, steps: STEP_OVER, winner: atk, attacker: -1, blocker: -1 },
             { text: "P{0} のライフが 0。P{1} の勝ち", nums: [playerNo(dfn), playerNo(atk)] })
       else say(s2, { text: "P{0} のライフ: {1} → {2}", nums: [playerNo(dfn), pd.life, left] })
     } else if (a.length() == 0 or b.length() == 0) {
@@ -1320,14 +1320,14 @@ module rule {
     val dfn = 1 - s.player
     val pa = s.board[atk]
     val pd = s.board[dfn]
-    val base = { ...s, attacker: -1, blocker: -1, step: STEP_ATTACK }
+    val base = { ...s, attacker: -1, blocker: -1, steps: STEP_ATTACK }
     if (findUnit(pa, s.attacker).foldl(false, (x, u) => info(u.card).fx == FX_ZEKU and unitLevel(u) == 2)
         and not(pa.zeku) and pd.life > 0) {
       val left = pd.life - 1
       val s2 = withBoard(withBoard(base, atk, { ...pa, zeku: true }),
                           dfn, { ...pd, life: left, coreReserve: pd.coreReserve + 1, lifeLost: true })
       if (left == 0)
-        say({ ...s2, step: STEP_OVER, winner: atk }, { text: "バトル終了時の効果で P{0} のライフが 0。P{1} の勝ち", nums: [playerNo(dfn), playerNo(atk)] })
+        say({ ...s2, steps: STEP_OVER, winner: atk }, { text: "バトル終了時の効果で P{0} のライフが 0。P{1} の勝ち", nums: [playerNo(dfn), playerNo(atk)] })
       else say(s2, { text: "バトル終了時の効果で P{0} のライフ: {1} → {2}", nums: [playerNo(dfn), pd.life, left] })
     } else base
   }
@@ -1362,8 +1362,8 @@ module rule {
     val op = s.board[1 - seat]
     if (s.ask == A_KEISHO) {
       // トラッシュのカードをゲームから除外する [S 12-2-1-3-1]
-      val x = me.trash.select(c => c.id == id)
-      say({ ...withBoard(s, seat, { ...me, trash: me.trash.select(c => c.id != id), removed: me.removed.concat(x) }),
+      val x = me.trush.select(c => c.id == id)
+      say({ ...withBoard(s, seat, { ...me, trush: me.trush.select(c => c.id != id), removed: me.removed.concat(x) }),
             exList: s.exList.concat(x) },
           { text: "P{0}: 《継召》 トラッシュのカード 1 枚を除外", nums: [playerNo(seat)] })
     } else if (s.ask == A_BPUP) {
@@ -1430,23 +1430,23 @@ module rule {
   pure def applyChoice(s: Game, c: Choice): Game = match c {
     | Play(id) => startUse(s, s.player, id, -1)
     | Use(r) => {
-        val seat = if (s.step == STEP_ATTACK_FLASH or s.step == STEP_BLOCK_FLASH) s.flashSeat else s.player
+        val seat = if (s.steps == STEP_ATTACK_FLASH or s.steps == STEP_BLOCK_FLASH) s.flashSeat else s.player
         if (r.soul) startSoulUse(s, seat, r.id, r.eff) else startUse(s, seat, r.id, r.eff)
       }
     | EndStep =>
         // [bs] MAIN → [第 1 ターンを除く] ATTACK → [第 1 ターンを除く] MAIN → END ([S 7-7-2、7-8-2] も同じ)
-        if (s.step == STEP_MAIN1) { ...s, step: if (s.turn == 1) STEP_END else STEP_ATTACK }
-        else if (s.step == STEP_ATTACK) { ...s, step: STEP_MAIN2 }
-        else { ...s, step: STEP_END }
+        if (s.steps == STEP_MAIN1) { ...s, steps: if (s.turn == 1) STEP_END else STEP_ATTACK }
+        else if (s.steps == STEP_ATTACK) { ...s, steps: STEP_MAIN2 }
+        else { ...s, steps: STEP_END }
     | Attack(id) => declareAttack(s, id)
     | PassFlash =>
         // [bs] ATTACK_FLASH・BLOCK_FLASH: 2 回続けてパスするまで loop [S 8-1-2-1、8-1-4-1]。
         // 終えたら、ATTACK_FLASH は BLOCK 宣言へ、BLOCK_FLASH はバトルの解決へ。1 回目のパスなら、もう一方の席に権利が移る
-        if (s.passes >= 1) { ...s, passes: 0, step: if (s.step == STEP_ATTACK_FLASH) STEP_BLOCK else STEP_RESOLVE }
+        if (s.passes >= 1) { ...s, passes: 0, steps: if (s.steps == STEP_ATTACK_FLASH) STEP_BLOCK else STEP_RESOLVE }
         else { ...s, passes: 1, flashSeat: 1 - s.flashSeat }
     | BlockWith(id) => declareBlock(s, id)
     // ブロックを宣言しなかった場合、BLOCK_FLASH タイミングを行わずバトルの解決へ進む [bs、S 8-1-3-1]
-    | TakeLife => { ...s, step: STEP_RESOLVE }
+    | TakeLife => { ...s, steps: STEP_RESOLVE }
     | CoreReserve(n) => {
         val p = s.board[s.user]
         moved(s, { ...p, coreReserve: p.coreReserve - n }, n, false)
@@ -1474,23 +1474,23 @@ module rule {
   // 選ばずに進む所を 1 つ進める。done は「誰かが選ぶ所、または終了」に着いたか。
   // 選べるものが 1 つしか無い所も選ばずに進める (メインステップを除く。先頭の注記の「AI が決めた点」)
   pure def auto1(s: Game): { s: Game, done: bool } =
-    if (s.step == STEP_OVER or s.step == STEP_MAIN1 or s.step == STEP_MAIN2) { s: s, done: true }
-    else if (s.step == STEP_START) { s: startStep(s), done: false }
-    else if (s.step == STEP_CORE) { s: coreStep(s), done: false }
-    else if (s.step == STEP_DRAW) { s: drawStep(s), done: false }
-    else if (s.step == STEP_REFRESH) { s: refreshStep(s), done: false }
-    else if (s.step == STEP_END) { s: endStep(s), done: false }
-    else if (s.step == STEP_END_FX) { s: endFxStep(s), done: false }
-    else if (s.step == STEP_TURN_END) { s: turnEndStep(s), done: false }
-    else if (s.step == STEP_COST) { s: costStep(s), done: false }
-    else if (s.step == STEP_PAID) { s: paidStep(s), done: false }
-    else if (s.step == STEP_EFFECT) { s: effectStep(s), done: false }
-    else if (s.step == STEP_SUMMONED) { s: summonedStep(s), done: false }
-    else if (s.step == STEP_USED) { s: usedStep(s), done: false }
-    else if (s.step == STEP_ATTACKED) { s: attackedStep(s), done: false }
-    else if (s.step == STEP_BLOCKED) { s: blockedStep(s), done: false }
-    else if (s.step == STEP_RESOLVE) { s: resolveStep(s), done: false }
-    else if (s.step == STEP_BATTLE_END) { s: battleEndStep(s), done: false }
+    if (s.steps == STEP_OVER or s.steps == STEP_MAIN1 or s.steps == STEP_MAIN2) { s: s, done: true }
+    else if (s.steps == STEP_START) { s: startStep(s), done: false }
+    else if (s.steps == STEP_CORE) { s: coreStep(s), done: false }
+    else if (s.steps == STEP_DRAW) { s: drawStep(s), done: false }
+    else if (s.steps == STEP_REFRESH) { s: refreshStep(s), done: false }
+    else if (s.steps == STEP_END) { s: endStep(s), done: false }
+    else if (s.steps == STEP_END_FX) { s: endFxStep(s), done: false }
+    else if (s.steps == STEP_TURN_END) { s: turnEndStep(s), done: false }
+    else if (s.steps == STEP_COST) { s: costStep(s), done: false }
+    else if (s.steps == STEP_PAID) { s: paidStep(s), done: false }
+    else if (s.steps == STEP_EFFECT) { s: effectStep(s), done: false }
+    else if (s.steps == STEP_SUMMONED) { s: summonedStep(s), done: false }
+    else if (s.steps == STEP_USED) { s: usedStep(s), done: false }
+    else if (s.steps == STEP_ATTACKED) { s: attackedStep(s), done: false }
+    else if (s.steps == STEP_BLOCKED) { s: blockedStep(s), done: false }
+    else if (s.steps == STEP_RESOLVE) { s: resolveStep(s), done: false }
+    else if (s.steps == STEP_BATTLE_END) { s: battleEndStep(s), done: false }
     else {
       val cs = choices(s)
       if (cs.length() == 1) { s: applyChoice(s, cs[0]), done: false } else { s: s, done: true }
@@ -1506,7 +1506,7 @@ module rule {
 
   // [bs] 初期状態: デッキから 4 枚ドロー、ライフのコア 5 個、リザーブのコア 4 個 (うち 1 個はソウルコア)
   pure def newBoard(cards: List[DeckCard]): Board = {
-    deck: cards.slice(OPENING_HAND, cards.length()), hand: cards.slice(0, OPENING_HAND), field: [], trash: [], removed: [],
+    deck: cards.slice(OPENING_HAND, cards.length()), hand: cards.slice(0, OPENING_HAND), field: [], trush: [], removed: [],
     life: LIFE, coreReserve: RESERVE_CORES, coreReserveSoul: true, coreTrash: 0, coreTrashSoul: false, effects: [], fromVoid: 0,
     fresh: 0, lifeLost: false, awake: false, zeku: false
   }
@@ -1519,7 +1519,7 @@ module rule {
     val first = rngBelow(r, 2)
     advance({
       board: [newBoard(d0.out), newBoard(d1.out)],
-      first: first, player: first, turn: 1, step: STEP_ASK, rng: r,
+      first: first, player: first, turn: 1, steps: STEP_ASK, rng: r,
       user: -1, pending: [], useEff: -1, exList: [], vanRed: false, vanStella: false,
       payLeft: 0, placed: 0, placedSoul: false, back: STEP_MAIN1,
       ask: A_MULLIGAN, askSeat: first, askN: 0, askUnit: -1, picked: [], opened: [], openFresh: false, scan: 0,
@@ -1657,7 +1657,7 @@ module rule {
   pure val hiddenOpen: Token = hiddenToken(4)
 
   // トラッシュにある、EX シンボルを持つカードの枚数 (《継召》で除外できるカードの目安)
-  pure def exInTrash(p: Board): int = p.trash.select(x => info(x).exColors.length() > 0).length()
+  pure def exInTrush(p: Board): int = p.trush.select(x => info(x).exColors.length() > 0).length()
 
   // 複数のスピリットを 1 体ずつ指定する効果 (A_STORM、A_LEON) の途中は、指定し終えたスピリットを破壊した後の形にして入力にする。
   // 指定したスピリットは選び終えた時に必ず破壊されるので、先の進み方は同じ。こうすると、どれを指定したかが評価値に出る
@@ -1699,8 +1699,8 @@ module rule {
     val asked = if (s.ask == A_RITENIA) findUnit(s.board[s.askSeat], s.askUnit) else []
     val t3 = asked.foldl(s.pending.foldl(t2, (acc, c) => acc.append(deckCardToken(3, c))), (acc, u) => acc.append(unitToken(s, 3, u)))
     val t4 = s.opened.foldl(t3, (acc, c) => acc.append(if (s.openFresh) hiddenOpen else deckCardToken(4, c)))
-    val t5 = me.trash.foldl(t4, (acc, c) => acc.append(deckCardToken(5, c)))
-    val t6 = op.trash.foldl(t5, (acc, c) => acc.append(deckCardToken(6, c)))
+    val t5 = me.trush.foldl(t4, (acc, c) => acc.append(deckCardToken(5, c)))
+    val t6 = op.trush.foldl(t5, (acc, c) => acc.append(deckCardToken(6, c)))
     val t7 = me.removed.foldl(t6, (acc, c) => acc.append(deckCardToken(7, c)))
     val t8 = op.removed.foldl(t7, (acc, c) => acc.append(deckCardToken(8, c)))
     val atk = findUnit(s.board[s.player], s.attacker)
@@ -1712,13 +1712,13 @@ module rule {
         me.life, op.life, me.deck.length(), op.deck.length(), me.hand.length(), op.hand.length(),
         me.coreReserve, op.coreReserve, bit(me.coreReserveSoul), bit(op.coreReserveSoul),
         me.coreTrash, op.coreTrash, bit(me.coreTrashSoul), bit(op.coreTrashSoul),
-        me.trash.length(), op.trash.length(), fieldCores(me), fieldCores(op),
-        exInTrash(me), exInTrash(op), me.removed.length(), op.removed.length(),
+        me.trush.length(), op.trush.length(), fieldCores(me), fieldCores(op),
+        exInTrush(me), exInTrush(op), me.removed.length(), op.removed.length(),
         bit(me.lifeLost), bit(op.lifeLost), bit(me.awake), bit(op.awake), bit(me.zeku), bit(op.zeku),
         s.turn, bit(s.player == seat), bit(actor(s) == seat), bit(s.first == seat),
-        bit(s.step == STEP_MAIN1), bit(s.step == STEP_ATTACK), bit(s.step == STEP_MAIN2), bit(s.step == STEP_PAY),
-        bit(s.step == STEP_PLACE), bit(s.step == STEP_ATTACK_FLASH), bit(s.step == STEP_BLOCK), bit(s.step == STEP_BLOCK_FLASH),
-        bit(s.step == STEP_ASK)
+        bit(s.steps == STEP_MAIN1), bit(s.steps == STEP_ATTACK), bit(s.steps == STEP_MAIN2), bit(s.steps == STEP_PAY),
+        bit(s.steps == STEP_PLACE), bit(s.steps == STEP_ATTACK_FLASH), bit(s.steps == STEP_BLOCK), bit(s.steps == STEP_BLOCK_FLASH),
+        bit(s.steps == STEP_ASK)
       ].concat(range(1, ASK_COUNT + 1).foldl([], (acc, a) => acc.append(bit(s.ask == a)))).concat([
         bit(s.user == seat), bit(s.user == opp), s.payLeft, s.placed + bit(s.placedSoul), s.passes,
         bit(s.useEff == 0), bit(s.useEff == 1), s.askN, s.picked.length(), s.exList.length(),
@@ -1787,7 +1787,7 @@ module rule {
         { name: "手札", items: p.hand.foldl([], (acc, c) => acc.append(if (seat == viewer) cardItem(c, []) else backItem)) },
         { name: "使っているカード",
           items: if (s.user == seat) s.pending.foldl([], (acc, c) => acc.append(cardItem(c, useTags(s)))) else [] },
-        { name: "トラッシュ", items: p.trash.foldl([], (acc, c) => acc.append(cardItem(c, []))) },
+        { name: "トラッシュ", items: p.trush.foldl([], (acc, c) => acc.append(cardItem(c, []))) },
         { name: "除外", items: p.removed.foldl([], (acc, c) => acc.append(cardItem(c, []))) },
         { name: "オープン",
           items: if (s.user == seat) s.opened.foldl([], (acc, c) => acc.append(cardItem(c, []))) else [] },
@@ -1826,19 +1826,19 @@ module rule {
 
   // 今の状況の文
   pure def messageOf(s: Game): Text =
-    if (s.step == STEP_OVER) { text: "P{0} の勝ち (ターン {1})", nums: [playerNo(s.winner), s.turn] }
-    else if (s.step == STEP_MAIN1) { text: "ターン {0} (P{1}): メインステップ", nums: [s.turn, playerNo(s.player)] }
-    else if (s.step == STEP_ATTACK) { text: "ターン {0} (P{1}): アタックステップ", nums: [s.turn, playerNo(s.player)] }
-    else if (s.step == STEP_MAIN2) { text: "ターン {0} (P{1}): メインステップ (2 回目)", nums: [s.turn, playerNo(s.player)] }
-    else if (s.step == STEP_PAY) { text: "ターン {0}: P{1} がコストを支払う (残り {2})", nums: [s.turn, playerNo(s.user), s.payLeft] }
-    else if (s.step == STEP_PLACE)
+    if (s.steps == STEP_OVER) { text: "P{0} の勝ち (ターン {1})", nums: [playerNo(s.winner), s.turn] }
+    else if (s.steps == STEP_MAIN1) { text: "ターン {0} (P{1}): メインステップ", nums: [s.turn, playerNo(s.player)] }
+    else if (s.steps == STEP_ATTACK) { text: "ターン {0} (P{1}): アタックステップ", nums: [s.turn, playerNo(s.player)] }
+    else if (s.steps == STEP_MAIN2) { text: "ターン {0} (P{1}): メインステップ (2 回目)", nums: [s.turn, playerNo(s.player)] }
+    else if (s.steps == STEP_PAY) { text: "ターン {0}: P{1} がコストを支払う (残り {2})", nums: [s.turn, playerNo(s.user), s.payLeft] }
+    else if (s.steps == STEP_PLACE)
       { text: "ターン {0}: P{1} が、置くカードに乗せるコアを選ぶ (今 {2} 個)", nums: [s.turn, playerNo(s.user), s.placed + bit(s.placedSoul)] }
-    else if (s.step == STEP_ATTACK_FLASH)
+    else if (s.steps == STEP_ATTACK_FLASH)
       { text: "ターン {0}: フラッシュタイミング (ブロックの前)。P{1} の番", nums: [s.turn, playerNo(s.flashSeat)] }
-    else if (s.step == STEP_BLOCK) { text: "ターン {0}: P{1} がブロックするかを選ぶ", nums: [s.turn, playerNo(1 - s.player)] }
-    else if (s.step == STEP_BLOCK_FLASH)
+    else if (s.steps == STEP_BLOCK) { text: "ターン {0}: P{1} がブロックするかを選ぶ", nums: [s.turn, playerNo(1 - s.player)] }
+    else if (s.steps == STEP_BLOCK_FLASH)
       { text: "ターン {0}: フラッシュタイミング (ブロックの後)。P{1} の番", nums: [s.turn, playerNo(s.flashSeat)] }
-    else if (s.step == STEP_ASK) askMessage(s)
+    else if (s.steps == STEP_ASK) askMessage(s)
     else txt("")
 
   // sides は席の順に並べる (PC 同士の自動進行の表示は、席 1 の側を view(s, 1) から、それ以外を view(s, 0) から取る)
@@ -1901,7 +1901,7 @@ module rule {
         }
       }
     | Use(r) => {
-        val p = s.board[if (s.step == STEP_ATTACK_FLASH or s.step == STEP_BLOCK_FLASH) s.flashSeat else s.player]
+        val p = s.board[if (s.steps == STEP_ATTACK_FLASH or s.steps == STEP_BLOCK_FLASH) s.flashSeat else s.player]
         val cs = p.hand.select(x => x.id == r.id)
         val keisho = cs.foldl(false, (a, x) => keishoCands(p, x, []).length() > 0)
         {
@@ -1918,8 +1918,8 @@ module rule {
         }
       }
     | EndStep =>
-        if (s.step == STEP_MAIN1) { label: txt("メインステップを終える"), item: -1 }
-        else if (s.step == STEP_ATTACK) { label: txt("アタックステップを終える"), item: -1 }
+        if (s.steps == STEP_MAIN1) { label: txt("メインステップを終える"), item: -1 }
+        else if (s.steps == STEP_ATTACK) { label: txt("アタックステップを終える"), item: -1 }
         else { label: txt("メインステップ (2 回目) を終える"), item: -1 }
     | Attack(id) => {
         // 表示する BP は、アタックしている間の数 (『アタック中』の BP+ を含む)
@@ -1934,17 +1934,17 @@ module rule {
       }
     | TakeLife => { label: txt("ブロックしない"), item: -1 }
     | CoreReserve(n) => {
-        label: { text: if (s.step == STEP_PAY) "支払い: リザーブのコア {0} 個" else "乗せる: リザーブのコア {0} 個", nums: [n] },
+        label: { text: if (s.steps == STEP_PAY) "支払い: リザーブのコア {0} 個" else "乗せる: リザーブのコア {0} 個", nums: [n] },
         item: -1
       }
     | SoulReserve =>
-        { label: txt(if (s.step == STEP_PAY) "支払い: リザーブのソウルコア" else "乗せる: リザーブのソウルコア"), item: -1 }
+        { label: txt(if (s.steps == STEP_PAY) "支払い: リザーブのソウルコア" else "乗せる: リザーブのソウルコア"), item: -1 }
     | CoreCard(r) => {
-        label: { text: if (s.step == STEP_PAY) "支払い: {card} #{1} の上のコア {0} 個" else "乗せる: {card} #{1} の上のコア {0} 個", nums: [r.n, r.id] },
+        label: { text: if (s.steps == STEP_PAY) "支払い: {card} #{1} の上のコア {0} 個" else "乗せる: {card} #{1} の上のコア {0} 個", nums: [r.n, r.id] },
         item: r.id
       }
     | SoulCard(id) =>
-        { label: { text: if (s.step == STEP_PAY) "支払い: {card} #{0} の上のソウルコア" else "乗せる: {card} #{0} の上のソウルコア", nums: [id] }, item: id }
+        { label: { text: if (s.steps == STEP_PAY) "支払い: {card} #{0} の上のソウルコア" else "乗せる: {card} #{0} の上のソウルコア", nums: [id] }, item: id }
     | PutDone => { label: txt("乗せるコアはここまで"), item: -1 }
     | MoveDown(id) => { label: { text: "移動: {card} #{0} の上のコア 1 個をリザーブへ", nums: [id] }, item: id }
     | MoveDownSoul(id) => { label: { text: "移動: {card} #{0} の上のソウルコアをリザーブへ", nums: [id] }, item: id }
@@ -1975,7 +1975,7 @@ module rule {
     val onField = p.field.foldl([], (acc, u) => acc.append(u.card))
     and {
       // カードは、デッキ・手札・フィールド・トラッシュ・除外・使っている途中・オープン のどこかに 1 枚ずつある
-      sameCards(p.deck.concat(p.hand).concat(onField).concat(p.trash).concat(p.removed).concat(using), seat),
+      sameCards(p.deck.concat(p.hand).concat(onField).concat(p.trush).concat(p.removed).concat(using), seat),
       // コアの数は、最初の ライフ 5 + リザーブ 3 と、ボイドから置いた数の合計
       p.life + p.coreReserve + p.coreTrash + p.field.foldl(0, (a, u) => a + u.cores) + (if (s.user == seat) s.placed else 0)
         == LIFE + RESERVE_CORES + p.fromVoid,
@@ -1991,14 +1991,14 @@ module rule {
       p.field.foldl(true, (ok, u) => ok and u.cores >= 0 and unitCores(u) >= info(u.card).lv1),
       // 続いている効果: 指定したスピリットはフィールドにいる [S 4-1-4]。発揮したカードは、トラッシュか除外エリアにある
       p.effects.foldl(true, (ok, e) => ok and e.bp > 0 and findUnit(p, e.unit).length() == 1
-                                        and p.trash.concat(p.removed).select(c => c == e.card).length() == 1),
+                                        and p.trush.concat(p.removed).select(c => c == e.card).length() == 1),
       // フィールドのカードの Token は、bs/card.qnt の fieldToken の現在の BP を unitBp に替えたものと同じ
       p.field.foldl(true, (ok, u) => {
         val t = fieldToken(1, u.card.kind, asFieldCard(u), vocab)
         ok and unitToken(s, 1, u) == { ...t, nums: t.nums.replaceAt(NUM_COUNT - 3, unitBp(s, u)) }
       }),
       // 終了していなければ: ボイドから置いたコアは、ターンの回数で決まる (ターン 1 はコアステップなし)
-      (s.step != STEP_OVER) implies (p.fromVoid == turnsOf(s, seat) - (if (seat == s.first) 1 else 0)),
+      (s.steps != STEP_OVER) implies (p.fromVoid == turnsOf(s, seat) - (if (seat == s.first) 1 else 0)),
     }
   }
 
@@ -2010,16 +2010,16 @@ module rule {
     s.first == 0 or s.first == 1,
     s.turn >= 1,
     // カードを使っている途中なのは、支払い・乗せるコア・使っている途中の STEP_ASK の間だけ
-    (s.user >= 0) iff (s.step == STEP_PAY or s.step == STEP_PLACE or (s.step == STEP_ASK and isUseAsk(s.ask))),
+    (s.user >= 0) iff (s.steps == STEP_PAY or s.steps == STEP_PLACE or (s.steps == STEP_ASK and isUseAsk(s.ask))),
     s.pending.length() <= 1,
     (s.pending.length() == 1) implies (s.user >= 0),
-    (s.step == STEP_PAY or s.step == STEP_PLACE) implies (s.pending.length() == 1),
+    (s.steps == STEP_PAY or s.steps == STEP_PLACE) implies (s.pending.length() == 1),
     (s.user < 0) implies (s.useEff == -1 and s.exList.length() == 0 and s.opened.length() == 0 and not(s.vanRed) and not(s.vanStella)),
     s.payLeft >= 0,
     s.placed >= 0,
-    (s.step == STEP_PAY) implies (s.payLeft > 0),
+    (s.steps == STEP_PAY) implies (s.payLeft > 0),
     // STEP_ASK の時だけ、選ぶ内容と選ぶ席がある
-    (s.step == STEP_ASK) iff (s.ask != A_NONE),
+    (s.steps == STEP_ASK) iff (s.ask != A_NONE),
     (s.ask != A_NONE) iff (s.askSeat == 0 or s.askSeat == 1),
     (s.ask == A_NONE) implies (s.askSeat == -1 and s.picked.length() == 0 and s.askN == 0),
     s.ask >= A_NONE, s.ask <= ASK_COUNT,
@@ -2030,28 +2030,28 @@ module rule {
     // マリガンは最初のターンが始まる前だけ
     (s.ask == A_MULLIGAN) implies (s.turn == 1 and s.board[s.first].fromVoid == 0),
     // [bs] ターン 1 には ATTACK と 2 回目の MAIN が無い
-    (s.turn == 1) implies (s.attacker < 0 and s.step != STEP_ATTACK and s.step != STEP_MAIN2 and s.step != STEP_ATTACK_FLASH
-                               and s.step != STEP_BLOCK and s.step != STEP_BLOCK_FLASH),
+    (s.turn == 1) implies (s.attacker < 0 and s.steps != STEP_ATTACK and s.steps != STEP_MAIN2 and s.steps != STEP_ATTACK_FLASH
+                               and s.steps != STEP_BLOCK and s.steps != STEP_BLOCK_FLASH),
     // 同一局面 [U]: 控えがあるのは、メインステップの間だけ。今の局面の控えは、その中に 1 つだけある
-    (s.trail.length() > 0) implies ((s.step == STEP_MAIN1 or s.step == STEP_MAIN2)
+    (s.trail.length() > 0) implies ((s.steps == STEP_MAIN1 or s.steps == STEP_MAIN2)
                                       and s.trail.select(k => k == placeKey(s)).length() == 1),
     s.repeat implies (s.trail.length() > 0),
     // PC が選べる (同一局面にならない) 選択肢が必ずある: メインステップでは、ステップを終える選択肢。ほかの所には、同一局面になる選択肢が無い
-    (s.step == STEP_MAIN1 or s.step == STEP_MAIN2) implies not(repeated(nextState(s, EndStep))),
+    (s.steps == STEP_MAIN1 or s.steps == STEP_MAIN2) implies not(repeated(nextState(s, EndStep))),
     // 評価値が上がる時だけ PC が選ぶ選択肢 [U2] も、メインステップだけにある (ステップを終える選択肢は、いつでも選べる)
-    (s.step != STEP_MAIN1 and s.step != STEP_MAIN2) implies (choices(s).select(c => needsGain(c)).length() == 0),
+    (s.steps != STEP_MAIN1 and s.steps != STEP_MAIN2) implies (choices(s).select(c => needsGain(c)).length() == 0),
     // アタックしているスピリットがあるのは、バトルの間だけ
-    (s.attacker >= 0) iff (s.step == STEP_ATTACK_FLASH or s.step == STEP_BLOCK or s.step == STEP_BLOCK_FLASH
+    (s.attacker >= 0) iff (s.steps == STEP_ATTACK_FLASH or s.steps == STEP_BLOCK or s.steps == STEP_BLOCK_FLASH
                              or (s.user >= 0 and (s.back == STEP_ATTACK_FLASH or s.back == STEP_BLOCK_FLASH))
                              or s.ask == A_AWAKE),
     (s.blocker >= 0) implies (s.attacker >= 0),
     // 終了するのは勝敗が付いた時だけ。負けた席は、ライフが 0 か、デッキが 0 枚
-    (s.step == STEP_OVER) iff (s.winner >= 0),
+    (s.steps == STEP_OVER) iff (s.winner >= 0),
     (s.winner >= 0) implies (s.board[1 - s.winner].life == 0 or s.board[1 - s.winner].deck.length() == 0),
     // 誰かが選ぶ所 (または終了) まで進んでいる
     auto1(s).done,
     // 選べるものが 1 つだけの局面は、メインステップだけ
-    (choices(s).length() == 1) implies (s.step == STEP_MAIN1 or s.step == STEP_MAIN2),
+    (choices(s).length() == 1) implies (s.steps == STEP_MAIN1 or s.steps == STEP_MAIN2),
     // 相手の手札は裏向きでしか見えない
     allHidden(view(s, 0).sides[1].zones[1].items),
     allHidden(view(s, 1).sides[0].zones[1].items),

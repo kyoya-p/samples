@@ -77,11 +77,11 @@ const canon = (s, actor, byKind = false) => {
       card.id === attacker, card.id === blocker, card.id === askUnit, picked.includes(card.id), i < s.scan]);
   };
   const side = (p, own) => {
-    const { deck, hand, field, trash, removed, effects: lasting, fresh, coreReserveSoul, ...others } = p;
+    const { deck, hand, field, trush, removed, effects: lasting, fresh, coreReserveSoul, ...others } = p;
     const known = hand.length - (own ? 0 : fresh);
     const target = id => field.filter(u => u.card.id === id).map(u => unitCode(u.card));
     return [others, broken ? null : coreReserveSoul, deck.map(code), codes(hand.slice(0, known)), codes(hand.slice(known)), field.map(unit).sort(),
-      codes(trash), codes(removed), lasting.map(e => JSON.stringify([code(e.card), e.bp, target(e.unit)])).sort()];
+      codes(trush), codes(removed), lasting.map(e => JSON.stringify([code(e.card), e.bp, target(e.unit)])).sort()];
   };
   return JSON.stringify([rest, where(attacker), where(blocker), where(askUnit), picked.length, codes(pending), codes(exList),
     opened.map(c => JSON.stringify([code(c), picked.includes(c.id)])).sort(), board.map((p, i) => side(p, i === actor))]);
@@ -127,7 +127,7 @@ const unitsText = p => p.field.map(u => u.card.kind + ':' + u.cores + (u.soul ? 
     const gameSeed = 1000 * seed + g;
     let info = await need('/api/rule/initial', { seed: gameSeed });
     if (g % 2 === 1) {
-      while (info.state.step !== STEP_MAIN1) {
+      while (info.state.steps !== STEP_MAIN1) {
         const cs = (await need('/api/rule/choices', { state: info.state })).choices;
         info = await need('/api/rule/next', { state: info.state, choice: cs[cs.length - 1].choice });
       }
@@ -153,7 +153,7 @@ const unitsText = p => p.field.map(u => u.card.kind + ':' + u.cores + (u.soul ? 
         const t = (tags[c.choice.tag] = tags[c.choice.tag] || { choices: 0, marked: 0 });
         t.choices++; stat.choices++;
         if (c.repeat) { t.marked++; stat.marked++; if (!CORE_MOVES.includes(c.choice.tag)) stat.markedOther++; }
-        const where = { seed: gameSeed, ply, step: s.step, choice: c.choice };
+        const where = { seed: gameSeed, ply, step: s.steps, choice: c.choice };
         const isMove = CORE_MOVES.includes(c.choice.tag);
         if (isMove) { if (c.noGain) stat.noGain++; else stat.gain++; }
         if (typeof value !== 'number' || c.noGain !== (isMove && c.value <= value + 1e-12)) {
@@ -175,7 +175,7 @@ const unitsText = p => p.field.map(u => u.card.kind + ':' + u.cores + (u.soul ? 
         if (n.state.repeat !== c.repeat) { stat.stateBad++; example({ 種類: '次の局面の repeat が選択肢の印と違う', ...where, 印: c.repeat, 局面: n.state.repeat }); }
         if (!past.has(key) && pastKind.has(canon(n.state, n.actor, true))) stat.sameContent++;
       }
-      if (cs.every(c => c.repeat || c.noGain)) { stat.stuck++; example({ 種類: '印の無い選択肢が無い', seed: gameSeed, ply, step: s.step }); }
+      if (cs.every(c => c.repeat || c.noGain)) { stat.stuck++; example({ 種類: '印の無い選択肢が無い', seed: gameSeed, ply, step: s.steps }); }
 
       // (7) コアを 1 つ動かした局面から、今の局面に戻す選択肢の評価値
       const moves = cs.map((c, i) => i).filter(i => CORE_MOVES.includes(cs[i].choice.tag) && next[i] !== null && keys[i] !== now);
@@ -194,7 +194,7 @@ const unitsText = p => p.field.map(u => u.card.kind + ':' + u.cores + (u.soul ? 
       // (4) 控えなし
       const bare = (await need('/api/rule/choices', { state: { ...s, trail: [], repeat: false } })).choices;
       const plain = l => JSON.stringify(l.map(c => [c.choice, c.value]));
-      if (plain(bare) !== plain(cs)) { stat.bareBad++; example({ 種類: '控えを消すと選択肢が変わる', seed: gameSeed, ply, step: s.step }); }
+      if (plain(bare) !== plain(cs)) { stat.bareBad++; example({ 種類: '控えを消すと選択肢が変わる', seed: gameSeed, ply, step: s.steps }); }
       else bare.forEach((c, i) => {
         if (keys[i] !== null && c.repeat !== (keys[i] === now)) {
           stat.bareMarkBad++;

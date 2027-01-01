@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import ssl
 import threading
 import time
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
@@ -20,6 +20,8 @@ from .engine import PARAMS, BadImage, Engine, Stale, decode
 from .tracker import UNK      # 🤖 AI 追記 (2026-12-29)
 
 MAX_BODY = 24_000_000
+MAX_JSON = 100_000                                                                          # 🤖 AI 追記 (2026-12-31)
+MAY_BE_ZERO = {"queue_ms", "shot_wait_s", "low_mem_mb", "still_max", "occluded_keep_s"}     # 0 が「使わない・待たない」の意味になる設定
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"}
 CID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
@@ -101,6 +103,7 @@ class App:
         self.root, self.eng = root, engine
         self.no_auth = no_auth
         self.tokens = security.Tokens(root / "data" / "secrets.json")
+        self.names = security.own_names()      # 🤖 AI 追記 (2026-12-30): 無認証時に Host として認める名前
         self.web = root / "web"
         self.http_port, self.https_port = http_port, https_port
         self.verdict_file = root / "data" / "verdicts.jsonl"
@@ -145,12 +148,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.server.app
 
     # ---- 入出力 ----
+    # 🤖 AI 追記 (2026-12-30): 無認証時は、別サイトのページへの画像・映像の埋め込みをブラウザに断らせる。http の LAN アドレス宛ての GET には
+    # Origin も Sec-Fetch-* も付かず、サーバ側では自分の画面からの要求と区別できないため
+    def embed_policy(self) -> dict:
+        return {"Cross-Origin-Resource-Policy": "same-origin", "X-Frame-Options": "DENY"} if self.app.no_auth else {}
+
     def send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
         self.send_response(code)
         for k, v in {"Content-Type": ctype, "Content-Length": str(len(body)), "Cache-Control": "no-store",
                      "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
                      "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-                     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()", **(extra or {})}.items():
+                     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()", **self.embed_policy(), **(extra or {})}.items():      # 🤖 AI 修正 (2026-12-30)
             self.send_header(k, v)
         if self.close_connection:
             self.send_header("Connection", "close")
@@ -193,9 +201,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.raw
 
     def body_json(self) -> dict:
+        # 🤖 AI 修正 (2026-12-31): 1e999 (無限大) や不完全な文字が端末の状態に 1 件入ると、/api/state が JSON として壊れて全画面が止まった
+        def finite(s):
+            if not math.isfinite(float(s)):
+                raise ValueError(s)
+            return float(s)
+        if len(self.raw) > MAX_JSON:                 # 解析すると元の 25 倍ほどのメモリを使う。ログイン前でも送れるため小さく抑える
+            raise HttpError(413, "JSON が大きすぎる")
         try:
-            j = json.loads(self.body() or b"{}")
-        except ValueError as e:
+            j = json.loads(self.body() or b"{}", parse_float=finite, parse_constant=finite, parse_int=lambda s: int(s) if len(s) < 19 else finite("inf"))
+            json.dumps(j, ensure_ascii=False).encode()
+        except (ValueError, RecursionError) as e:
             raise HttpError(400, "JSON として読めない") from e
         if not isinstance(j, dict):
             raise HttpError(400, "JSON オブジェクトが必要")
@@ -208,8 +224,9 @@ class Handler(BaseHTTPRequestHandler):
         h = self.headers.get("Authorization", "")
         if h.startswith("Bearer "):
             return self.app.tokens.role(h[7:].strip()), False
-        c = SimpleCookie(self.headers.get("Cookie", ""))
-        return (self.app.tokens.role(c["bss"].value), True) if "bss" in c else (None, False)
+        # 🤖 AI 修正 (2026-12-31): Cookie は同じ PC の別アプリの分も届く。SimpleCookie は値が JSON の物などがあると全体を捨て、ログイン済みでも 401 になった
+        m = re.search(r"(?:^|;)\s*bss=([^;\s]+)", self.headers.get("Cookie", ""))
+        return (self.app.tokens.role(m[1]), True) if m else (None, False)
 
     # ---- 振り分け ----
     def do_GET(self):
@@ -223,6 +240,9 @@ class Handler(BaseHTTPRequestHandler):
         self.q = {k: v[0] for k, v in parse_qs(u.query).items()}
         self.raw, self.unread = b"", bool(self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"))
         try:
+            # 🤖 AI 修正 (2026-12-30): 無認証時は、別サイトのページがブラウザに送らせた要求を本文の処理前に断る (App・curl・自分の画面は通す)
+            if self.app.no_auth and (why := security.foreign(method, u.path, "https" if self.server.ctx else "http", self.headers, self.app.names)):
+                raise HttpError(403, why)
             if (method, u.path) == ("POST", "/api/login"):
                 self.read_body()
                 return self.login()
@@ -252,8 +272,18 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, TimeoutError, ssl.SSLError):
             self.close_connection = True
         except Exception as e:  # noqa: BLE001
+            if self.app.eng.stopping.is_set():            # 🤖 AI 追記 (2026-12-31): 終了の途中に届いた要求は、不具合として記録しない
+                return self.fail(503, "認識App の終了中")
             self.app.eng.log("error", "http_error", path=u.path, error=f"{type(e).__name__}: {e}")
             self.fail(500, "内部エラー (events を参照)")
+
+    @staticmethod
+    def whole(src: dict, key: str, default: int) -> int:
+        """🤖 AI 追記 (2026-12-31): 整数の指定。数値でなければ 400 (従来は 500)。"""
+        try:
+            return int(src.get(key, default))
+        except (TypeError, ValueError, OverflowError) as e:
+            raise HttpError(400, f"{key} は整数で指定") from e
 
     def fail(self, code, msg):
         if self.unread:
@@ -322,7 +352,8 @@ class Handler(BaseHTTPRequestHandler):
         c = self.cid()
         cam = self.app.eng.cam(c)
         # 🤖 AI 修正 (2026-12-29/30): Fable server.py 参考 — スチル処理優先フラグ + 2400px 上限展開縮小
-        cam.still_busy = True
+        with cam.shot_lock:
+            cam.still_busy += 1                      # 🤖 AI 修正 (2026-12-31): 自動の静止画と利用者のスチルが重なるため件数で数える
         shot = None
         try:
             img = decode(self.body(), max_long=2400)
@@ -331,7 +362,8 @@ class Handler(BaseHTTPRequestHandler):
                 shot = self.app.eng.new_manual_shot(c, img)
             r = self.app.eng.recognize(img, camera=c, shot=shot)
         finally:
-            cam.still_busy = False
+            with cam.shot_lock:
+                cam.still_busy -= 1
             if shot:
                 shot.done.set()
         self.app.eng.log("info", "still", camera=c, size=r["size"], nos=[x["cardNo"] for x in r["cards"]], ms=r["ms"]["total"], shot=shot.id if shot else 0)
@@ -339,15 +371,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def h_telemetry(self):
         j = self.body_json()
-        c = self.app.eng.cam(self.cid())
+        c = self.app.eng.cams.get(self.cid())        # 🤖 AI 修正 (2026-12-31): 映像を送っていないカメラを作らない (期限切れにならず残った)
         num = ("battery", "thermal", "capture_ms", "encode_ms", "rtt_ms", "fps", "width", "height", "dropped", "temp_c", "free_mb")
         t = {k: float(j[k]) for k in num if isinstance(j.get(k), (int, float))}
         t.update({k: bool(j[k]) for k in ("charging", "torch", "power_save") if k in j})
         t.update({k: str(j[k])[:120] for k in ("device", "os", "app", "kind") if k in j})
         t["at"] = round(time.time(), 1)
-        c.telemetry = t
-        for e in list(j.get("errors") or [])[:10]:
-            self.app.eng.log("warn", "camera_error", camera=c.id, error=str(e)[:300])
+        if c:
+            c.telemetry = t
+        for e in (j["errors"] if isinstance(j.get("errors"), list) else [])[:10]:
+            self.app.eng.log("warn", "camera_error", camera=self.cid(), error=str(e)[:300])
         self.json({"ok": True})
 
     # ---- 利用者 ----
@@ -359,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
         self.q["cam"] = str(self.body_json().get("cam") or "") or self.one_cam()
         c = self.cid()
         s = self.app.eng.shoot(c)
-        self.json({"id": s.id, "cam": c, "source": s.source, "image": f"/api/shot.jpg?cam={c}&id={s.id}", "waited_ms": round((time.time() - s.at) * 1e3),
+        self.json({"id": s.id, "at": s.at, "cam": c, "source": s.source, "image": f"/api/shot.jpg?cam={c}&id={s.id}", "waited_ms": round((time.time() - s.at) * 1e3),
                    **{k: s.res[k] for k in ("profile", "count", "size", "ms", "cards")}})
 
     def h_shot_img(self):
@@ -370,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def h_recognize_overlay(self):
         from . import overlay
-        img = decode(self.body())
+        img = decode(self.body(), max_long=2400)      # 🤖 AI 修正 (2026-12-31): /api/recognize と同じ大きさで認識する
         r = self.app.eng.recognize(img, self.q.get("profile"))
         self.jpeg(overlay.draw(img, r["cards"], 1600))
 
@@ -384,11 +417,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, b, "image/jpeg")
 
     def h_mjpeg(self):
-        c = self.app.eng.cam(self.one_cam())
+        c = self.app.eng.cams[self.one_cam()]        # 🤖 AI 修正 (2026-12-31): 見る側の指定でカメラを作らない
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=bss")
         self.send_header("Cache-Control", "no-store"); self.send_header("Connection", "close")
+        for k, v in self.embed_policy().items():      # 🤖 AI 追記 (2026-12-30)
+            self.send_header(k, v)
         self.end_headers()
         last = -1
         while not self.app.eng.stopping.is_set():
@@ -417,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         if not is_card_no(no):
             raise HttpError(400, "カードNo の形式が不正 (例 26RBS01-039, BS72-CX03)")
         self.q["cam"] = str(j.get("cam", ""))
-        self.json(self.app.eng.correct(self.cid(), int(j.get("track", -1)), int(j.get("gen", -1)), no, " ".join(str(j.get("name") or "").split())[:60]))
+        self.json(self.app.eng.correct(self.cid(), self.whole(j, "track", -1), self.whole(j, "gen", -1), no, " ".join(str(j.get("name") or "").split())[:60]))
 
     def h_catalog(self):
         # 🤖 AI 修正 (2026-12-28): 学習分の空名が公式名を上書きしないよう catalog 側で検索
@@ -425,8 +460,14 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"total": len(c), "items": [{"no": k, "name": v} for k, v in c.search(self.q.get("q", ""))]})
 
     def h_verdicts(self):
-        f = self.app.verdict_file
-        self.json({"items": [json.loads(x) for x in f.read_text("utf-8").splitlines()[-50:]] if f.exists() else []})
+        # 🤖 AI 修正 (2026-12-31): splitlines はコメント中の U+2028 などでも区切り、書きかけの行も含めて 1 行でも読めないと 500 になった
+        f, items = self.app.verdict_file, []
+        for x in f.read_text("utf-8", errors="replace").split("\n") if f.exists() else []:
+            try:
+                items.append(json.loads(x))
+            except ValueError:
+                pass
+        self.json({"items": items[-50:]})
 
     def h_verdict(self):
         j = self.body_json()
@@ -457,7 +498,8 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.q.get("ip") or next(iter(security.lan_ips()), "127.0.0.1")
         if a.no_auth:
             web = f"https://{ip}:{a.https_port}/camera"
-            app = f"bscouter://pair?h={ip}&p={a.https_port}&fp={a.fingerprint}"
+            # 🤖 AI 修正 (2026-12-30): t が無いと App が QR を拒否するため、秘密ではない固定の文字列を入れる
+            app = f"bscouter://pair?h={ip}&p={a.https_port}&t={security.NO_AUTH_TOKEN}&fp={a.fingerprint}"
         else:
             tok = quote(a.tokens.t["camera"])
             web = f"https://{ip}:{a.https_port}/camera#t={tok}"
@@ -479,8 +521,8 @@ class Handler(BaseHTTPRequestHandler):
                    "params": {"engine": PARAMS, "detector": DEFAULTS}})
 
     def h_events(self):
-        self.json({"events": self.app.eng.log.query(int(self.q.get("since", 0)), self.q.get("level"), self.q.get("event"),
-                                                    min(int(self.q.get("limit", 200)), 800))})
+        self.json({"events": self.app.eng.log.query(self.whole(self.q, "since", 0), self.q.get("level"), self.q.get("event"),
+                                                    min(self.whole(self.q, "limit", 200), 800))})
 
     def h_tracks(self):
         c = self.app.eng.cams[self.one_cam()]
@@ -520,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
         d = self.app.eng.root / "data" / "snapshots"
         items = []
         if d.exists():
-            for p in sorted(d.glob("*.zip"), reverse=True)[:20]:
+            for p in sorted(d.glob("*.zip"), reverse=True)[:40]:      # 🤖 AI 修正 (2026-12-31): 自動 20 件 + 利用者の操作 20 件
                 try:
                     with zipfile.ZipFile(p, "r") as z:
                         names = z.namelist()
@@ -530,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"items": items})
 
     def h_card(self):
-        im = self.app.eng.card_image(self.one_cam(), int(self.q.get("slot", 1)), self.q.get("view", "crop"))
+        im = self.app.eng.card_image(self.one_cam(), self.whole(self.q, "slot", 1), self.q.get("view", "crop"))
         if im is None:
             raise HttpError(404, "カードなし")
         self.jpeg(im, 92)
@@ -538,18 +580,22 @@ class Handler(BaseHTTPRequestHandler):
     def h_params(self):
         self.json({"engine": self.app.eng.params, "detector": self.app.eng.det_params})
 
+    # 🤖 AI 修正 (2026-12-31): 0 を受け付けて以後の全フレームが 500 になった。1 件でも誤りがあれば何も変えない
     def h_set_params(self):
-        e, done = self.app.eng, {}
+        e, new = self.app.eng, {}
+        num = lambda x: type(x) in (int, float)  # noqa: E731
         for k, v in self.body_json().items():
-            for cur, base in ((e.params, PARAMS), (e.det_params, DEFAULTS)):
-                if k in base:
-                    if type(base[k]) in (int, float) and type(v) in (int, float) or type(v) is type(base[k]):
-                        cur[k] = done[k] = v
-                    else:
-                        raise HttpError(400, f"{k}: 型が違う")
-                    break
-            else:
+            cur, base = next(((c, b[k]) for c, b in ((e.params, PARAMS), (e.det_params, DEFAULTS)) if k in b), (None, None))
+            if cur is None:
                 raise HttpError(400, f"未知のパラメータ: {k}")
+            if not (num(base) and num(v) or type(v) is type(base)):
+                raise HttpError(400, f"{k}: 型が違う")
+            if type(base) is not bool and not (v == 0 and k in MAY_BE_ZERO) and (v == [] or any(not num(x) or x <= 0 for x in (v if isinstance(v, list) else [v]))):
+                raise HttpError(400, f"{k}: 値が範囲外")
+            new[k] = cur, v
+        for k, (cur, v) in new.items():
+            cur[k] = v
+        done = {k: v for k, (_, v) in new.items()}
         for c in e.cams.values():
             c.det.p.update(e.det_params)
         e.log("info", "params", **done)
@@ -572,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"file": str(self.app.eng.snapshot(self.one_cam(), str(j.get("note", ""))[:300]))})
 
     def h_evaluate(self):
-        img = decode(self.body())
+        img = decode(self.body(), max_long=2400)      # 🤖 AI 修正 (2026-12-31): /api/recognize と同じ大きさで認識する
         exp = [x for x in self.q.get("expect", "").upper().split(",") if x]
         out = []
         for p in self.app.eng.models()["profiles"]:

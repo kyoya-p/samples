@@ -2,11 +2,13 @@
 package jp.local.bscouter
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.BatteryManager
 import android.os.Build
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("pair", MODE_PRIVATE) }
     private val net = Executors.newSingleThreadExecutor()            // 撮影解析と送信を同じ1本で行い、フレームを溜めない
     private val aux = Executors.newSingleThreadScheduledExecutor()   // 端末状態と静止画
+    private val photos = Executors.newFixedThreadPool(2)             // 🤖 AI 追記 (2026-12-31): 自動の静止画の認識を待つ間も、PC が要求した静止画と端末状態を送る
     private val pacer = Pacer(SystemClock::elapsedRealtime)
     private val errors = ConcurrentLinkedQueue<String>()
     private val sent = ArrayDeque<Long>()
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var camera: Camera? = null
     private var capture: ImageCapture? = null
     private var torch = false
+    private var facing = -1      // 🤖 AI 追記 (2026-12-31): 撮影を始めた時の画面の向き
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) start() else say("カメラの権限が必要。設定 > アプリ > BSCardScouter > 権限 で許可。")
@@ -166,6 +170,7 @@ class MainActivity : ComponentActivity() {
         provider.unbindAll()
         camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, an, capture)
         light.isEnabled = camera?.cameraInfo?.hasFlashUnit() == true
+        facing = preview.display?.rotation ?: -1
         running = true; toggle.text = "停止"
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -215,7 +220,7 @@ class MainActivity : ComponentActivity() {
 
     // 🤖 AI 修正 (2026-12-29): shot を追加
     private fun still(c: ServerClient, shot: Int) {
-        capture?.takePicture(aux, object : ImageCapture.OnImageCapturedCallback() {
+        capture?.takePicture(photos, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 try {
                     val b = image.use { it.planes[0].buffer.let { p -> ByteArray(p.remaining()).also(p::get) } }
@@ -234,6 +239,7 @@ class MainActivity : ComponentActivity() {
             pacer.charging = (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
             val c = client ?: return
             if (!running) return
+            if (ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.lowMemory) shrink("lowMemory")
             val rt = Runtime.getRuntime()
             c.sendTelemetry(JSONObject()
                 .put("kind", "android").put("device", "${Build.MANUFACTURER} ${Build.MODEL}").put("os", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})").put("app", "1.0.0")
@@ -247,13 +253,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || !running || width <= 960) return
-        errors.add("メモリ逼迫 (level $level): 送信画像を 960px に縮小"); width = 960; start()
+        if (level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) shrink("level $level")
+    }
+
+    // 🤖 AI 追記 (2026-12-31): API 34 以降は使用中の onTrimMemory が届かないため、telemetry からも確かめる
+    private fun shrink(why: String) {
+        if (!running || width <= 960) return
+        errors.add("メモリ逼迫 ($why): 送信画像を 960px に縮小"); width = 960; runOnUiThread { start() }
+    }
+
+    // 🤖 AI 追記 (2026-12-31): 回転しても画面を作り直さないため、撮影の向きは始めた時のまま。送信画像が横倒しになり枠がずれるので、始め直す
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (running && preview.display?.rotation != facing) start()
     }
 
     override fun onStop() { super.onStop(); if (running && !isChangingConfigurations) stop() }
 
-    override fun onDestroy() { super.onDestroy(); net.shutdown(); aux.shutdownNow() }
+    override fun onDestroy() { super.onDestroy(); net.shutdown(); aux.shutdownNow(); photos.shutdown() }
 
     private fun fail(m: String) { errors.add(m); say(m) }
 

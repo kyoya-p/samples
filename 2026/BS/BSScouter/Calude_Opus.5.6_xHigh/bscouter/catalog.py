@@ -21,6 +21,13 @@ import numpy as np
 CARD_W, CARD_H = 290, 420          # 特徴抽出時の基準カードサイズ (px)
 FEATS_PER_CARD = 220
 THUMB_W, THUMB_H = 32, 46
+# 🤖 AI 追記 (2026-12-31): 画面端で切れたカードに求める、2 位の番号との類似度の差 (特徴点の一致が min_inliers 以上の時、未満の時)。
+# 未登録のカードが切れて写る模擬 189,830 通りで、別番号の差が 0.25 以上は 3 通り (最大 0.27。粗い角度の模擬では 0.29)。実機で切れた 039 は一致 14〜29 点・差 0.26〜0.33
+CUT_MARGIN, CUT_MARGIN_FEW = 0.25, 0.35
+# 🤖 AI 追記 (2026-12-31): 重なって一部しか見えないカードに求める、2 位の番号との差 (絵柄が見えている時、下側の文章の欄だけの時)。
+# 文章の欄だけなら、未登録のカードの 6 割に類似度 0.6 以上の別番号がある。採取画像と合成の 92 件で、正しい番号の差は絵柄ありなら 0.099 以上、誤った番号の差は 0.011 以下
+PART_LEAD, PART_LEAD_LOW = 0.05, 0.15
+THUMB_SIM, THUMB_MARGIN = 0.70, 0.20    # 🤖 AI 追記 (2026-12-30): 縮小絵柄だけで番号を決める条件 (実測: 別番号は最大 0.68 / 0.16、正しい番号は 0.73 / 0.26 以上)
 
 
 def base_no(card_id: str) -> str:
@@ -104,6 +111,14 @@ def similarity(a: np.ndarray, b: np.ndarray) -> float:
     return 0.5 * _ncc(ha[2:-2, 3:-3], hb[2:-2, 3:-3]) + 0.5 * _ncc(a[3:23, 3:-3], b[3:23, 3:-3])
 
 
+# 🤖 AI 追記 (2026-12-30): 全カードとの一括比較用
+def _thumb_vec(a: np.ndarray) -> np.ndarray:
+    """縮小絵柄をベクトルにする。2 つの内積が similarity() と同じ値になる。"""
+    a = cv2.GaussianBlur(a, (3, 3), 0).astype(np.float32)
+    v = [x - x.mean((0, 1)) for x in ((a - cv2.GaussianBlur(a, (0, 0), 5))[2:-2, 3:-3], a[3:23, 3:-3])]
+    return np.concatenate([(x / (np.sqrt(2 * (x * x).sum()) + 1e-6)).ravel() for x in v])
+
+
 def _ncc(a, b) -> float:
     a = a - a.mean((0, 1)); b = b - b.mean((0, 1))
     return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
@@ -114,6 +129,54 @@ def masked_similarity(a: np.ndarray, b: np.ndarray, vis_mask: np.ndarray, *, min
     """vis_mask (>0 が露出領域、THUMB_H x THUMB_W) 上の可視ピクセルのみで正規化平滑化類似度を算出する。"""
     from .occlude import masked_similarity_norm
     return masked_similarity_norm(a, b, vis_mask, min_px=min_px, min_ratio=min_ratio)
+
+
+# 🤖 AI 追記 (2026-12-30): 画面端で切れたカード用。画面外の黒を比べると相関が下がり、写っていても番号が出なかった
+def in_frame(H: np.ndarray, w: int, h: int) -> np.ndarray:
+    """カード (縮小絵柄の座標) のうち、w x h の画像内に写っている画素を 255 にしたマスク。H はカタログ座標 -> 画像座標。"""
+    x, y = np.meshgrid((np.arange(THUMB_W) + 0.5) * CARD_W / THUMB_W, (np.arange(THUMB_H) + 0.5) * CARD_H / THUMB_H)
+    p = cv2.perspectiveTransform(np.dstack([x, y]), H)
+    return ((p >= 0) & (p < [w, h])).all(2).astype(np.uint8) * 255
+
+
+# 🤖 AI 追記 (2026-12-30): 見える範囲が狭いと、枠の同じ別番号どうしも 0.9 以上似る。候補 1 枚の相関だけでは番号を決められない
+def masked_similarity_all(th: np.ndarray, stack: np.ndarray, vis_mask: np.ndarray, min_px: int = 36, min_ratio: float = 0.14) -> np.ndarray:
+    """縮小絵柄 th と全カード (stack: THUMB_H x THUMB_W x 3N) の、可視領域だけの類似度 (N 個)。式は masked_similarity と同じ。"""
+    from .occlude import _norm_blur
+    m = (vis_mask > 0).astype(np.float32)
+    ys, xs = (slice(2, -2), slice(3, -3)) if m.mean() >= 0.30 else (slice(1, -1), slice(1, -1))
+    m_all, m_top = vis_mask[ys, xs] > 0, vis_mask[3:23, 2:-2] > 0
+    if m.mean() < min_ratio * 0.8 or int(m_all.sum()) < max(min_px, int(m_all.size * min_ratio)):
+        return np.full(stack.shape[2] // 3, -1.0, np.float32)
+
+    def parts(im):
+        a = _norm_blur(im.astype(np.float32), m, (3, 3), 0)
+        hi = (a - _norm_blur(a, m, (0, 0), 5))[ys, xs][m_all]
+        return [hi, a[3:23, 2:-2][m_top]] if int(m_top.sum()) >= max(20, int(m_top.size * 0.14)) else [hi]
+
+    def unit(v):                                          # (画素, 3N) -> 色ごとに平均を引き、カードごとに長さ 1
+        v = (v - v.mean(0)).reshape(len(v), -1, 3)
+        return v / (np.sqrt((v * v).sum((0, 2), keepdims=True)) + 1e-6)
+
+    ref = [unit(v)[:, 0] for v in parts(th)]
+    out = [np.mean([np.einsum("pc,pkc->k", r, unit(v)) for r, v in zip(ref, parts(stack[:, :, i:i + 126]))], axis=0)
+           for i in range(0, stack.shape[2], 126)]        # OpenCV 5 の上限 128 チャンネルごとに分ける
+    return np.concatenate(out)
+
+
+def part_lead(no: str, known) -> tuple[float, float]:
+    """重なったカードに求める差 (絵柄が見えている時、文章の欄だけの時)。known: 同じ場面で決まっている番号。同じカードの 2 枚目なら、似た別番号があっても採る"""
+    return (-1.0, -1.0) if no in known else (PART_LEAD, PART_LEAD_LOW)
+
+
+def visible_similarity(th: np.ndarray, thumbs: list, num: np.ndarray, c: int, vis_mask: np.ndarray, margin: float = CUT_MARGIN, low: float | None = None, **area) -> float:
+    """カード c との可視領域だけの類似度。番号を決められない時 (同じ範囲で別の番号とも似ている) は -1。low: 絵柄が写っていない時に求める差 (無ければ決めない)"""
+    if float((vis_mask[3:23, 2:-2] > 0).mean()) < 0.14:
+        if low is None:
+            return -1.0
+        margin = low
+    sims = masked_similarity_all(th, np.concatenate(thumbs, 2), vis_mask, **area)
+    return float(sims[c]) if sims[c] - sims[num != num[c]].max(initial=-1.0) >= margin else -1.0
 
 
 @dataclass
@@ -129,6 +192,7 @@ class Match:
     source: str = "official"
     runner_up: list = field(default_factory=list)
     occluded: bool = False
+    ref: np.ndarray | None = None      # 🤖 AI 追記 (2026-12-31): 当たった登録の縮小絵柄。学習の取り消しで、どの登録かを指す
 
 
 class Catalog:
@@ -141,7 +205,11 @@ class Catalog:
         self._xy: list[np.ndarray] = []
         self._des: list[np.ndarray] = []
         self._thumb: list[np.ndarray] = []
+        self._human: list[bool] = []              # 🤖 AI 追記 (2026-12-31): 人の訂正で覚えた登録か (印字の読みと食い違っても取り消さない)
+        self.broken: list[str] = []               # 🤖 AI 追記 (2026-12-31): 読めなかったファイル
+        self.save_error = ""                      # 🤖 AI 追記 (2026-12-31): 学習内容を保存できていない理由
         self._flat = None
+        self._tvec = None                         # 🤖 AI 追記 (2026-12-30): (_flat, 縮小絵柄のベクトル)
         self._qlock = threading.Lock()
         self.set_codes: set[str] = set()
         # 🤖 AI 追記 (2026-12-28): No -> カード名。公式 (names.json と公式カタログ) を優先し、無い No だけ OCR・人の入力で補う
@@ -154,42 +222,61 @@ class Catalog:
     # ---- 永続化 ----
     def load(self) -> "Catalog":
         with self.lock:
-            self.ids, self.names, self.sources, self._xy, self._des, self._thumb = [], [], [], [], [], []
-            nf = self.root / "names.json"
-            self.official = dict(json.loads(nf.read_text("utf-8"))["names"]) if nf.exists() else {}
+            self.ids, self.names, self.sources, self._xy, self._des, self._thumb, self._human, self.broken = [], [], [], [], [], [], [], []
+
+            # 🤖 AI 修正 (2026-12-31): 1 つのファイルが壊れていても起動する。以前は例外でサーバごと起動できなかった
+            def listing(name, key):
+                try:
+                    return json.loads((self.root / name).read_text("utf-8"))[key]
+                except FileNotFoundError:
+                    return {}
+                except (OSError, ValueError, KeyError, TypeError) as e:
+                    self.broken.append(f"{name} ({type(e).__name__})")
+                    return {}
+            self.official = dict(listing("names.json", "names"))
             # 🤖 AI 追記 (2026-12-29): 公式辞書に収録済みの弾プレフィックス集合（チラシ等の誤OCR自動学習を防止）
             self.official_sets = {k.split("-", 1)[0] for k in self.official if "-" in k}
             self._name_idx = None
             self.extra = {}
             for f in sorted(self.root.glob("*.npz")):
+                if f.name.endswith(".tmp.npz"):       # 🤖 AI 追記 (2026-12-31): 旧版が書き込み中に終了した時の残り
+                    continue
                 src = "learned" if f.name.startswith("learned") else "official"
-                with np.load(f, allow_pickle=False) as z:
-                    ofs = z["ofs"]
-                    ids, names, xy, des, th = z["ids"], z["names"], z["xy"], z["des"], z["thumb"]
+                try:
+                    with np.load(f, allow_pickle=False) as z:
+                        ofs = z["ofs"]
+                        ids, names, xy, des, th = z["ids"], z["names"], z["xy"], z["des"], z["thumb"]
+                        human = z["human"] if "human" in z.files else [False] * len(ids)
+                except Exception as e:  # noqa: BLE001
+                    self.broken.append(f"{f.name} ({type(e).__name__})")
+                    continue
                 for i in range(len(ids)):
                     a, b = int(ofs[i]), int(ofs[i + 1])
-                    self._append(str(ids[i]), str(names[i]), src, xy[a:b].astype(np.float32), des[a:b], th[i])
-            sc = self.root / "set_codes.json"
-            if sc.exists():
-                self.set_codes = set(json.loads(sc.read_text("utf-8"))["codes"])
+                    self._append(str(ids[i]), str(names[i]), src, xy[a:b].astype(np.float32), des[a:b], th[i], bool(human[i]))
+            self.set_codes = set(listing("set_codes.json", "codes")) or self.set_codes
             self._flat = None
         return self
 
-    def _append(self, cid, name, src, xy, des, thumb):
+    def _append(self, cid, name, src, xy, des, thumb, human=False):
         self.ids.append(cid); self.names.append(name); self.sources.append(src)
-        self._xy.append(xy); self._des.append(des); self._thumb.append(thumb)
+        self._xy.append(xy); self._des.append(des); self._thumb.append(thumb); self._human.append(human)
         if name:
             (self.extra if src == "learned" else self.official).setdefault(base_no(cid), name)
 
     @staticmethod
-    def save_npz(path: Path, items: list[tuple]):
+    def save_npz(path: Path, items: list[tuple], **extra):
         ofs = np.cumsum([0] + [len(i[2]) for i in items]).astype(np.int32)
-        tmp = path.with_suffix(".tmp.npz")
-        np.savez_compressed(
-            tmp, ids=np.array([i[0] for i in items]), names=np.array([i[1] for i in items]), ofs=ofs,
-            xy=np.concatenate([i[2] for i in items]).astype(np.float16),
-            des=np.concatenate([i[3] for i in items]), thumb=np.stack([i[4] for i in items]))
-        tmp.replace(path)
+        tmp = path.with_suffix(".tmp")            # 🤖 AI 修正 (2026-12-31): *.npz だと、書き込み中に終了した残りを次の起動で読もうとして失敗する
+        try:
+            with open(tmp, "wb") as f:
+                np.savez_compressed(
+                    f, ids=np.array([i[0] for i in items]), names=np.array([i[1] for i in items]), ofs=ofs,
+                    xy=np.concatenate([i[2] for i in items]).astype(np.float16),
+                    des=np.concatenate([i[3] for i in items]), thumb=np.stack([i[4] for i in items]), **extra)
+            tmp.replace(path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def __len__(self):
         return len(self.ids)
@@ -229,10 +316,23 @@ class Catalog:
             known = {**dict.fromkeys(self.numbers(), ""), **self.extra, **self.official}
         return sorted((k, v) for k, v in known.items() if q in k or q in v.upper())[:limit]
 
+    # 🤖 AI 修正 (2026-12-31): 保存できない時 (空き容量不足・他のソフトが使用中) も認識を続ける。内容はメモリに残り、次に学習した時に書き直す
     def _save_learned(self):
-        items = [(i, n, x, d, t) for i, n, s, x, d, t in
-                 zip(self.ids, self.names, self.sources, self._xy, self._des, self._thumb) if s == "learned"]
-        self.save_npz(self.root / "learned.npz", items[-400:])
+        rows = [((i, n, x, d, t), h) for i, n, s, x, d, t, h in
+                zip(self.ids, self.names, self.sources, self._xy, self._des, self._thumb, self._human) if s == "learned"][-400:]
+        p = self.root / "learned.npz"
+        try:
+            bad = [b for b in self.broken if b.startswith(p.name)]
+            if bad and p.exists():                    # 読めなかった前の内容を上書きで失わない
+                p.replace(p.with_suffix(".npz.bad"))
+            if rows:
+                self.save_npz(p, [r for r, _ in rows], human=np.array([h for _, h in rows]))
+            else:
+                p.unlink(missing_ok=True)
+            self.broken = [b for b in self.broken if b not in bad]
+            self.save_error = ""
+        except OSError as e:
+            self.save_error = f"{type(e).__name__}: {e}"
 
     def learn(self, no: str, name: str, card_bgr: np.ndarray, persist: bool = True, human: bool = False) -> int:
         """利用者の訂正、または高解像度で読めた No から特徴を登録する。"""
@@ -242,18 +342,63 @@ class Catalog:
         with self.lock:
             if human:                                 # 同じ絵柄を別の No で覚えていれば、最後の訂正を優先して取り消す
                 self._forget(no, thumb)
-            self._append(no, self.official.get(no) or name or self.name_of(no), "learned", xy, des, thumb)
+            self._append(no, self.official.get(no) or name or self.name_of(no), "learned", xy, des, thumb, human)
             self._flat = None
             if persist:
                 self._save_learned()
         return len(xy)
 
+    # 🤖 AI 追記 (2026-12-31): 自動学習の向きと絵柄の確認 (実機では 3 件中 2 件が上下逆・一部隠れのまま登録された)
+    def learn_turn(self, no: str, card_bgr: np.ndarray, flip: bool, min_sim: float) -> bool | None:
+        """180 度回して登録すべきか。公式画像がある番号は絵柄の合う向きを返し、どちらも合わなければ None。無ければ OCR で読めた向き (flip) に従う。"""
+        with self.lock:
+            refs = [t for i, s, t in zip(self.ids, self.sources, self._thumb) if s != "learned" and base_no(i) == base_no(no)]
+        if not refs:
+            return flip
+        a = cv2.resize(card_bgr, (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA); b = cv2.rotate(a, cv2.ROTATE_180)
+        up, down = max(similarity(a, r) for r in refs), max(similarity(b, r) for r in refs)
+        return None if max(up, down) < min_sim else down > up
+
+    # 🤖 AI 追記 (2026-12-31)
+    def listed(self, no: str) -> bool:
+        """公式辞書に収録済みの弾なのに載っていない番号 (チラシ等の誤読) でないか。"""
+        return no.split("-", 1)[0] not in self.official_sets or no in self.official
+
+    def pictured(self) -> set[str]:
+        """公式画像の特徴がある番号。"""
+        with self.lock:
+            return {base_no(i) for i, s in zip(self.ids, self.sources) if s != "learned"}
+
+    def taught(self, thumb: np.ndarray) -> bool:
+        """人の訂正で覚えた登録か。"""
+        with self.lock:
+            return any(t is thumb and h for t, h in zip(self._thumb, self._human))
+
+    def auto_learned(self, m: Match) -> bool:
+        """照合で当たった登録が、自動学習で覚えた物か (公式画像・人の訂正なら False)。"""
+        with self.lock:
+            return any(t is m.ref and s == "learned" and not h for t, s, h in zip(self._thumb, self.sources, self._human))
+
+    def unlearn(self, m: Match, persist: bool = True) -> bool:
+        """印字の読みと食い違った自動学習を取り消す。誤読を 1 度覚えると、以後は正しく読めても直らなかった。"""
+        with self.lock:
+            if not self.auto_learned(m):
+                return False
+            self._keep([i for i, t in enumerate(self._thumb) if t is not m.ref])
+            if persist:
+                self._save_learned()
+        return True
+
+    def _keep(self, idx: list[int]):
+        for k in ("ids", "names", "sources", "_xy", "_des", "_thumb", "_human"):
+            v = getattr(self, k); setattr(self, k, [v[i] for i in idx])
+        self._flat = None
+
     def _forget(self, no: str, thumb: np.ndarray):
         turned = cv2.rotate(thumb, cv2.ROTATE_180)
         keep = [i for i in range(len(self.ids)) if self.sources[i] != "learned" or base_no(self.ids[i]) == no
                 or max(similarity(thumb, self._thumb[i]), similarity(turned, self._thumb[i])) < 0.64]
-        for k in ("ids", "names", "sources", "_xy", "_des", "_thumb"):
-            v = getattr(self, k); setattr(self, k, [v[i] for i in keep])
+        self._keep(keep)      # 🤖 AI 修正 (2026-12-31)
 
     def without(self, numbers: set[str]) -> "Catalog":
         """評価用: 指定 No を除いた複製 (未登録カードの誤答確認)。"""
@@ -280,6 +425,61 @@ class Catalog:
                               list(self.ids), list(self.names), list(self.sources), list(self._xy), list(self._thumb))
             return self._flat
 
+    def _vecs(self, idx: tuple) -> np.ndarray:
+        with self.lock:
+            if self._tvec is None or self._tvec[0] is not idx:
+                self._tvec = (idx, np.stack([_thumb_vec(t) for t in idx[9]]))
+            return self._tvec[1]
+
+    # 🤖 AI 追記 (2026-12-31): 差し替わった後のカードを照合できないと、前の番号が残り続けた。残してよい番号かを絵柄の順位で確かめる
+    def unlike(self, bgr: np.ndarray, no: str) -> bool:
+        """枠の中が番号 no のカードらしくないか (縮小絵柄の類似度で、全番号の上位 4% に入らない。377 番号なら 15 位まで)。
+
+        実機の採取画像では、番号どおりのカードは 53 枠中 49 枠が 1 位 (残りは枠のゆがみ・重なり)。違うカードの 88% は 20 位より下。
+        """
+        idx = self._index()
+        if idx is None or no not in self.numbers():
+            return False
+        a = cv2.resize(bgr, (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA)
+        s = (self._vecs(idx) @ np.stack([_thumb_vec(a), _thumb_vec(cv2.rotate(a, cv2.ROTATE_180))], 1)).max(1)
+        mine = max(float(v) for v, i in zip(s, idx[5]) if base_no(i) == no)
+        return len({base_no(i) for v, i in zip(s, idx[5]) if v > mine}) >= max(len(self.numbers()) // 25, 5)
+
+    # 🤖 AI 追記 (2026-12-30): ぶれた画像は枠があっても特徴点が合わず番号が出なかった。縮小絵柄はぶれの影響が小さい
+    def _match_thumb(self, bgr: np.ndarray, idx: tuple) -> tuple[int, float, float, np.ndarray] | None:
+        """枠の中を縮小絵柄にして全カードと比べる。戻り値: (カード, 類似度, 2 位の番号との差, H)。
+
+        スリーブの余白などで枠がカードより大きい分は、大きさと位置を数通り試して合わせる。
+        """
+        num, thumbs = idx[4], idx[9]
+        V = self._vecs(idx)
+        W, H = THUMB_W * 6, THUMB_H * 6
+        im = cv2.resize(bgr, (W, H), interpolation=cv2.INTER_AREA)
+        turned = (im, cv2.rotate(im, cv2.ROTATE_180))
+        best = np.full(len(thumbs), -1.0, np.float32); top = (-1.0, None)
+
+        def look(poses):
+            nonlocal best, top
+            q = []
+            for turn, sx, sy, dx, dy in poses:
+                w, h = W * sx, H * sy; x, y = max((W - w) / 2 + dx * W, 0), max((H - h) / 2 + dy * H, 0)
+                q.append(_thumb_vec(cv2.resize(turned[turn][int(y):int(y + h), int(x):int(x + w)], (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA)))
+            sims = np.stack(q) @ V.T; i = int(sims.max(1).argmax())
+            if sims[i].max() > top[0]:
+                top = (float(sims[i].max()), poses[i])
+            best = np.maximum(best, sims.max(0))
+
+        look([(t, sx, sy, 0.0, 0.0) for t in (0, 1) for sx in (0.94, 0.88, 0.83) for sy in (0.94, 0.89, 0.85)])
+        if top[0] < 0.50:                                 # 粗い探索で似たカードが無ければ終える (カード以外の枠に時間をかけない)
+            return None
+        t, sx, sy, _, _ = top[1]
+        look([(t, a, b, dx, dy) for a in (sx - 0.03, sx, sx + 0.03) for b in (sy - 0.025, sy, sy + 0.025) for dx in (-0.03, 0.0, 0.03) for dy in (-0.03, 0.0, 0.03)])
+        c = int(best.argmax()); t, sx, sy, dx, dy = top[1]; h0, w0 = bgr.shape[:2]
+        M = np.array([[sx * w0 / CARD_W, 0, ((1 - sx) / 2 + dx) * w0], [0, sy * h0 / CARD_H, ((1 - sy) / 2 + dy) * h0], [0, 0, 1.0]])
+        if t:
+            M = np.array([[-1, 0, w0], [0, -1, h0], [0, 0, 1.0]]) @ M
+        return c, float(best[c]), float(best[c] - best[num != num[c]].max(initial=-1.0)), M
+
     def warmup(self):
         self._index()
 
@@ -292,11 +492,24 @@ class Catalog:
             info["reason"] = "catalog_empty"
             return None, info
         fl, D, owner, ofs, num, ids, names, sources, txy, thumbs = idx
+        # 🤖 AI 修正 (2026-12-28): 索引作成後に補完された名称も反映されるよう、学習分の名称は照合のたびに引く
+        label = lambda c: (names[c] if sources[c] == "official" else "") or self.name_of(base_no(ids[c])) or names[c]  # noqa: E731
+
+        # 🤖 AI 修正 (2026-12-30): 特徴点で決まらない時 (ぶれなど) は、縮小絵柄だけで番号を決められるか確かめる
+        def by_thumb(reason: str) -> tuple[Match | None, dict]:
+            info["reason"] = reason
+            hit = self._match_thumb(bgr, idx)
+            if hit:
+                c, sim, margin, H = hit
+                info["thumb"] = {"no": base_no(ids[c]), "similarity": round(sim, 3), "margin": round(margin, 3)}
+                if sim >= THUMB_SIM and margin >= THUMB_MARGIN:
+                    return Match(ids[c], base_no(ids[c]), label(c), 0, 0, round(sim, 3), round(0.35 + sim * 0.5, 3), H, sources[c], ref=thumbs[c]), info
+            return None, info
+
         xy, des = extract(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), n_query)
         info["query"] = len(xy)
         if len(xy) < 12:
-            info["reason"] = "few_features"
-            return None, info
+            return by_thumb("few_features")
         q = des.astype(np.float32)
         q /= np.linalg.norm(q, axis=1, keepdims=True) + 1e-6
         with self._qlock:
@@ -336,26 +549,28 @@ class Catalog:
                 try:
                     H_img = np.linalg.inv(crop_M) @ H
                     w4f = cv2.warpPerspective(full_img, half @ S @ np.linalg.inv(H_img), (THUMB_W * 4, THUMB_H * 4))
-                    ncc_f = similarity(cv2.resize(w4f, (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA), thumbs[c])
+                    th_f = cv2.resize(w4f, (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA)
+                    ncc_f = similarity(th_f, thumbs[c])
+                    # 🤖 AI 修正 (2026-12-30): 画面端で切れたカードは、写っている部分だけで比べる
+                    vis = in_frame(H_img, full_img.shape[1], full_img.shape[0])
+                    if ncc_f < min_sim and float((vis > 0).mean()) < 0.97:
+                        ncc_f = max(ncc_f, visible_similarity(th_f, thumbs, num, c, vis))
                     if ncc_f > ncc:
                         ncc = ncc_f
                 except np.linalg.LinAlgError:
                     pass
             results.append((ninl_c, votes[c], ncc, c, H))
         results.sort(key=lambda r: -(r[0] * max(r[2], 0.0)))
-        # 🤖 AI 修正 (2026-12-28): 索引作成後に補完された名称も反映されるよう、学習分の名称は照合のたびに引く
-        label = lambda c: (names[c] if sources[c] == "official" else "") or self.name_of(base_no(ids[c])) or names[c]  # noqa: E731
         info["cands"] = [{"no": base_no(ids[c]), "id": ids[c], "name": label(c), "inliers": a, "votes": v,
                           "similarity": round(n, 3)} for a, v, n, c, _ in results]
         if not results:
-            info["reason"] = "no_candidate"
-            return None, info
-        inl, v, ncc, c, H = results[0]
+            return by_thumb("no_candidate")
+        # 🤖 AI 追記 (2026-12-31): 人の訂正で覚えた絵柄が同じくらい合えば、そちらを採る (公式画像と同じ絵柄を訂正すると、見せる角度で元の番号へ戻った)
+        inl, v, ncc, c, H = next((r for r in results if r[0] >= min_inliers and r[2] >= max(min_sim, results[0][2] - 0.05) and self.taught(thumbs[r[3]])), results[0])
         if inl < min_inliers or ncc < min_sim:
-            info["reason"] = "low_inliers" if inl < min_inliers else "low_similarity"
-            return None, info
+            return by_thumb("low_inliers" if inl < min_inliers else "low_similarity")
         score = float(np.clip(0.35 + ncc * 0.5 + min(inl, 40) / 40 * 0.2, 0, 1))
-        return Match(ids[c], base_no(ids[c]), label(c), inl, v, round(ncc, 3), round(score, 3), H, sources[c]), info
+        return Match(ids[c], base_no(ids[c]), label(c), inl, v, round(ncc, 3), round(score, 3), H, sources[c], ref=thumbs[c]), info
 
     # 🤖 AI 追記 (2026-12-29/30): 複雑背景・重なりカード向け反復 2パス・タイルSIFT直接検出 (棄却理由診断・前後関係判定・スリーブ余白マスク)
     def locate_in_scene(
@@ -503,7 +718,8 @@ class Catalog:
                         self.last_locate_diag["pass1"] += 1
                     else:
                         # パス 2 で上側カード領域をマスク除外した可視相関を反復再評価するため保留
-                        deferred.append({"ninl": ninl, "v": v, "cid": cid, "no": no, "quad": quad, "H": H_full, "H_orig": H_orig, "th": th, "ncc": ncc})
+                        deferred.append({"ninl": ninl, "v": v, "cid": cid, "no": no, "quad": quad, "H": H_full, "H_orig": H_orig, "th": th, "ncc": ncc,
+                                         "vis": in_frame(H_full, sw, sh)})
 
         # パス 2: 新規確定が無くなるまで反復再評価 + 重なり領域の相関比較で前後関係を判定 (3枚以上の階段状重なり対応)
         self.last_locate_diag["deferred"] = len(deferred)
@@ -531,17 +747,20 @@ class Catalog:
                     continue
                 # 同一 No の別コピーも重なり範囲なら遮蔽物として扱う (スリーブ余白 3% 拡大)
                 ov_quads = [ex_q for ex_q, _ex_no, _ in occupied if 0.05 <= quad_iou(quad, ex_q) < 0.72]
-                if not ov_quads:
+                # 🤖 AI 修正 (2026-12-30): 画面端で切れたカードも、重なりと同じく写っている部分だけで比べる (以前は no_overlap で必ず捨てていた)
+                vis = d["vis"].copy()
+                cut = float((vis > 0).mean()) < 0.97
+                if not ov_quads and not cut:
                     rejects["no_overlap"] += 1
                     next_rem.append(d)
                     continue
                 inv_m = S @ np.linalg.inv(H_full)
-                vis = np.full((THUMB_H, THUMB_W), 255, np.uint8)
                 for ex_q in ov_quads:
                     exp_q = expand_quad(ex_q, 1.09)
                     pts = cv2.perspectiveTransform((exp_q * s).reshape(-1, 1, 2).astype(np.float32), inv_m).reshape(-1, 2)
                     cv2.fillConvexPoly(vis, np.round(pts).astype(np.int32), 0)
-                mncc = masked_similarity(th, thumbs[cid], vis)
+                mncc = (visible_similarity(th, thumbs, num, cid, vis, CUT_MARGIN if ninl >= min_inliers else CUT_MARGIN_FEW) if cut
+                        else visible_similarity(th, thumbs, num, cid, vis, *part_lead(no, [o[1] for o in occupied])))      # 🤖 AI 修正 (2026-12-31): 重なりも、全カードの中での差で決める
                 need_sim = min_sim if ninl >= min_inliers else max(min_sim + 0.08, 0.72)
                 if mncc < need_sim:
                     rejects["low_masked_sim" if mncc > -0.9 else "low_vis_area"] += 1
@@ -635,8 +854,14 @@ def _ensure_name_index(cat: Catalog):
         entries.append((nk, folded, no, name, grams))
         for g in grams:
             bg_idx.setdefault(g, []).append(i)
-    cat._name_idx = (entries, bg_idx)
+    cat._name_idx = (entries, bg_idx, {nk: [no for no, _ in pairs] for nk, pairs in grouped.items()})      # 🤖 AI 修正 (2026-12-31): 名称 -> 番号の一覧
     return cat._name_idx
+
+
+# 🤖 AI 追記 (2026-12-31): 公式辞書には同じ名称で番号の違うカードが 869 組 1,759 番号ある。以前はその中の 1 つに決め打ちしていた
+def numbers_named(cat: Catalog, name: str) -> list[str]:
+    """名称が name のカードの番号一覧。2 つ以上なら、題名だけでは番号を決められない。"""
+    return _ensure_name_index(cat)[2].get(normalize_card_name(name), [])
 
 
 def match_official_name(cat: Catalog, text: str, limit: int = 5, min_score: float = 0.62) -> list[tuple[str, str, float]]:
@@ -648,7 +873,7 @@ def match_official_name(cat: Catalog, text: str, limit: int = 5, min_score: floa
         return []
     folded = _fold_voiced(norm)
     grams = _bigrams(norm) | _bigrams(folded)
-    entries, bg_idx = _ensure_name_index(cat)
+    entries, bg_idx, _ = _ensure_name_index(cat)
     counts: dict[int, int] = {}
     for g in grams:
         for i in bg_idx.get(g, ()):
@@ -691,5 +916,5 @@ def identify_by_title_readings(cat: Catalog, readings: list[tuple[str, float, bo
             continue
         score = round(min(0.96, s1 * (0.85 + 0.15 * min(max(conf, 0.0), 1.0))), 3)
         if best is None or score > best["conf"]:
-            best = {"no": no1, "name": name1, "conf": score, "margin": margin, "text": text, "flip": flip}
+            best = {"no": no1, "name": name1, "conf": score, "margin": margin, "text": text, "flip": flip, "nos": numbers_named(cat, name1)}      # 🤖 AI 修正 (2026-12-31)
     return best

@@ -8,7 +8,7 @@ localStorage.setItem('cam', cam);
 let running = false, stream = null, lock = null, quality = 0.7, torch = false, stat = { capture_ms: 0, encode_ms: 0, rtt_ms: 0, sent: 0, dropped: 0 }, errors = [], fps = 0, sentAt = [];
 // 🤖 AI 追記 (2026-12-29): 撮影モードと並行送信の状態。view は表示の世代 (古い結果で今の表示を上書きしない)
 const MAX_INFLIGHT = 3;                                   // 応答を待たずに送るフレーム数の上限
-let mode = 'live', view = 0, shooting = null, session = 0, seq = 0, drawn = 0, inflight = 0, wake = null, wait = 100, fail = 0, hold = 0;
+let mode = 'live', view = 0, taking = null, shooting = 0, session = 0, seq = 0, drawn = 0, inflight = 0, wake = null, wait = 100, fail = 0, hold = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {                                            // QR の #t= を Cookie に交換
@@ -22,17 +22,23 @@ const post = (path, body, ms = 15000) => fetch(path, { method: 'POST', headers: 
 
 async function start() {
   if (!navigator.mediaDevices) { err('カメラ不可: https の URL で開く'); return; }
+  if ($('go').disabled) return;
+  $('go').disabled = true;                                // 🤖 AI 修正 (2026-12-31): 起動中にもう一度押すと、1 つ目のカメラが「停止」後も動き続けた
+  try { await open(); } finally { $('go').disabled = false; }
+}
+async function open() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15, max: 30 } } });
   } catch (e) { err(e.name === 'NotAllowedError' ? 'カメラの使用が未許可。ブラウザの設定で許可する。' : 'カメラ起動失敗: ' + e.name); return; }
   v.srcObject = stream; await v.play();
-  const cap = stream.getVideoTracks()[0].getCapabilities?.() || {};
+  const track = stream.getVideoTracks()[0], cap = track.getCapabilities?.() || {};
+  track.onended = () => { if (running && stream?.getVideoTracks()[0] === track) { stop(); err('カメラが使えなくなった。「開始」で再開。'); } };      // 🤖 AI 追記 (2026-12-31): 止まったカメラの最後の画像を送り続けていた
   $('torch').hidden = !cap.torch;
   running = true; $('go').textContent = '停止'; keepAwake(); loop(++session);      // 🤖 AI 修正 (2026-12-29): 停止直後の再開で送信ループが二重にならないよう番号で区別
 }
 // 🤖 AI 修正 (2026-12-29): 停止時はスチル表示も解除
 function stop() { running = false; session++; setMode('live'); stream?.getTracks().forEach((t) => t.stop()); lock?.release?.(); $('go').textContent = '開始'; $('msg').textContent = '停止中'; o.getContext('2d').clearRect(0, 0, o.width, o.height); }
-async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { /* 非対応端末 */ } }
+async function keepAwake() { try { const l = await navigator.wakeLock?.request('screen'); if (running) lock = l; else l?.release(); } catch { /* 非対応端末 */ } }
 document.addEventListener('visibilitychange', () => { if (running && !document.hidden) keepAwake(); });
 
 // 🤖 AI 修正 (2026-12-29): 並行する静止画の切り出しがライブ用の canvas を書き換えないよう、描画先を選べるようにした
@@ -49,18 +55,20 @@ async function capture() {
   return b && b.type === 'image/jpeg' ? b : grab(3840, 0.92, document.createElement('canvas'));
 }
 // 🤖 AI 修正 (2026-12-29): スマホ手動スチル(manual=1)を自動静止画と区別し、PC Web確認画面へ自動連動させる
-function shoot(id, taken, manual = false) {               // id: PC 画面のスチル要求の番号。0 = 自動・この画面のボタン
-  const p = (shooting || Promise.resolve()).catch(() => {}).then(async () => {
-    const b = await capture(); taken?.(b);
+// 🤖 AI 修正 (2026-12-31): 順番を待つのは撮影だけにした。自動静止画の認識 (1.5〜20 秒) が終わるまで次を撮れず、「スチル」を押した時の画像にならなかった
+async function shoot(id, taken, manual = false) {         // id: PC 画面のスチル要求の番号。0 = 自動・この画面のボタン
+  shooting++;
+  try {
+    const p = (taking || Promise.resolve()).then(capture); taking = p.catch(() => {});
+    const b = await p; taken?.(b);
     const r = await post(`/api/still?cam=${cam}&shot=${id}${manual ? '&manual=1' : ''}`, b, 60000);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }).finally(() => { if (shooting === p) shooting = null; });
-  return (shooting = p);
+    return await r.json();
+  } finally { shooting--; }
 }
 // 🤖 AI 追記 (2026-12-29): スチルモード。押した時の画像で表示を止め、その画像の認識結果を重ねる。ライブ送信は続ける (PC 画面のライブは止まらない)
 function setMode(m) {
-  mode = m; view++; $('mode').textContent = m === 'still' ? 'スチル' : 'ライブ'; $('p').hidden = $('back').hidden = m !== 'still'; $('snap').disabled = false;
+  mode = m; view++; last = null; $('mode').textContent = m === 'still' ? 'スチル' : 'ライブ'; $('p').hidden = $('back').hidden = m !== 'still'; $('snap').disabled = false;
   o.getContext('2d').clearRect(0, 0, o.width, o.height);
   if (m === 'live' && $('p').src) { URL.revokeObjectURL($('p').src); $('p').removeAttribute('src'); }
   return view;
@@ -88,7 +96,8 @@ async function loop(my) {
     while (my === session && inflight >= MAX_INFLIGHT) await new Promise((r) => { wake = r; });
     if (my !== session) return;
     next = Math.max(next + wait, performance.now());
-    if (document.hidden || !v.videoWidth) { await sleep(300); continue; }
+    const off = stream.getVideoTracks()[0]?.muted;         // 🤖 AI 追記 (2026-12-31): OS がカメラを一時停止している間は、同じ画像を送らない
+    if (document.hidden || !v.videoWidth || off) { if (off) say('カメラ映像の一時停止中'); await sleep(300); continue; }
     const a = performance.now(), b = await grab(+$('w').value, quality);
     if (b && my === session) send(b, performance.now() - a, my);
   }
@@ -153,14 +162,17 @@ function labels(g, cards, W, H, R) {                       // cards: [{p: 四隅
   }
   return out;
 }
+let last = null;                                          // 🤖 AI 追記 (2026-12-31): スチル表示中に端末を回すと、枠の位置が画像とずれたままになった
+addEventListener('resize', () => { if (last && running) draw(last); });
 function draw(j) {
   if (!j.size) return;
+  last = j;
   const g = o.getContext('2d'), R = devicePixelRatio || 1, W = o.width = innerWidth * R, H = o.height = innerHeight * R;
   const s = Math.min(W / j.size[0], H / j.size[1]), ox = (W - j.size[0] * s) / 2, oy = (H - j.size[1] * s) / 2;
   g.lineWidth = 3 * R; g.textBaseline = 'middle'; g.textAlign = 'center';
   // 🤖 AI 修正 (2026-12-29): 識別不可は UNK 表示
   const items = j.cards.filter((c) => c.quad).map((c) => ({ p: c.quad.map(([x, y]) => [x * s + ox, y * s + oy]), color: COLOR[c.status],
-    t: `${c.slot}  ${c.no || (c.status === 'pending' ? '識別中' : 'UNK')}`, sub: (c.no && c.name) || '' }));
+    t: `${c.slot}  ${c.no || (c.status === 'pending' ? '識別中' : 'UNK')}`, sub: c.name || '' }));      // 🤖 AI 修正 (2026-12-31): UNK でも題名が読めていれば表示
   for (const { p, color } of items) { g.strokeStyle = color; g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.stroke(); }
   labels(g, items, W, H, R).forEach((b, i) => {
     const x = b.x + b.w / 2; g.fillStyle = items[i].color; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff';

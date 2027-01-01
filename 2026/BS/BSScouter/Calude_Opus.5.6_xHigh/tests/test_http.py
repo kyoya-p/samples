@@ -1,5 +1,6 @@
 # 🤖 AI生成 (Claude Opus 5.6): HTTP/HTTPS 層の試験 (127.0.0.1 の空きポートを使用)
 import http.client
+import ipaddress      # 🤖 AI 追記 (2026-12-30)
 import json
 import shutil
 import socket
@@ -10,6 +11,8 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch      # 🤖 AI 追記 (2026-12-31)
+from urllib.parse import unquote_plus, urlsplit      # 🤖 AI 追記 (2026-12-30)
 
 import cv2
 import numpy as np
@@ -80,6 +83,8 @@ class Http(unittest.TestCase):
         ck = h["Set-Cookie"]; self.assertIn("HttpOnly", ck); self.assertIn("SameSite=Strict", ck)
         ck = ck.split(";")[0]
         self.assertEqual(self.req("GET", "/api/state", headers={"Cookie": ck})[0], 200)
+        for other in ('theme={"dark":true}', "a[]=1", 'user="2|1:0|10:17"', "xbss=1"):      # 🤖 AI 追記 (2026-12-31): 同じ PC の別アプリの Cookie も一緒に届く
+            self.assertEqual(self.req("GET", "/api/state", headers={"Cookie": f"{other}; {ck}"})[0], 200, other)
         v = {"result": "pass", "comment": "t"}
         self.assertEqual(self.req("POST", "/api/verdict", v, headers={"Cookie": ck})[0], 403)
         self.assertEqual(self.req("POST", "/api/verdict", v, headers={"Cookie": ck, "X-BSS": "1"})[0], 200)
@@ -124,6 +129,16 @@ class Http(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertEqual([x["no"] for x in r["cards"]], ["BS01-001", "BS01-002"])
+        # 🤖 AI 追記 (2026-12-31): 整数でない指定は 400 (従来は 500 と error の記録)。終了の途中に届いた要求は 503 で、error を記録しない
+        for m, p, b in (("GET", "/api/diag/events?since=x", None), ("GET", "/api/diag/events?limit=1e3", None), ("GET", "/api/diag/card.jpg?slot=x", None),
+                        ("POST", "/api/correct", {"cam": "c1", "track": "x", "gen": 0, "no": "BS01-001"}), ("POST", "/api/correct", {"cam": "c1", "track": 1, "gen": [1], "no": "BS01-001"})):
+            self.assertEqual(self.req(m, p, b, "admin")[0], 400, p)
+        errors = lambda: len(self.eng.log.query(0, "error", "http_error", 800))      # noqa: E731
+        n, gone = errors(), threading.Event(); gone.set()
+        with patch.object(self.eng, "submit_frame", side_effect=RuntimeError("cannot schedule new futures after shutdown")):
+            self.assertEqual((self.req("POST", "/api/frame?cam=c2", self.jpg, "camera")[0], errors()), (500, n + 1))
+            with patch.object(self.eng, "stopping", gone):
+                self.assertEqual((self.req("POST", "/api/frame?cam=c2", self.jpg, "camera")[0], errors()), (503, n + 1))
         for p in ("/api/overlay.jpg", "/api/diag/frame.jpg", "/api/diag/frame.jpg?view=mask", "/api/diag/card.jpg?slot=2", "/api/diag/card.jpg?slot=1&view=number"):
             s, d, _ = self.req("GET", p, role="admin"); self.assertEqual((s, d[:2]), (200, b"\xff\xd8"), p)
         s, j, _ = self.req("GET", "/api/diag/tracks", role="admin"); self.assertEqual(j["cards"][0]["decision"]["stages"][0]["stage"], "visual")
@@ -145,9 +160,9 @@ class Http(unittest.TestCase):
     def test_pairing_qr(self):
         s, j, _ = self.req("GET", "/api/pairing?ip=192.168.0.9", role="admin")
         self.assertTrue(j["app"].startswith(f"bscouter://pair?h=192.168.0.9&p={SP}&t=")); self.assertIn(self.tok["camera"], j["web"])
-        for k in ("web", "app"):
+        for k in ("web", "app"):                      # 🤖 AI 修正 (2026-12-31): 同じ描き方の QR 144 個のうち、QRCodeDetector は 3 個を読めず、Aruco 版は全て読めた
             s, d, _ = self.req("GET", f"/api/pairing?ip=192.168.0.9&qr={k}", role="admin")
-            self.assertEqual(cv2.QRCodeDetector().detectAndDecode(cv2.imdecode(np.frombuffer(d, np.uint8), 1))[0], j[k])
+            self.assertEqual(cv2.QRCodeDetectorAruco().detectAndDecode(cv2.imdecode(np.frombuffer(d, np.uint8), 1))[0], j[k])
 
     # 🤖 AI 追記 (2026-12-28): カード名の配信 (フレーム応答・状態・静止画・画像認識・訂正・候補検索)
     def test_card_names_are_delivered(self):
@@ -163,6 +178,7 @@ class Http(unittest.TestCase):
         self.assertEqual([x["name"] for x in self.req("POST", "/api/still?cam=c3", self.jpg, "camera")[1]["cards"]], want)
         self.assertEqual([x["name"] for x in self.req("POST", "/api/recognize", self.jpg, "viewer")[1]["cards"]], want)
         c = self.req("GET", "/api/state", role="viewer")[1]["cameras"]["c3"]["cards"][1]
+        self.addCleanup(lambda: ((self.d / "data/catalog/learned.npz").unlink(), self.eng.catalog.load()))      # 🤖 AI 追記 (2026-12-31): 訂正が以後の照合に効くようになったため、他のテストへ残さない
         s, j, _ = self.req("POST", "/api/correct", {"cam": "c3", "track": c["track"], "gen": c["gen"], "no": "bs99-001", "name": "  手入力\n の名 "}, "viewer")
         self.assertEqual((s, j["no"], j["name"]), (200, "BS99-001", "手入力 の名"))
         self.assertEqual(self.req("POST", "/api/frame?cam=c3", self.jpg, "camera")[1]["cards"][1]["name"], "手入力 の名")
@@ -280,18 +296,19 @@ class Http(unittest.TestCase):
 
     # 🤖 AI 追記 (2026-12-30): Fable server.py 参考のサーバ挙動（展開時縮小・スチル優先ライブ間引き・認証失敗ロックアウト）
     def test_fable_server_behaviors_decode_still_priority_and_auth_lockout(self):
-        from bscouter.engine import decode
+        from bscouter.engine import Shot, decode
         big = cv2.imencode(".jpg", np.zeros((2400, 3200, 3), np.uint8))[1].tobytes()
         small = decode(big, max_long=800)
         self.assertLessEqual(max(small.shape[:2]), 840)
 
-        cam = self.eng.cam("s4")
+        # 🤖 AI 修正 (2026-12-30): 間引くのは利用者が押したスチルだけ (自動スチル中は test_still_plan で確認)
+        cam = self.eng.cam("s4"); cam.shot = Shot(1, small); cam.shot.claim("still")
         cam.still_busy = True
         try:
             st, r, _ = self.req("POST", "/api/frame?cam=s4", self.jpg, "camera")
             self.assertEqual((st, r.get("dropped")), (200, True))
         finally:
-            cam.still_busy = False
+            cam.still_busy, cam.shot = False, None
 
         # 8 回連続失敗で 429 ロックアウト
         self.app._auth_fail.clear()
@@ -316,9 +333,102 @@ class Http(unittest.TestCase):
             st_p, jp, _ = self.req("GET", "/api/pairing")
             self.assertEqual(st_p, 200)
             self.assertNotIn("#t=", jp["web"])
-            self.assertNotIn("t=", jp["app"])
+            # 🤖 AI 修正 (2026-12-30): App は t が無い QR を拒否するため「t= が無いこと」の確認をやめ、本物のトークンが出ないことを確認
+            for t in self.tok.values():
+                self.assertNotIn(t, jp["web"] + jp["app"])
         finally:
             self.app.no_auth = orig
+
+    # 🤖 AI 追記 (2026-12-30): 無認証時に、別サイトのページがブラウザに送らせた要求だけを断る
+    def head(self, m, p, headers, tls=False):
+        """応答のコードとヘッダだけを見る (終わらない mjpeg でも待たない)。Host は headers で差し替え可。"""
+        c = http.client.HTTPSConnection("127.0.0.1", SP, timeout=20, context=ssl._create_unverified_context()) if tls else http.client.HTTPConnection("127.0.0.1", HP, timeout=20)
+        try:
+            c.request(m, p, b"{}" if m == "POST" else None, headers)
+            r = c.getresponse()
+            return r.status, r.headers
+        finally:
+            c.close()
+
+    def use_no_auth(self):
+        self.addCleanup(setattr, self.app, "no_auth", self.app.no_auth)
+        self.app.no_auth = True
+        self.assertEqual(self.req("POST", "/api/frame?cam=n1", self.jpg)[0], 200)        # 画像と映像の経路も 404 ではなく実際に返る状態にする
+
+    def test_no_auth_rejects_requests_from_other_sites(self):
+        self.use_no_auth()
+        before = dict(self.eng.params), self.eng.profile["id"], self.req("GET", "/api/verdicts")[1]
+        rebind = f"other-site.example:{HP}"
+        bad = {"別サイト": {"Origin": "https://other-site.example"}, "Origin null (sandbox など)": {"Origin": "null"}, "同じ PC の別ポート": {"Origin": "http://127.0.0.1:1"},
+               "別サイトの画像・script 等": {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image"}, "別ポートの画像": {"Sec-Fetch-Site": "same-site"},
+               "別サイトからの遷移": {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"},
+               "DNS リバインディング": {"Host": rebind, "Origin": f"http://{rebind}", "X-BSS": "1", "Sec-Fetch-Site": "same-origin"}, "DNS リバインディング GET": {"Host": rebind},
+               "IP に似せた名前": {"Host": f"127.0.0.1.other-site.example:{HP}"}}
+        for m, p in [*ROUTES, ("POST", "/api/login"), ("GET", "/api/health")]:
+            for n, h in bad.items():
+                with self.subTest(p=p, n=n):
+                    self.assertEqual(self.head(m, p, h)[0], 403)
+        for h in (bad["DNS リバインディング GET"], bad["別サイトの画像・script 等"]):
+            self.assertEqual(self.head("GET", "/app.js", h)[0], 403)
+        self.assertEqual(self.req("POST", "/api/diag/params", {"min_sim": 0.1}, headers=bad["別サイト"])[0], 403)
+        self.assertEqual(self.req("POST", "/api/frame", b"x" * 8_000_000, headers=bad["別サイト"])[1]["error"], "別サイトからの要求は不可")      # 大きい本文でも理由が届く
+        self.assertEqual((dict(self.eng.params), self.eng.profile["id"], self.req("GET", "/api/verdicts")[1]), before, "何も書き換わらない")
+
+    def test_no_auth_serves_own_pages_apps_and_tools(self):
+        self.use_no_auth()
+        pc = socket.gethostname()
+        for tls, port, scheme in ((False, HP, "http"), (True, SP, "https")):
+            for name in ("127.0.0.1", "localhost", pc, pc.lower(), pc.lower() + ".local", "192.168.0.9", "10.0.0.2"):
+                host = f"{name}:{port}"; own = {"Host": host, "Origin": f"{scheme}://{host}".lower()}
+                with self.subTest(host=host):
+                    for m, p, h in (("GET", "/", {"Host": host}), ("GET", "/camera", {"Host": host, "Sec-Fetch-Site": "none", "Sec-Fetch-Dest": "document"}), ("GET", "/api/state", {"Host": host}),
+                                    ("GET", "/api/overlay.jpg?cam=n1", {"Host": host, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "image"}), ("GET", "/api/diag/frame.jpg?cam=n1", {"Host": host, "Sec-Fetch-Site": "none"}),
+                                    ("POST", "/api/diag/reset", {**own, "X-BSS": "1", "Sec-Fetch-Site": "same-origin"}), ("POST", "/api/diag/reset", own),
+                                    ("POST", "/api/diag/reset", {"Host": host}), ("POST", "/api/diag/reset", {"Host": host, "Authorization": "Bearer any"})):      # 末尾 2 件は curl と Android App (Origin なし)
+                        self.assertEqual(self.head(m, p, h, tls)[0], 200, (m, p, h))
+        link = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}      # 別サイトや QR 読み取りアプリのリンクから画面を開く
+        for p in ("/", "/camera", "/login"):
+            self.assertEqual(self.head("GET", p, link)[0], 200)
+            self.assertEqual(self.head("GET", p, {**link, "Sec-Fetch-Dest": "iframe"})[0], 403)
+        for p in ("/", "/api/state", "/api/overlay.jpg?cam=n1", "/api/overlay.mjpeg?cam=n1"):      # 判別の手掛かりが無い http の LAN アドレス宛てでも、別サイトのページに画像を渡さない
+            s, h = self.head("GET", p, {})
+            self.assertEqual((s, h["Cross-Origin-Resource-Policy"], h["X-Frame-Options"]), (200, "same-origin", "DENY"), p)
+
+    def test_require_auth_is_unchanged_by_origin_and_host(self):
+        for h in ({"Origin": "https://other-site.example"}, {"Host": f"other-site.example:{HP}"}, {"Sec-Fetch-Site": "cross-site"}):
+            self.assertEqual(self.head("POST", "/api/diag/reset", h)[0], 401)
+            s, r = self.head("POST", "/api/diag/reset", {**h, "Authorization": "Bearer " + self.tok["admin"]})
+            self.assertEqual((s, r["Cross-Origin-Resource-Policy"]), (200, None))
+
+    def app_parse(self, text):
+        """android/.../PairInfo.kt の parse と同じ条件。満たさなければ例外。"""
+        u = urlsplit(text.strip())
+        self.assertEqual((u.scheme, u.netloc), ("bscouter", "pair"))
+        q = {k: unquote_plus(v) for k, _, v in (x.partition("=") for x in u.query.split("&"))}
+        self.assertRegex(q["h"], r"^\d{1,3}(\.\d{1,3}){3}$")
+        self.assertTrue(any(ipaddress.ip_address(q["h"]) in ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16")))
+        self.assertRegex(q["fp"].lower(), r"^[0-9a-f]{64}$")
+        self.assertTrue(1 <= int(q["p"]) <= 65535 and len(q["t"]) >= 16)
+        return q
+
+    def test_no_auth_app_qr_is_accepted_by_the_app(self):
+        s, j, _ = self.req("GET", "/api/pairing?ip=192.168.0.9", role="admin")
+        self.assertEqual(self.app_parse(j["app"])["t"], self.tok["camera"], "条件の写しが認証ありの QR で成り立つ")
+        self.use_no_auth()
+        s, j, _ = self.req("GET", "/api/pairing?ip=192.168.0.9")
+        q = self.app_parse(j["app"])
+        self.assertEqual((q["h"], int(q["p"]), q["fp"], j["web"]), ("192.168.0.9", SP, self.app.fingerprint, f"https://192.168.0.9:{SP}/camera"))
+        read = 0
+        for i in range(1, 9):                     # OpenCV の復号は内容しだいで時々空を返すため、宛先を変えて繰り返す
+            ip = f"192.168.0.{i}"
+            t = cv2.QRCodeDetector().detectAndDecode(cv2.imdecode(np.frombuffer(self.req("GET", f"/api/pairing?ip={ip}&qr=app")[1], np.uint8), 1))[0]
+            if t:
+                read += 1; self.assertEqual(t, self.req("GET", f"/api/pairing?ip={ip}")[1]["app"])
+        self.assertTrue(read)
+        h = {"Authorization": "Bearer " + q["t"], "Content-Type": "image/jpeg"}      # QR を読んだ App の送信 (ServerClient.kt と同じヘッダ)
+        self.assertEqual(self.req("POST", "/api/frame?cam=app&still_ok=1", self.jpg, headers=h)[0], 200)
+        self.app.no_auth = False
+        self.assertEqual(self.req("POST", "/api/frame?cam=app&still_ok=1", self.jpg, headers=h)[0], 401, "認証ありでは通用しない")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from bscouter import engine as E  # noqa: E402
 from bscouter import overlay  # noqa: E402
-from bscouter.catalog import Catalog, base_no, features_from_card, is_card_no  # noqa: E402
+from bscouter.catalog import THUMB_H, THUMB_W, Catalog, base_no, features_from_card, is_card_no, visible_similarity  # noqa: E402
 from bscouter.detect import Detector, quad_iou  # noqa: E402
 from bscouter.diag import findings  # noqa: E402
 from bscouter.ocr import parse_numbers  # noqa: E402
@@ -224,6 +224,13 @@ class Pipeline(unittest.TestCase):
         self.assertLessEqual({"device_hot", "battery_low", "unidentified"}, codes)
         self.assertTrue(self.eng.snapshot("c", "t").exists())
 
+    # 🤖 AI 追記 (2026-12-30): 所見文の「No 印字の OCR に必要なカード高さ」が設定値と食い違わないこと (620px のまま残っていた)
+    def test_small_card_finding_shows_configured_ocr_limit(self):
+        self.feed(scene([card(3)], GRID[:1])[0]); st = self.eng.state()
+        st["cameras"]["c"]["cards"] = [{"slot": 1, "card_px": 200, "status": "identified", "no": "BS01-003", "name": "card3"}]
+        msg = next(f["message"] for f in findings(st) if f["code"] == "cards_small")
+        self.assertIn(f"{self.eng.cfg['ocr']['min_card_px']}px 以上", msg)
+
     # 🤖 AI 追記 (2026-12-28): 「カード名が表示されない」の再発防止
     def stub_ocr(self, title="題名", no=None):
         """OCR の代役。題名は正立側 (呼び出しごとに確度が高い方) を返し、呼ばれた回数を数える。"""
@@ -303,9 +310,9 @@ class Pipeline(unittest.TestCase):
     def test_still_result_goes_to_the_same_card(self):
         """静止画と映像の画角が違っても、隣の未識別カードに別カードの No・名称を付けない (実スナップショットで発生)。"""
         im, _ = scene([card(777), card(3)], GRID[:2])
-        cam = self.eng.cam("c"); self.eng.params["min_inliers"] = 999                       # 映像側では識別させない
+        cam = self.eng.cam("c"); self.eng._safe_identify = lambda *a, **k: E._blank()       # 映像側では識別させない (🤖 AI 修正 2026-12-31: 縮小絵柄だけの照合も止める)
         self.until(im, lambda c: len(c) == 2 and all(x["status"] == "unknown" for x in c))
-        self.eng.params["min_inliers"] = 12
+        del self.eng._safe_identify
         for t in cam.trk.tracks:
             t.next_try = time.time() + 99; t.inflight = True
         still, _ = scene([card(777), card(3)], [(150, 480), (420, 480)])                    # card3 は映像の card777 に近い位置へ写る
@@ -414,6 +421,36 @@ class Pipeline(unittest.TestCase):
         r = self.eng.recognize(im)
         found_nos = {c["no"] for c in r["cards"] if c["no"]}
         self.assertTrue({"BS01-003", "BS01-007"}.issubset(found_nos), r["cards"])
+
+    # 🤖 AI 追記 (2026-12-30): 画面端で切れたカードが番号なしになる不具合 (実機で同じ束が 12 回続けて発生) の再発防止
+    def test_card_cut_by_the_screen_edge_gets_its_number(self):
+        for side, at in (("上", (640, 60)), ("下", (640, 900)), ("左", (40, 480)), ("右", (1240, 480))):
+            im, q = scene([card(3)], [at], scale=0.8)
+            with self.subTest(side=side, path="スチル"):
+                r = self.eng.recognize(im)
+                self.assertEqual([c["no"] for c in r["cards"] if c["no"]], ["BS01-003"], r["cards"])
+            with self.subTest(side=side, path="全画面探索"):
+                hits = self.eng.catalog.locate_in_scene(im, [])
+                self.assertEqual([m.no for _, m in hits], ["BS01-003"], self.eng.catalog.last_locate_diag)
+                self.assertGreater(quad_iou(hits[0][0], q[0]), 0.85)
+
+    # 🤖 AI 追記 (2026-12-30): 動きぶれで特徴点が合わず、枠はあるのに番号なしになる不具合 (実機で発生) の再発防止
+    def test_motion_blurred_card_gets_its_number(self):
+        im, _ = scene([card(3), card(777)], GRID[:2])                # 777 はカタログに無い -> ぶれていても番号を付けない
+        k = np.zeros((21, 21), np.float32); k[10] = 1 / 21
+        r = self.eng.recognize(cv2.filter2D(im, -1, k))
+        self.assertEqual([c["no"] for c in r["cards"]], ["BS01-003", None], r["cards"])
+
+    def test_visible_part_shared_with_another_card_gives_no_number(self):
+        """見えている範囲が別のカードと同じ時や、絵柄が写っていない時は番号を決めない (誤った番号は UNK より悪い)。"""
+        a, b = card(3), card(7); b[:, 180:] = a[:, 180:]                  # 右半分が同じ別カード
+        th = [cv2.resize(x, (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA) for x in (a, b, card(11))]
+        right, low = np.zeros((2, THUMB_H, THUMB_W), np.uint8); right[:, THUMB_W // 2:] = 255; low[THUMB_H // 2:] = 255
+        sim = lambda i, vis: visible_similarity(th[i], th, np.arange(3), i, vis)  # noqa: E731
+        self.assertEqual(sim(0, right), -1.0)
+        self.assertGreater(sim(0, np.full_like(low, 255)), 0.9)
+        self.assertGreater(sim(2, right), 0.9)
+        self.assertEqual(sim(2, low), -1.0)
 
 
 # 🤖 AI 追記 (2026-12-28): 複数カードが並んでも No・カード名が隠れないこと
